@@ -28,6 +28,7 @@ struct AIOrganizationTaskControls: View {
     let onContinue: () -> Void
     let onStop: () -> Void
     let onClose: () -> Void
+    let closeShortcut: KeyboardShortcut?
 
     var body: some View {
         HStack(spacing: 8) {
@@ -60,6 +61,7 @@ struct AIOrganizationTaskControls: View {
             }
 
             SheetCloseButton(action: onClose)
+                .keyboardShortcut(closeShortcut)
         }
     }
 }

@@ -3219,6 +3219,7 @@ private struct KnowledgeRAGChunkEditor: View {
                     .accessibilityLabel(Text("rag.browser.repoContext.download"))
                 }
                 SheetCloseButton(action: { dismiss() })
+                    .keyboardShortcut(.cancelAction)
             }
             if let retrievalMetadata {
                 HStack(spacing: 8) {

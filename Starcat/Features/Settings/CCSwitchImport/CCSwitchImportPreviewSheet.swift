@@ -95,6 +95,7 @@ struct CCSwitchImportPreviewSheet: View {
                 action: close,
                 frameSize: 28
             )
+            .keyboardShortcut(.cancelAction)
         }
         .padding(20)
     }

@@ -196,6 +196,7 @@ struct OpenSSFScoreSheet: View {
                 action: { dismiss() },
                 iconFont: interfaceScale.font(.iconLarge)
             )
+            .keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)

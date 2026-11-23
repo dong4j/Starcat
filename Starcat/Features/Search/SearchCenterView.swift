@@ -178,7 +178,7 @@ struct SearchCenterView: View {
             return .handled
         }
         .onKeyPress(.escape) {
-            guard !isIMEComposing else { return .ignored }
+            guard !isIMEComposing, remoteDetailCandidate == nil else { return .ignored }
             viewModel.dismiss()
             return .handled
         }
@@ -3163,6 +3163,7 @@ private struct SearchRemoteRepoDetailView: View {
                 .font(interfaceScale.font(.bodyEmphasis))
                 .foregroundStyle(.secondary)
             Button("search.detail.action.close") { dismiss() }
+                .keyboardShortcut(.cancelAction)
         }
         .padding(24)
     }
@@ -3202,6 +3203,7 @@ private struct SearchRemoteRepoDetailView: View {
                 action: { dismiss() },
                 helpKey: "search.detail.action.close"
             )
+            .keyboardShortcut(.cancelAction)
         }
     }
 

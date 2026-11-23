@@ -344,6 +344,7 @@ struct RAGAddToLibrarySheet: View {
             Button("common.cancel") {
                 dismiss()
             }
+            .keyboardShortcut(.cancelAction)
             .font(interfaceScale.font(.body))
             .controlSize(.small)
             .disabled(isSubmitting)

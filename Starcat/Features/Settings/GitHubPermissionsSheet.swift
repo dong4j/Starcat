@@ -25,6 +25,7 @@ struct GitHubPermissionsSheet: View {
                 Spacer()
 
                 SheetCloseButton { dismiss() }
+                    .keyboardShortcut(.cancelAction)
             }
 
             Divider()

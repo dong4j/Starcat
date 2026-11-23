@@ -22,6 +22,8 @@ struct RepoSkillSheet: View {
     @State private var isPreviewExpanded = false
     @State private var isInspectorPresented = false
     @State private var previewedFile: RepoSkillFile?
+    /// 评估与工作区共用一个窗口，宿主需要知道它何时接管 Esc。
+    @State private var evaluationItem: SkillEvaluationPanelItem?
 
     private var preview: RepoSkill? {
         session.skills.first { $0.id == previewID } ?? session.skills.first
@@ -62,7 +64,8 @@ struct RepoSkillSheet: View {
                                 tab: $tab,
                                 isPreviewExpanded: $isPreviewExpanded,
                                 isInspectorPresented: $isInspectorPresented,
-                                previewedFile: $previewedFile
+                                previewedFile: $previewedFile,
+                                evaluationItem: $evaluationItem
                             )
                         } else {
                             ContentUnavailableView(
@@ -105,11 +108,16 @@ struct RepoSkillSheet: View {
         }
         .onChange(of: session.skills.map(\.id)) { _, ids in
             if !ids.contains(previewID) { previewID = ids.first ?? "" }
-            if ids.isEmpty { isPreviewExpanded = false }
+            if ids.isEmpty {
+                isPreviewExpanded = false
+                evaluationItem = nil
+            }
         }
         .onExitCommand {
             if isInspectorPresented {
                 isInspectorPresented = false
+            } else if evaluationItem != nil {
+                return
             } else if previewedFile != nil {
                 previewedFile = nil
             } else if isPreviewExpanded {
@@ -205,8 +213,8 @@ struct RepoSkillSheet: View {
             Button(LocalizedStringKey(session.isInstalling ? "common.close" : "common.cancel"), action: onClose)
                 .lineLimit(1)
                 .help(LocalizedStringKey(session.isInstalling ? "common.close" : "common.cancel"))
-                // 浮层在最上方时由 onExitCommand 先收起，不能让底栏快捷键直接关闭整个窗口。
-                .keyboardShortcut(isInspectorPresented || previewedFile != nil ? nil : .cancelAction)
+                // Esc 优先由当前浮层处理，底栏只在没有浮层时注册关闭快捷键。
+                .keyboardShortcut(isInspectorPresented || previewedFile != nil || evaluationItem != nil ? nil : .cancelAction)
 
             Button(LocalizedStringKey(primaryKey), action: primaryAction)
                 .lineLimit(1)

@@ -853,6 +853,7 @@ struct RepoShareTaskSheet: View {
             Spacer(minLength: 8)
 
             SheetCloseButton(action: { dismiss() })
+                .keyboardShortcut(.cancelAction)
         }
     }
 
@@ -988,7 +989,6 @@ struct RepoShareTaskSheet: View {
                 Button("repo.share.success.close") {
                     dismiss()
                 }
-                .keyboardShortcut(.cancelAction)
             }
         }
     }

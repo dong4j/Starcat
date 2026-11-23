@@ -29,6 +29,7 @@ struct TranslationPromptSheet: View {
                     .help(Text("settings.translation.ai.prompt"))
                 Spacer(minLength: 8)
                 SheetCloseButton(action: close)
+                    .keyboardShortcut(.cancelAction)
             }
 
             Divider()

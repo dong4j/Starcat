@@ -38,6 +38,7 @@ struct SkillEvaluationPanel: View {
     let items: [SkillEvaluationPanelItem]
     let service: SkillEvaluationService
     let rememberedTask: Binding<SkillEvaluationPanelTaskLink?>
+    var allowsEscapeShortcut = true
     let close: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -185,8 +186,9 @@ struct SkillEvaluationPanel: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            if confirmation != nil || selectedReport != nil {
+        let canGoBack = confirmation != nil || selectedReport != nil
+        return HStack(spacing: 12) {
+            if canGoBack {
                 Button {
                     confirmation = nil
                     selectedReportID = nil
@@ -195,7 +197,7 @@ struct SkillEvaluationPanel: View {
                         .labelStyle(.iconOnly)
                 }
                 .help("skills.evaluation.back")
-                .keyboardShortcut(.cancelAction)
+                .keyboardShortcut(allowsEscapeShortcut ? .cancelAction : nil)
             } else {
                 Image(systemName: mode.panelSymbol)
                     .foregroundStyle(.secondary)
@@ -216,6 +218,7 @@ struct SkillEvaluationPanel: View {
             Spacer(minLength: 0)
             SheetCloseButton(action: close, helpKey: "skills.evaluation.dismiss")
                 .accessibilityLabel(Text("skills.evaluation.dismiss"))
+                .keyboardShortcut(allowsEscapeShortcut && !canGoBack ? .cancelAction : nil)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)

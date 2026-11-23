@@ -3088,6 +3088,7 @@ private struct StorageClearAllCachesSheet: View {
             Button("general.cancel", role: .cancel) {
                 onCancel()
             }
+            .keyboardShortcut(.cancelAction)
             .disabled(isClearing)
 
             Button {
@@ -3256,6 +3257,7 @@ private struct StorageResetAllDataSheet: View {
                 Button("general.cancel", role: .cancel) {
                     onCancel()
                 }
+                .keyboardShortcut(.cancelAction)
                 .disabled(isResetting)
 
                 Button(role: .destructive) {

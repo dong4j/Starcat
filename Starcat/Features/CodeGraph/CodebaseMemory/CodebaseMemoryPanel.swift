@@ -130,6 +130,7 @@ struct CodebaseMemoryPanel: View {
                 iconFont: .system(size: 16, weight: .medium),
                 frameSize: 26
             )
+            .keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)

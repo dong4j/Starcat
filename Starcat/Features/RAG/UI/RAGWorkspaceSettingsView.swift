@@ -510,6 +510,7 @@ struct RAGWorkspaceSettingsView: View {
                     .foregroundStyle(.primary)
                 Spacer(minLength: 8)
                 SheetCloseButton { isPromptEditorPresented = false }
+                    .keyboardShortcut(.cancelAction)
             }
 
             Divider()

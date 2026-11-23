@@ -31,6 +31,11 @@ struct GitHubStarListAIGroupingSheet: View {
     /// 首帧事件每次窗口生命周期只记一次，避免视图重算重复记录。
     @State private var hasMarkedFirstFrame = false
 
+    /// 新建分组和确认弹窗显示时，Esc 先交给当前弹窗。
+    private var closeShortcut: KeyboardShortcut? {
+        showCreateGroupSheet || showApplyConfirmation || showDiscardConfirmation ? nil : .cancelAction
+    }
+
     init(
         session: GitHubStarListAIGroupingSession,
         preflightContext: GitHubStarListAIGroupingPreflightContext,
@@ -167,10 +172,12 @@ struct GitHubStarListAIGroupingSheet: View {
                     onResume: session.resumeAnalysis,
                     onContinue: session.continueManual,
                     onStop: session.stopAnalysis,
-                    onClose: onClose
+                    onClose: onClose,
+                    closeShortcut: closeShortcut
                 )
             } else {
                 SheetCloseButton(action: onClose)
+                    .keyboardShortcut(closeShortcut)
             }
         }
         .padding(.horizontal, 14)

@@ -88,6 +88,7 @@ struct CodeFlowPanel: View {
                 iconFont: .system(size: 16, weight: .medium),
                 frameSize: 26
             )
+            .keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)

@@ -393,6 +393,7 @@ struct SmartCollectionRuleEditorSheet: View {
             HStack {
                 Spacer()
                 Button("general.cancel", action: onCancel)
+                    .keyboardShortcut(.cancelAction)
                 Button(saveButtonKey, action: save)
                     .keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

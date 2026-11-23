@@ -221,10 +221,12 @@ struct BatchAIWorkspaceView: View {
                     onResume: service.resume,
                     onContinue: {},
                     onStop: service.cancel,
-                    onClose: closeWorkspace
+                    onClose: closeWorkspace,
+                    closeShortcut: headerCloseShortcut
                 )
             } else {
                 SheetCloseButton(action: closeWorkspace)
+                    .keyboardShortcut(headerCloseShortcut)
                     .disabled(isStarting)
             }
         }
@@ -551,6 +553,12 @@ struct BatchAIWorkspaceView: View {
 
     private var isReviewMode: Bool {
         if case .review = mode { true } else { false }
+    }
+
+    /// 前置页由底栏处理 Esc，准备标签体系时可先取消准备并留在当前窗口。
+    private var headerCloseShortcut: KeyboardShortcut? {
+        if case .preflight = mode { return nil }
+        return showDiscardConfirmation ? nil : .cancelAction
     }
 
     private var headerSubtitleKey: LocalizedStringKey {

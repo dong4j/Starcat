@@ -121,6 +121,7 @@ struct BatchAIWorkspaceView: View {
     @State private var operationError: String?
     @State private var showDiscardConfirmation = false
     @State private var reviewFilter: BatchAIResultFilter = .actionable
+    @FocusState private var isTitleFocused: Bool
     private let originatingPreflightContext: BatchAIWorkspacePreflightContext?
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @Environment(\.starcatReduceMotion) private var reduceMotion
@@ -170,6 +171,8 @@ struct BatchAIWorkspaceView: View {
         .frame(width: AIOrganizationLayout.windowSize.width, height: AIOrganizationLayout.windowSize.height)
         .font(interfaceScale.font(.body))
         .clipped()
+        // 标题贯穿准备与审核阶段，窗口打开或切页时不会自动进入搜索编辑态。
+        .defaultFocus($isTitleFocused, true)
         .confirmationDialog(
             "batchAI.panel.discard.title",
             isPresented: $showDiscardConfirmation,
@@ -200,6 +203,10 @@ struct BatchAIWorkspaceView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("batchAI.organizeTags.title")
                     .font(interfaceScale.font(.panelTitle))
+                    .focusable()
+                    .focused($isTitleFocused)
+                    .focusEffectDisabled()
+                    .accessibilityAddTraits(.isHeader)
                 Text(headerSubtitleKey)
                     .font(interfaceScale.font(.caption))
                     .foregroundStyle(.secondary)

@@ -145,11 +145,11 @@ struct GitHubStarListAIGroupingPreflightView: View {
                     .padding(.vertical, 2)
                     .background(GitHubStarListAIGroupingSurface.chipFill(colorScheme), in: Capsule())
                 Spacer(minLength: 0)
-                TextField("githubStarLists.aiGrouping.search.groups", text: $searchText)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                    .font(interfaceScale.font(.caption))
-                    .frame(width: 136)
+                RepoWorkspaceSearchField(
+                    placeholder: "githubStarLists.aiGrouping.search.groups",
+                    text: $searchText
+                )
+                .frame(width: AIOrganizationLayout.searchFieldWidth)
                 Button {
                     PerformanceTracer.shared.mark(.gitHubStarListCreateRequested)
                     showCreateGroupSheet = true

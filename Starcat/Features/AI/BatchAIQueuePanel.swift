@@ -90,11 +90,12 @@ struct BatchAIQueuePanel: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: interfaceScale.scaled(24))
 
-            TextField("githubStarLists.aiGrouping.search.tab", text: $store.searchText)
-                .textFieldStyle(.roundedBorder)
-                .font(interfaceScale.font(.caption))
-                .controlSize(.small)
-                .frame(width: 160)
+            RepoWorkspaceSearchField(
+                placeholder: "githubStarLists.aiGrouping.search.tab",
+                text: $store.searchText
+            )
+            .frame(width: AIOrganizationLayout.searchFieldWidth)
+            .layoutPriority(1)
 
             if store.filter == .failed {
                 Button("githubStarLists.aiGrouping.retryFailed.tab") {

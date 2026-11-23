@@ -24,6 +24,7 @@ struct GitHubStarListAIGroupingSheet: View {
     @State private var presentation: GitHubStarListAIGroupingPresentationStore
     @State private var showApplyConfirmation = false
     @State private var showDiscardConfirmation = false
+    @FocusState private var isTitleFocused: Bool
     /// 与标签整理一致，本次人工整理默认仍需确认；开关只在当前窗口生命周期内生效。
     @State private var autoConfirmEnabled = false
     /// 创建表单使用轻量 SwiftUI sheet；外层固定 AppKit sheet 不再参与它的尺寸协商。
@@ -65,6 +66,8 @@ struct GitHubStarListAIGroupingSheet: View {
         .frame(width: AIOrganizationLayout.windowSize.width, height: AIOrganizationLayout.windowSize.height)
         .font(interfaceScale.font(.body))
         .clipped()
+        // 准备页与结果页各有搜索框；默认焦点交给跨页保留的标题，⌘F 再聚焦当前搜索。
+        .defaultFocus($isTitleFocused, true)
         .background {
             GitHubStarListAIGroupingPresentationObserver(
                 session: session,
@@ -131,6 +134,10 @@ struct GitHubStarListAIGroupingSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("githubStarLists.aiGrouping.title")
                     .font(interfaceScale.font(.panelTitle))
+                    .focusable()
+                    .focused($isTitleFocused)
+                    .focusEffectDisabled()
+                    .accessibilityAddTraits(.isHeader)
                 Text("githubStarLists.aiGrouping.subtitle.organize")
                     .font(interfaceScale.font(.caption))
                     .foregroundStyle(.secondary)
@@ -359,12 +366,12 @@ struct GitHubStarListAIGroupingSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: interfaceScale.scaled(24))
 
-            TextField("githubStarLists.aiGrouping.search.tab", text: $store.searchText)
-                .textFieldStyle(.roundedBorder)
-                .font(interfaceScale.font(.caption))
-                .controlSize(.small)
-                .frame(width: 128)
-                .layoutPriority(1)
+            RepoWorkspaceSearchField(
+                placeholder: "githubStarLists.aiGrouping.search.tab",
+                text: $store.searchText
+            )
+            .frame(width: AIOrganizationLayout.searchFieldWidth)
+            .layoutPriority(1)
 
             if shouldShowRetryAll(for: store.filter) {
                 Button(retryAllTitleKey) {

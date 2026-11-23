@@ -211,6 +211,7 @@ private struct GitHubStarListAIGroupingResultRow: View, Equatable {
                     .padding(.leading, contentColumnLeadingInset)
             }
         }
+        .padding(.horizontal, AIOrganizationLayout.reviewRowHorizontalPadding)
         .padding(.vertical, 5)
     }
 

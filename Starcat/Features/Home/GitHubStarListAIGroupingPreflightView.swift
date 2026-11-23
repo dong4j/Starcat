@@ -7,7 +7,7 @@
 //  页面展示全部仓库、去重后的已分组/未分组数量，以及每个现有分组的规则。
 //  所有统计都由 PresentationSnapshot 一次性生成，SwiftUI body 不扫描完整仓库集合。
 //  本次自动确认开关只属于当前窗口，置信度仍写入 GitHubStarListAutoGroupingSettings。
-//  分组 AI 规则在卡片内折叠填写，空规则不能打开自动整理。
+//  分组规则在左栏整列编辑，列表在过渡期间保留搜索与滚动位置。
 //  开始页把“新增分组”的展示状态交给外层审核窗口持有。
 //
 
@@ -29,16 +29,21 @@ private enum GitHubStarListAIGroupingPreflightMetrics {
 struct GitHubStarListAIGroupingPreflightView: View {
     let snapshot: GitHubStarListAIGroupingPresentationSnapshot
     let session: GitHubStarListAIGroupingSession
+    let editingGroup: GitHubStarListAIPreflightGroupDisplay?
+    let onEditRule: (GitHubStarListAIPreflightGroupDisplay) -> Void
+    let onCloseRule: () -> Void
 
     @Environment(AppSettings.self) private var settings
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @Environment(\.locale) private var locale
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var searchText = ""
     @State private var openingConfidenceThreshold: Double?
     @State private var openingAutoConfirmEnabled: Bool?
     @Binding var autoConfirmEnabled: Bool
     @Binding var showCreateGroupSheet: Bool
+    @Binding var ruleInstruction: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -131,6 +136,34 @@ struct GitHubStarListAIGroupingPreflightView: View {
     }
 
     private var currentGroupsPanel: some View {
+        let isEditing = editingGroup != nil
+        return ZStack(alignment: .topLeading) {
+            // 列表保持挂载，关闭编辑器时可以回到原搜索结果与滚动位置。
+            currentGroupsList
+                .opacity(isEditing ? 0 : 1)
+                .blur(radius: isEditing && !reduceMotion ? 10 : 0)
+                .disabled(isEditing)
+                .allowsHitTesting(!isEditing)
+                .accessibilityHidden(isEditing)
+
+            if let editingGroup {
+                ruleEditor(for: editingGroup)
+                    .detailContentTransition()
+                    .zIndex(1)
+            }
+        }
+        .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.24), value: isEditing)
+        .padding(10)
+        .frame(
+            width: GitHubStarListAIGroupingPreflightMetrics.groupsPanelWidth,
+            height: GitHubStarListAIGroupingPreflightMetrics.workspaceHeight,
+            alignment: .top
+        )
+        .clipped()
+        .modifier(GitHubStarListAIGroupingPanelChrome(colorScheme: colorScheme))
+    }
+
+    private var currentGroupsList: some View {
         let groups = filteredGroups
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -154,21 +187,20 @@ struct GitHubStarListAIGroupingPreflightView: View {
                     PerformanceTracer.shared.mark(.gitHubStarListCreateRequested)
                     showCreateGroupSheet = true
                 } label: {
-                    Label("sidebar.githubStarLists.add", systemImage: "plus")
-                        .font(interfaceScale.font(.caption))
-                        .lineLimit(1)
+                    ViewThatFits(in: .horizontal) {
+                        Label("githubStarLists.editor.title.create", systemImage: "plus")
+                            .fixedSize()
+                        Label("githubStarLists.editor.title.create", systemImage: "plus")
+                            .labelStyle(.iconOnly)
+                    }
+                    .font(interfaceScale.font(.caption))
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-                .help(Text("sidebar.githubStarLists.add"))
+                .help(Text("githubStarLists.editor.title.create"))
             }
 
-            // 隐私说明属于整批规则的共同约束，只展示一次，避免每张分组卡重复占用空间。
-            Text("githubStarLists.aiGrouping.preflight.rulesPrivacyNote")
-                .font(interfaceScale.font(.caption))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+            rulesPrivacyNote
 
             Group {
                 if snapshot.preflightGroups.isEmpty || groups.isEmpty {
@@ -177,7 +209,9 @@ struct GitHubStarListAIGroupingPreflightView: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 6) {
                             ForEach(groups) { group in
-                                GitHubStarListAIGroupingRuleCard(group: group, session: session)
+                                GitHubStarListAIGroupingRuleCard(group: group) {
+                                    onEditRule(group)
+                                }
                             }
                         }
                     }
@@ -189,14 +223,52 @@ struct GitHubStarListAIGroupingPreflightView: View {
             )
             .frame(maxHeight: .infinity, alignment: .top)
         }
-        .padding(10)
         .frame(
-            width: GitHubStarListAIGroupingPreflightMetrics.groupsPanelWidth,
-            height: GitHubStarListAIGroupingPreflightMetrics.workspaceHeight,
-            alignment: .top
+            width: GitHubStarListAIGroupingPreflightMetrics.groupsContentWidth
         )
-        .clipped()
-        .modifier(GitHubStarListAIGroupingPanelChrome(colorScheme: colorScheme))
+    }
+
+    private var rulesPrivacyNote: some View {
+        Text("githubStarLists.aiGrouping.preflight.rulesPrivacyNote")
+            .font(interfaceScale.font(.caption))
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// 文本编辑器使用左列剩余高度，超出的规则在编辑器内滚动。
+    private func ruleEditor(for group: GitHubStarListAIPreflightGroupDisplay) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                AIOrganizationIconBadge(
+                    symbol: "folder.fill", tint: Color(hex: group.list.colorHex) ?? .accentColor
+                )
+                .accessibilityHidden(true)
+                Text(verbatim: group.list.name)
+                    .font(interfaceScale.font(.panelTitle))
+                    .lineLimit(1)
+                    .help(Text(verbatim: group.list.name))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                SheetCloseButton(action: onCloseRule)
+                    .keyboardShortcut(.cancelAction)
+            }
+
+            rulesPrivacyNote
+
+            TextEditor(text: $ruleInstruction)
+                .starcatMarkdownBodyFont(baseline: .compact)
+                .scrollContentBackground(.hidden)
+                .padding(6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(
+                    GitHubStarListAIGroupingSurface.nestedFill(colorScheme),
+                    in: RoundedRectangle(cornerRadius: 8)
+                )
+                .accessibilityLabel(Text("githubStarLists.editor.aiRule.title"))
+                .help("githubStarLists.editor.aiRule.placeholder")
+        }
+        .frame(width: GitHubStarListAIGroupingPreflightMetrics.groupsContentWidth)
     }
 
     /// 空状态只绘制固定尺寸的三行内容，不再使用会读取容器 ideal size 的
@@ -214,7 +286,7 @@ struct GitHubStarListAIGroupingPreflightView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
-            Button("sidebar.githubStarLists.add") {
+            Button("githubStarLists.editor.title.create") {
                 PerformanceTracer.shared.mark(.gitHubStarListCreateRequested)
                 showCreateGroupSheet = true
             }
@@ -377,142 +449,77 @@ struct GitHubStarListAIGroupingPreflightView: View {
     }
 }
 
-/// 现有分组卡：整行展开后就地填写 AI 规则。输入防抖写入本地规则，避免每个按键打数据库。
+/// 整张卡片打开规则编辑器；列表中只显示分组身份、仓库数量与规则摘要。
 private struct GitHubStarListAIGroupingRuleCard: View {
     let group: GitHubStarListAIPreflightGroupDisplay
-    let session: GitHubStarListAIGroupingSession
+    let onEdit: () -> Void
 
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @Environment(\.locale) private var locale
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.starcatReduceMotion) private var reduceMotion
-    @State private var isExpanded: Bool
-    @State private var instruction: String
-    @State private var saveTask: Task<Void, Never>?
-
-    init(group: GitHubStarListAIPreflightGroupDisplay, session: GitHubStarListAIGroupingSession) {
-        self.group = group
-        self.session = session
-        _isExpanded = State(initialValue: !group.hasAIRule)
-        _instruction = State(initialValue: group.list.instruction)
-    }
-
-    private var hasRuleDraft: Bool {
-        !instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button {
-                isExpanded.toggle()
-            } label: {
-                HStack(spacing: 10) {
+        Button(action: onEdit) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
                     AIOrganizationIconBadge(
                         symbol: "folder.fill", tint: Color(hex: group.list.colorHex) ?? .accentColor
                     )
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            if !group.list.colorHex.isEmpty {
-                                Circle()
-                                    .fill(Color(hex: group.list.colorHex) ?? .accentColor)
-                                    .frame(width: 6, height: 6)
-                                    .accessibilityHidden(true)
-                            }
-                            Text(verbatim: group.list.name)
-                                .font(interfaceScale.font(.bodyEmphasis))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                                .help(Text(verbatim: group.list.name))
-                            Spacer(minLength: 4)
-                            Text(String(
-                                format: String.l10n("githubStarLists.aiGrouping.preflight.repoCountFormat"),
-                                locale: locale,
-                                group.repositoryCount
-                            ))
-                            .font(interfaceScale.font(.captionStrong))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(
-                                GitHubStarListAIGroupingSurface.chipFill(colorScheme),
-                                in: RoundedRectangle(cornerRadius: 6)
-                            )
-                        }
-                        if !isExpanded {
-                            Text(verbatim: hasRuleDraft
-                                 ? instruction
-                                 : String.l10n("githubStarLists.aiGrouping.error.noRules"))
-                                .font(interfaceScale.font(.caption))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .help(Text(verbatim: instruction))
-                        }
+                    .accessibilityHidden(true)
+                    if !group.list.colorHex.isEmpty {
+                        Circle()
+                            .fill(Color(hex: group.list.colorHex) ?? .accentColor)
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
                     }
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(interfaceScale.font(.captionSmall))
+                    Text(verbatim: group.list.name)
+                        .font(interfaceScale.font(.bodyEmphasis))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .help(Text(verbatim: group.list.name))
+                    Spacer(minLength: 4)
+                    Text(String(
+                        format: String.l10n("githubStarLists.aiGrouping.preflight.repoCountFormat"),
+                        locale: locale,
+                        group.repositoryCount
+                    ))
+                    .font(interfaceScale.font(.captionStrong))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        GitHubStarListAIGroupingSurface.chipFill(colorScheme),
+                        in: RoundedRectangle(cornerRadius: 6)
+                    )
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(interfaceScale.font(.iconSmall))
                         .foregroundStyle(.secondary)
-                        .frame(width: 10)
                         .accessibilityHidden(true)
                 }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .listRowSurface()
 
-            if isExpanded {
-                TextField(
-                    "githubStarLists.editor.aiRule.placeholder",
-                    text: $instruction,
-                    axis: .vertical
-                )
-                .starcatMarkdownBodyFont(baseline: .compact)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(2...4)
+                Text(verbatim: group.hasAIRule
+                     ? group.list.instruction
+                     : String.l10n("githubStarLists.aiGrouping.error.noRules"))
+                    .font(interfaceScale.font(.caption))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .help(Text(verbatim: group.list.instruction))
+                    .padding(.leading, 36)
             }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .listRowSurface(cornerRadius: 8)
         .background(
             GitHubStarListAIGroupingSurface.nestedFill(colorScheme),
             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
         )
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isExpanded)
-        .onChange(of: instruction) { _, _ in
-            scheduleSave()
-        }
-        .onDisappear {
-            saveTask?.cancel()
-            Task { await persistIfNeeded() }
-        }
-    }
-
-    private func scheduleSave() {
-        saveTask?.cancel()
-        saveTask = Task {
-            do {
-                try await Task.sleep(for: .milliseconds(400))
-            } catch {
-                return
-            }
-            guard !Task.isCancelled else { return }
-            await persistIfNeeded()
-        }
-    }
-
-    private func persistIfNeeded() async {
-        let normalized = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
-        let currentRule = session.rulesByListID[group.list.id]
-        guard normalized != currentRule?.instruction else { return }
-        await session.saveRule(
-            listID: group.list.id,
-            instruction: instruction,
-            // 手动整理页只编辑 AI 判断规则；后台写入授权仍由分组编辑器单独控制。
-            autoApplyEnabled: currentRule?.autoApplyEnabled ?? group.autoApplyEnabled
-        )
+        .accessibilityHint(Text("githubStarLists.editor.aiRule.title"))
     }
 }
 

@@ -29,12 +29,19 @@ struct GitHubStarListAIGroupingSheet: View {
     @State private var autoConfirmEnabled = false
     /// 创建表单使用轻量 SwiftUI sheet；外层固定 AppKit sheet 不再参与它的尺寸协商。
     @State private var showCreateGroupSheet = false
+    @State private var editingGroup: GitHubStarListAIPreflightGroupDisplay?
+    @State private var ruleInstruction = ""
+    @State private var ruleSaveTask: Task<Void, Never>?
+    @State private var isFinishingRuleEdit = false
     /// 首帧事件每次窗口生命周期只记一次，避免视图重算重复记录。
     @State private var hasMarkedFirstFrame = false
 
-    /// 新建分组和确认弹窗显示时，Esc 先交给当前弹窗。
+    /// 编辑器或弹窗显示时，Esc 先交给当前面板的关闭按钮。
     private var closeShortcut: KeyboardShortcut? {
-        showCreateGroupSheet || showApplyConfirmation || showDiscardConfirmation ? nil : .cancelAction
+        guard editingGroup == nil, !showCreateGroupSheet, !showApplyConfirmation, !showDiscardConfirmation else {
+            return nil
+        }
+        return .cancelAction
     }
 
     init(
@@ -79,6 +86,8 @@ struct GitHubStarListAIGroupingSheet: View {
             hasMarkedFirstFrame = true
             PerformanceTracer.shared.mark(.gitHubStarListAIGroupingFirstFrame)
         }
+        .onExitCommand(perform: editingGroup == nil ? nil : { finishRuleEditing() })
+        .onDisappear { finishRuleEditing() }
         .sheet(isPresented: $showCreateGroupSheet) {
             GitHubStarListEditorSheet(
                 list: nil,
@@ -183,7 +192,7 @@ struct GitHubStarListAIGroupingSheet: View {
                     closeShortcut: closeShortcut
                 )
             } else {
-                SheetCloseButton(action: onClose)
+                SheetCloseButton(action: closePreflight)
                     .keyboardShortcut(closeShortcut)
             }
         }
@@ -203,8 +212,12 @@ struct GitHubStarListAIGroupingSheet: View {
             GitHubStarListAIGroupingPreflightView(
                 snapshot: snapshot,
                 session: session,
+                editingGroup: editingGroup,
+                onEditRule: openRuleEditor,
+                onCloseRule: { finishRuleEditing() },
                 autoConfirmEnabled: $autoConfirmEnabled,
-                showCreateGroupSheet: $showCreateGroupSheet
+                showCreateGroupSheet: $showCreateGroupSheet,
+                ruleInstruction: Binding(get: { ruleInstruction }, set: updateRuleInstruction)
             )
         } else {
             reviewWorkspace
@@ -213,6 +226,64 @@ struct GitHubStarListAIGroupingSheet: View {
 
     private var snapshot: GitHubStarListAIGroupingPresentationSnapshot {
         presentation.snapshot
+    }
+
+    private func openRuleEditor(_ group: GitHubStarListAIPreflightGroupDisplay) {
+        guard editingGroup == nil else { return }
+        ruleInstruction = session.rulesByListID[group.id]?.instruction ?? group.list.instruction
+        editingGroup = group
+    }
+
+    private func updateRuleInstruction(_ instruction: String) {
+        guard let editingGroup, !isFinishingRuleEdit else { return }
+        ruleInstruction = instruction
+        let previousSave = ruleSaveTask
+        previousSave?.cancel()
+        ruleSaveTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            // 若上一次写入已经开始，先等它完成，最后输入的内容才会成为已保存规则。
+            await previousSave?.value
+            guard !Task.isCancelled else { return }
+            await persistRule(instruction, for: editingGroup)
+        }
+    }
+
+    /// Esc、面板关闭、开始整理和关闭窗口都先补存防抖期间的最后一次输入。
+    private func finishRuleEditing(then action: (() -> Void)? = nil) {
+        guard !isFinishingRuleEdit else { return }
+        guard let editingGroup else {
+            action?()
+            return
+        }
+        isFinishingRuleEdit = true
+        let instruction = ruleInstruction
+        let pendingSave = ruleSaveTask
+        pendingSave?.cancel()
+        Task {
+            await pendingSave?.value
+            await persistRule(instruction, for: editingGroup)
+            presentation.synchronizeImmediately(from: session)
+            self.editingGroup = nil
+            ruleSaveTask = nil
+            isFinishingRuleEdit = false
+            isTitleFocused = true
+            action?()
+        }
+    }
+
+    private func persistRule(_ instruction: String, for group: GitHubStarListAIPreflightGroupDisplay) async {
+        let currentRule = session.rulesByListID[group.id]
+        let normalized = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized != (currentRule?.instruction ?? "") else { return }
+        await session.saveRule(
+            listID: group.id,
+            instruction: normalized,
+            autoApplyEnabled: currentRule?.autoApplyEnabled ?? group.autoApplyEnabled
+        )
+    }
+
+    private func closePreflight() {
+        finishRuleEditing(then: onClose)
     }
 
     private var reviewWorkspace: some View {
@@ -404,18 +475,20 @@ struct GitHubStarListAIGroupingSheet: View {
     private var footer: some View {
         if presentation.snapshot.totalCount == 0 {
             HStack(spacing: 10) {
-                Label("githubStarLists.aiGrouping.privacy", systemImage: "lock.shield")
+                Label("githubStarLists.aiGrouping.preflight.localRulesNote", systemImage: "lock.shield")
                     .font(interfaceScale.font(.caption))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button("action.close", action: onClose)
+                Button("action.close", action: closePreflight)
                 Button {
-                    Task {
-                        await session.startManual(
-                            autoConfirmEnabled: autoConfirmEnabled,
-                            confidenceThreshold: settings.githubStarListAutoGroupingSettings.confidenceThreshold
-                        )
+                    finishRuleEditing {
+                        Task {
+                            await session.startManual(
+                                autoConfirmEnabled: autoConfirmEnabled,
+                                confidenceThreshold: settings.githubStarListAutoGroupingSettings.confidenceThreshold
+                            )
+                        }
                     }
                 } label: {
                     Label("githubStarLists.aiGrouping.start", systemImage: "sparkles")

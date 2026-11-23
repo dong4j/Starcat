@@ -221726,6 +221726,112 @@
         }
       }
     },
+    "githubStarLists.aiGrouping.preflight.localRulesNote" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Regeln werden nur lokal gespeichert und nicht mit GitHub synchronisiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rules are stored locally and are never synced to GitHub."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Las reglas solo se guardan localmente y no se sincronizan con GitHub."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Les règles sont stockées uniquement en local et ne sont pas synchronisées avec GitHub."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aturan hanya disimpan secara lokal dan tidak disinkronkan ke GitHub."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Le regole vengono salvate solo in locale e non vengono sincronizzate con GitHub."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ルールはローカルにのみ保存され、GitHub には同期されません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "규칙은 로컬에만 저장되며 GitHub에 동기화되지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Regels worden alleen lokaal opgeslagen en niet met GitHub gesynchroniseerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reguły są zapisywane wyłącznie lokalnie i nie są synchronizowane z serwisem GitHub."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "As regras são armazenadas apenas localmente e não são sincronizadas com o GitHub."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Правила сохраняются только локально и не синхронизируются с GitHub."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kurallar yalnızca yerel olarak saklanır ve GitHub ile eşitlenmez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Правила зберігаються лише локально й не синхронізуються з GitHub."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Quy tắc chỉ được lưu cục bộ và không được đồng bộ với GitHub."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "规则只保存在本地，不会同步到 GitHub"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "規則只儲存在本機，不會同步到 GitHub"
+          }
+        }
+      }
+    },
     "githubStarLists.aiGrouping.preflight.multipleGroupsCompactNote" : {
       "localizations" : {
         "de" : {

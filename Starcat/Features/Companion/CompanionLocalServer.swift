@@ -379,8 +379,12 @@ final class CompanionLocalServer {
         guard let owner = request.query["owner"], let repo = request.query["repo"] else {
             return response(status: 400, body: ["error": "missing_repo"], origin: origin)
         }
+        let repositoryID = request.query["repo_id"].flatMap(Int64.init)
+        if request.query["repo_id"] != nil, (repositoryID ?? 0) <= 0 {
+            return response(status: 400, body: ["error": "invalid_repo"], origin: origin)
+        }
         do {
-            let context = try await contextProvider.context(owner: owner, repo: repo)
+            let context = try await contextProvider.context(owner: owner, repo: repo, repositoryID: repositoryID)
             return response(status: 200, body: context, origin: origin)
         } catch CompanionContextError.invalidRepoPath {
             return response(status: 400, body: ["error": "invalid_repo"], origin: origin)
@@ -406,7 +410,8 @@ final class CompanionLocalServer {
             let result = try await starStateHandler.apply(
                 owner: payload.owner,
                 repo: payload.repo,
-                state: payload.state
+                state: payload.state,
+                repositoryID: payload.repositoryId
             )
             return response(status: 200, body: result, origin: origin)
         } catch CompanionStarStateError.invalidRepoPath {
@@ -432,6 +437,9 @@ final class CompanionLocalServer {
         }
 
         do {
+            guard try await contextProvider.matchesLocalIdentity(owner: payload.owner, repo: payload.repo, repositoryID: payload.repositoryId) else {
+                return response(status: 404, body: ["error": "repo_not_found"], origin: origin)
+            }
             let result = try await recommendationHandler.loadMore(owner: payload.owner, repo: payload.repo)
             return response(status: 200, body: result, origin: origin)
         } catch CompanionRecommendationError.invalidRepoPath {
@@ -458,6 +466,9 @@ final class CompanionLocalServer {
         }
 
         do {
+            guard try await contextProvider.matchesLocalIdentity(owner: payload.owner, repo: payload.repo, repositoryID: payload.repositoryId) else {
+                return response(status: 404, body: ["error": "repo_not_found"], origin: origin)
+            }
             let note = try await noteWriter.save(owner: payload.owner, repo: payload.repo, content: payload.content)
             return response(
                 status: 200,
@@ -489,6 +500,9 @@ final class CompanionLocalServer {
         }
 
         do {
+            guard try await contextProvider.matchesLocalIdentity(owner: payload.owner, repo: payload.repo, repositoryID: payload.repositoryId) else {
+                return response(status: 404, body: ["error": "repo_not_found"], origin: origin)
+            }
             let result = try await tagWriter.save(owner: payload.owner, repo: payload.repo, tagIDs: payload.tagIds)
             return response(
                 status: 200,
@@ -520,6 +534,9 @@ final class CompanionLocalServer {
         }
 
         do {
+            guard try await contextProvider.matchesLocalIdentity(owner: payload.owner, repo: payload.repo, repositoryID: payload.repositoryId) else {
+                return response(status: 404, body: ["error": "repo_not_found"], origin: origin)
+            }
             let result = try await libraryStateWriter.save(
                 owner: payload.owner,
                 repo: payload.repo,
@@ -558,6 +575,9 @@ final class CompanionLocalServer {
         }
 
         do {
+            guard try await contextProvider.matchesLocalIdentity(owner: payload.owner, repo: payload.repo, repositoryID: payload.repositoryId) else {
+                return response(status: 404, body: ["error": "repo_not_found"], origin: origin)
+            }
             try await actionHandler.open(owner: payload.owner, repo: payload.repo, action: payload.action)
             return response(
                 status: 200,

@@ -102,7 +102,7 @@ final class WikiKnowledgeBackfillCoordinator {
 
     private func enqueueIfNeeded(_ repo: Repo) {
         // service 还会再次检查 private；这里提前过滤，避免无意义排队和日志噪音。
-        guard !repo.isPrivate else { return }
+        guard !repo.isPrivate, repo.accessState == .accessible else { return }
         let snapshot = wikiContextService.cachedSnapshot(owner: repo.owner, repo: repo.name)
         guard snapshot?.freshness() != .fresh else { return }
         wikiContextService.enqueueRefresh(owner: repo.owner, repo: repo.name, isPrivate: false)

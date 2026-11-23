@@ -73,6 +73,8 @@ struct GRDBOpenSSFScoreRepository: OpenSSFScoreRepositoryProtocol, Sendable {
                 LEFT JOIN open_ssf_scores s ON s.repo_id = repos.id
                 LEFT JOIN repo_notes rn ON rn.repo_id = repos.id
                 WHERE (repos.is_starred = 1 OR rn.library_state = 'in_library')
+                  AND repos.access_state = 'accessible'
+                  AND repos.is_private = 0
                   AND (
                     s.repo_id IS NULL
                     OR (s.fetch_status = 'success' AND s.fetched_at <= ?)
@@ -97,7 +99,9 @@ struct GRDBOpenSSFScoreRepository: OpenSSFScoreRepositoryProtocol, Sendable {
                 SELECT COUNT(*)
                 FROM repos
                 LEFT JOIN repo_notes rn ON rn.repo_id = repos.id
-                WHERE repos.is_starred = 1 OR rn.library_state = 'in_library'
+                WHERE (repos.is_starred = 1 OR rn.library_state = 'in_library')
+                  AND repos.access_state = 'accessible'
+                  AND repos.is_private = 0
                 """
             ) ?? 0
             let fetchedTotal = try Int.fetchOne(
@@ -107,7 +111,9 @@ struct GRDBOpenSSFScoreRepository: OpenSSFScoreRepositoryProtocol, Sendable {
                 FROM repos r
                 INNER JOIN open_ssf_scores s ON s.repo_id = r.id
                 LEFT JOIN repo_notes rn ON rn.repo_id = r.id
-                WHERE r.is_starred = 1 OR rn.library_state = 'in_library'
+                WHERE (r.is_starred = 1 OR rn.library_state = 'in_library')
+                  AND r.access_state = 'accessible'
+                  AND r.is_private = 0
                 """
             ) ?? 0
             return OpenSSFScoreCoverageSummary(fetchedTotal: fetchedTotal, candidateTotal: candidateTotal)

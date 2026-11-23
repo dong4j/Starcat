@@ -92,6 +92,11 @@ protocol GitHubAPIClientProtocol: Sendable {
     ///   topics / license / created_at / updated_at / pushed_at 等字段）。
     /// - Throws: 网络层 `NetworkError`（404 / 401 / RateLimit 等）。
     func repo(owner: String, repo: String, forceRefresh: Bool) async throws -> GitHubRepoDTO
+    func repo(id: Int64, owner: String, name: String) async throws -> GitHubRepoDTO
+    func repositoryReadme(
+        for repo: Repo, markdown: Bool, ifNoneMatch: String?, ifModifiedSince: String?, requestTimeout: TimeInterval?
+    ) async throws -> BytesResponse
+    func releases(for repo: Repo, perPage: Int) async throws -> APIResponse<[GitHubReleaseDTO]>
 
     /// 自己的 fork：上游身份 + 默认分支 ahead/behind。
     ///
@@ -306,6 +311,29 @@ protocol GitHubAPIClientProtocol: Sendable {
 extension GitHubAPIClientProtocol {
     func repo(owner: String, repo: String) async throws -> GitHubRepoDTO {
         try await self.repo(owner: owner, repo: repo, forceRefresh: false)
+    }
+
+    func repo(id: Int64, owner: String, name: String) async throws -> GitHubRepoDTO {
+        try await repo(owner: owner, repo: name, forceRefresh: true)
+    }
+
+    func repositoryReadme(
+        for repo: Repo, markdown: Bool, ifNoneMatch: String?, ifModifiedSince: String?, requestTimeout: TimeInterval?
+    ) async throws -> BytesResponse {
+        if markdown {
+            return try await readmeMarkdown(
+                owner: repo.owner, repo: repo.name, ifNoneMatch: ifNoneMatch,
+                ifModifiedSince: ifModifiedSince, requestTimeout: requestTimeout
+            )
+        }
+        return try await readmeHTML(
+            owner: repo.owner, repo: repo.name, ifNoneMatch: ifNoneMatch,
+            ifModifiedSince: ifModifiedSince, requestTimeout: requestTimeout
+        )
+    }
+
+    func releases(for repo: Repo, perPage: Int) async throws -> APIResponse<[GitHubReleaseDTO]> {
+        try await releases(owner: repo.owner, repo: repo.name, perPage: perPage)
     }
 
     var fileTreeCacheScope: String { String(reflecting: Self.self) }

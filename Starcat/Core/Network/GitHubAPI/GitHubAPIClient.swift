@@ -169,6 +169,7 @@ actor GitHubAPIClient {
         accept: String = "application/vnd.github+json",
         ifNoneMatch: String? = nil,
         cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy,
+        requiresAuthentication: Bool = false,
         as type: T.Type = T.self
     ) async throws -> APIResponse<T> {
         var request = try buildRequest(method: "GET", path: path, queryItems: queryItems, accept: accept, body: nil)
@@ -176,7 +177,7 @@ actor GitHubAPIClient {
         if let etag = ifNoneMatch, !etag.isEmpty {
             request.setValue(etag, forHTTPHeaderField: "If-None-Match")
         }
-        return try await perform(request)
+        return try await perform(request, requiresAuthentication: requiresAuthentication)
     }
 
     /// DELETE 请求，无返回值。
@@ -404,7 +405,8 @@ actor GitHubAPIClient {
     /// 出站会让上层误删 README 缓存并展示“没有 README”。
     private func executeRequest(
         _ request: URLRequest,
-        transportContext: String
+        transportContext: String,
+        requiresAuthentication: Bool = false
     ) async throws -> (data: Data, response: URLResponse, request: URLRequest) {
         var authorizedRequest = request
         let currentToken = await tokenProvider.currentToken()?
@@ -414,7 +416,7 @@ actor GitHubAPIClient {
                 "Bearer \(currentToken)",
                 forHTTPHeaderField: "Authorization"
             )
-        } else if tokenProvider.requiresAuthentication {
+        } else if requiresAuthentication || tokenProvider.requiresAuthentication {
             throw NetworkError.unauthorized
         }
 
@@ -490,10 +492,13 @@ actor GitHubAPIClient {
     /// D-03：移除原 `allowEmptyBody` 参数及 `as! T` 强转路径。DELETE / PUT 等无 body 端点
     /// 改走 `performNoBody`，本函数只服务"有响应 body 需要 JSON 解码"的场景。
     private func perform<T: Decodable>(
-        _ request: URLRequest
+        _ request: URLRequest,
+        requiresAuthentication: Bool = false
     ) async throws -> APIResponse<T> {
         // 鉴权：每次请求都拉一次 token，token 变更（重新登录）立刻生效。
-        let execution = try await executeRequest(request, transportContext: "json")
+        let execution = try await executeRequest(
+            request, transportContext: "json", requiresAuthentication: requiresAuthentication
+        )
         let data = execution.data
         let response = execution.response
         let req = execution.request
@@ -534,11 +539,20 @@ actor GitHubAPIClient {
         case 401:
             throw unauthorized()
 
+        case 429:
+            let delay = http.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
+            throw NetworkError.rateLimited(retryAfter: delay ?? rateLimit.retryAfter())
+
         case 403:
             // 双重校验：只有当 rate limit 确实耗尽 AND 响应消息确实是 rate limit 相关，才按 rate limit 处理。
             // 原因：未登录/无效 token 时 GitHub 可能对某些 API 返回 403 + X-RateLimit-Remaining: 0，
             // 此时错误消息通常是 "Forbidden" 而不是 "rate limit"，应按认证失败处理。
             let errorMessage = extractErrorMessage(data) ?? ""
+            if requiresAuthentication,
+               http.value(forHTTPHeaderField: "Retry-After") != nil || errorMessage.localizedCaseInsensitiveContains("rate limit") {
+                let delay = http.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
+                throw NetworkError.rateLimited(retryAfter: delay ?? rateLimit.retryAfter())
+            }
             if rateLimit.isExhausted && errorMessage.lowercased().contains("rate limit") {
                 throw NetworkError.rateLimited(retryAfter: rateLimit.retryAfter())
             }
@@ -548,6 +562,9 @@ actor GitHubAPIClient {
                 throw NetworkError.clientError(statusCode: 403, message: errorMessage.isEmpty ? nil : errorMessage)
             }
             throw unauthorized()
+
+        case 404 where requiresAuthentication && http.value(forHTTPHeaderField: "X-GitHub-SSO") != nil:
+            throw NetworkError.clientError(statusCode: 403, message: extractErrorMessage(data))
 
         case 404:
             throw NetworkError.notFound

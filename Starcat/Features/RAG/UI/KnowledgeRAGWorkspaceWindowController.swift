@@ -1005,8 +1005,8 @@ private final class KnowledgeRAGBrowserViewModel {
         do {
             repoContextDocument = try dependencies.repoContextStorage.saveEditedContextXML(
                 xml,
-                owner: repo.owner,
-                repo: repo.name
+                owner: repo.localStorageAddress.owner,
+                repo: repo.localStorageAddress.name
             )
             return nil
         } catch {
@@ -1300,7 +1300,7 @@ private final class KnowledgeRAGBrowserViewModel {
             let loadedRepoContext: RepoContextDocument? = if append {
                 repoContextDocument
             } else if let repo {
-                try dependencies.repoContextStorage.loadDocument(owner: repo.owner, repo: repo.name)
+                try dependencies.repoContextStorage.loadDocument(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name)
             } else {
                 nil
             }

@@ -119,7 +119,8 @@ struct GRDBUserProjectRepository: UserProjectRepositoryProtocol, Sendable {
         guard !projects.isEmpty else { return }
         let seenAtISO = ISO8601DateFormatter.shared.string(from: seenAt)
 
-        try await database.writer.write { db in
+        let accessChanges = try await database.writer.write { db in
+            var changedIDs: [Int64] = []
             for remote in projects {
                 let existingRepo = try Repo.fetchOne(db, key: remote.repo.id)
                 var repo = GRDBRepoRepository.repoFromDTO(
@@ -135,8 +136,9 @@ struct GRDBUserProjectRepository: UserProjectRepositoryProtocol, Sendable {
                 // 项目同步只刷新 GitHub 元数据；Star 是另一条用户关系，必须以本地真值为准。
                 repo.isStarred = existingRepo?.isStarred == true
                 repo.starredAt = existingRepo?.isStarred == true ? existingRepo?.starredAt : nil
-                repo.subscribersCount = repo.subscribersCount ?? existingRepo?.subscribersCount
-                try repo.save(db)
+                if try GRDBRepoRepository.saveObservedRepo(&repo, existing: existingRepo, at: seenAt, in: db) {
+                    changedIDs.append(repo.id)
+                }
 
                 let existingProject = try UserProject.fetchOne(
                     db,
@@ -160,7 +162,9 @@ struct GRDBUserProjectRepository: UserProjectRepositoryProtocol, Sendable {
                 )
                 try project.save(db)
             }
+            return changedIDs
         }
+        accessChanges.forEach(GRDBRepoRepository.postAccessChange)
     }
 
     func fetchProject(repoID: Int64) async throws -> UserProject? {

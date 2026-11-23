@@ -343,9 +343,12 @@ final class CodebaseMemoryStorage {
 
     // MARK: - 项目查询
 
-    func existingProject(owner: String, name: String) throws -> CodebaseMemoryStoredProject? {
+    func existingProject(owner: String, name: String, repositoryID: Int64? = nil) throws -> CodebaseMemoryStoredProject? {
         try withOutputRoot { root in
-            try loadProject(directory: projectDirectory(root: root, owner: owner, name: name))
+            let directory = try identityDirectory(root: root, owner: owner, name: name, repositoryID: repositoryID)
+            let project = try loadProject(directory: directory)
+            guard repositoryID == nil || project?.metadata.repository.githubID == repositoryID else { return nil }
+            return project
         }
     }
 
@@ -357,7 +360,7 @@ final class CodebaseMemoryStorage {
         name: String
     ) throws -> CodebaseMemoryStoredProject {
         try withOutputRoot { root in
-            let directory = projectDirectory(root: root, owner: owner, name: name)
+            let directory = try identityDirectory(root: root, owner: owner, name: name, repositoryID: metadata.repository.githubID)
             let existing = try? loadProject(directory: directory)
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
 
@@ -375,10 +378,11 @@ final class CodebaseMemoryStorage {
 
     // MARK: - 删除
 
-    func deleteProject(owner: String, name: String) throws {
+    func deleteProject(owner: String, name: String, repositoryID: Int64? = nil) throws {
         try withOutputRoot { root in
-            let directory = projectDirectory(root: root, owner: owner, name: name)
+            let directory = try identityDirectory(root: root, owner: owner, name: name, repositoryID: repositoryID)
             let removed = try? loadProject(directory: directory)
+            guard repositoryID == nil || removed?.metadata.repository.githubID == repositoryID else { return }
             if fileManager.fileExists(atPath: directory.path) {
                 try fileManager.removeItem(at: directory)
             }
@@ -425,6 +429,18 @@ final class CodebaseMemoryStorage {
     func projectDirectory(root: URL, owner: String, name: String) -> URL {
         root.appendingPathComponent(owner, isDirectory: true)
             .appendingPathComponent(name, isDirectory: true)
+    }
+
+    /// 旧索引保留原目录；GitHub 把相同名称分给另一仓库时，为新 ID 分配独立源码和索引目录。
+    func identityDirectory(root: URL, owner: String, name: String, repositoryID: Int64?) throws -> URL {
+        let legacy = projectDirectory(root: root, owner: owner, name: name)
+        guard let repositoryID else { return legacy }
+        let alternate = projectDirectory(root: root, owner: owner, name: "\(name)~\(repositoryID)")
+        if fileManager.fileExists(atPath: alternate.path) { return alternate }
+        if let previous = try loadProject(directory: legacy), previous.metadata.repository.githubID != repositoryID {
+            return alternate
+        }
+        return legacy
     }
 
     /// App Store 内置 0.8.1 使用的 repo 独立 cache。
@@ -551,10 +567,11 @@ final class CodebaseMemoryStorage {
 
                 do {
                     for project in sourceProjects {
-                        let target = projectDirectory(
+                        let target = try identityDirectory(
                             root: destinationRoot,
-                            owner: project.metadata.repository.owner,
-                            name: project.metadata.repository.name
+                            owner: project.directoryURL.deletingLastPathComponent().lastPathComponent,
+                            name: project.directoryURL.lastPathComponent,
+                            repositoryID: project.metadata.repository.githubID
                         )
                         let temporary = target
                             .deletingLastPathComponent()

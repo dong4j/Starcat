@@ -72,9 +72,10 @@ final class ScreensaverRefreshCoordinator {
 
     func startObserving() {
         guard observers.isEmpty, isEnabled, !TestEnvironment.isRunning else { return }
-        observers = [
+        let names: [Notification.Name] = [.repoLibraryStateDidChange, .repoAccessDidChange]
+        observers = names.map { name in
             NotificationCenter.default.addObserver(
-                forName: .repoLibraryStateDidChange,
+                forName: name,
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
@@ -82,7 +83,7 @@ final class ScreensaverRefreshCoordinator {
                     self?.scheduleReadyRefresh()
                 }
             }
-        ]
+        }
     }
 
     func scheduleReadyRefresh() {

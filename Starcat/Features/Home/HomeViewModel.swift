@@ -757,6 +757,7 @@ final class HomeViewModel {
     private(set) var githubStarListCounts: [String: Int] = [:]
     /// 虚拟「未分组」计数。
     private(set) var githubStarListUngroupedCount: Int = 0
+    private(set) var githubStarListAccessibleUngroupedCount: Int = 0
     /// 确定性 GitHub 限制导致的跨轮次跳过集合；预检和多选入口只读这份 Sidebar 快照。
     private(set) var githubStarListAIAutoIgnoredRepoIDs: Set<Int64> = []
     /// repo id → GitHub List ids。右键菜单只读这份随 Sidebar 一起刷新的快照，
@@ -1819,6 +1820,7 @@ final class HomeViewModel {
         githubStarLists = []
         githubStarListCounts = [:]
         githubStarListUngroupedCount = 0
+        githubStarListAccessibleUngroupedCount = 0
         githubStarListAIAutoIgnoredRepoIDs = []
         githubStarListIDsByRepo = [:]
         githubStarListAIRulesByListID = [:]
@@ -1936,6 +1938,7 @@ final class HomeViewModel {
             async let githubListsResult = fetchGitHubStarLists()
             async let githubListCountsResult = fetchGitHubStarListCounts()
             async let githubUngroupedCountResult = fetchGitHubStarListUngroupedCount()
+            async let accessibleUngrouped = fetchGitHubStarListUngroupedCount(accessibleOnly: true)
             async let githubAssignmentsResult = fetchGitHubStarListAssignments()
             async let githubAIRulesResult = fetchGitHubStarListAIRules()
             async let githubAutoIgnoredResult = fetchGitHubStarListAIAutoIgnoredRepos()
@@ -1956,6 +1959,7 @@ final class HomeViewModel {
             self.githubStarLists = try await githubListsResult
             self.githubStarListCounts = try await githubListCountsResult
             self.githubStarListUngroupedCount = try await githubUngroupedCountResult
+            self.githubStarListAccessibleUngroupedCount = try await accessibleUngrouped
             let githubAssignments = try await githubAssignmentsResult
             self.githubStarListIDsByRepo = githubAssignments.mapValues { Set($0.map(\.id)) }
             self.githubStarListAIRulesByListID = Dictionary(
@@ -2023,6 +2027,7 @@ final class HomeViewModel {
             async let listsResult = fetchGitHubStarLists()
             async let countsResult = fetchGitHubStarListCounts()
             async let ungroupedCountResult = fetchGitHubStarListUngroupedCount()
+            async let accessibleUngrouped = fetchGitHubStarListUngroupedCount(accessibleOnly: true)
             async let assignmentsResult = fetchGitHubStarListAssignments()
             async let rulesResult = fetchGitHubStarListAIRules()
             async let autoIgnoredResult = fetchGitHubStarListAIAutoIgnoredRepos()
@@ -2030,6 +2035,7 @@ final class HomeViewModel {
             githubStarLists = try await listsResult
             githubStarListCounts = try await countsResult
             githubStarListUngroupedCount = try await ungroupedCountResult
+            githubStarListAccessibleUngroupedCount = try await accessibleUngrouped
             let assignments = try await assignmentsResult
             githubStarListIDsByRepo = assignments.mapValues { Set($0.map(\.id)) }
             githubStarListAIRulesByListID = Dictionary(
@@ -2076,6 +2082,22 @@ final class HomeViewModel {
 
         guard !selection.isTrending else { return }
         await reloadItems(forceRefresh: true)
+    }
+
+    /// Apply access changes in place so the selected row and local-reading pane stay mounted.
+    func refreshRepositoryAccess(repoID: Int64) async {
+        guard let current = try? await repository.findById(repoID) else { return }
+        listCache.removeAll()
+        clearDatabaseSnapshots()
+        if let index = items.firstIndex(where: { $0.id == repoID }) { items[index] = current }
+        if let index = filteredSorted.firstIndex(where: { $0.id == repoID }) { filteredSorted[index] = current }
+        if let index = rawItems.firstIndex(where: { $0.id == repoID }) { rawItems[index] = current }
+        if let count = try? await fetchGitHubStarListUngroupedCount(accessibleOnly: true) {
+            githubStarListAccessibleUngroupedCount = count
+        }
+        if let ignored = try? await fetchGitHubStarListAIAutoIgnoredRepos() {
+            githubStarListAIAutoIgnoredRepoIDs = Set(ignored.map(\.repoId))
+        }
     }
 
     /// Health / OpenSSF 的后台写入可能改变“有数据 / 无数据”筛选成员关系或分数排序。
@@ -2542,9 +2564,9 @@ final class HomeViewModel {
         return try await githubStarListRepository.repoCountsByList()
     }
 
-    private func fetchGitHubStarListUngroupedCount() async throws -> Int {
+    private func fetchGitHubStarListUngroupedCount(accessibleOnly: Bool = false) async throws -> Int {
         guard let githubStarListRepository else { return 0 }
-        return try await githubStarListRepository.ungroupedRepoCount()
+        return try await githubStarListRepository.ungroupedRepoCount(accessibleOnly: accessibleOnly)
     }
 
     private func fetchGitHubStarListAssignments() async throws -> [Int64: [GitHubStarList]] {

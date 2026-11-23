@@ -69,9 +69,14 @@ final class RepoResolver {
     /// 如果调用方需要拿到「具体哪一步失败」的详细信息（如 trending 详情显示
     /// 「⚠️ 无法获取最新数据」），通过 `resolution.isMinimal` 判断即可。
     func resolve(owner: String, name: String, hint: StarcatRepoCardDTO? = nil) async -> RepoResolution {
+        let hint = hint.flatMap { candidate in
+            candidate.owner.caseInsensitiveCompare(owner) == .orderedSame &&
+                candidate.repo.caseInsensitiveCompare(name) == .orderedSame ? candidate : nil
+        }
         for source in chain {
             do {
-                if let repo = try await source.tryResolve(owner: owner, name: name, hint: hint) {
+                if let repo = try await source.tryResolve(owner: owner, name: name, hint: hint),
+                   (hint?.ghRepoId ?? 0) <= 0 || repo.id == hint?.ghRepoId {
                     let isLocalHit = (source is LocalRepoSource)
                     let isMinimal = (source is MinimalRepoSource)
                     AppLog.sync.info("RepoResolver hit: \(source.name, privacy: .public) (\(owner, privacy: .public)/\(name, privacy: .public), localHit=\(isLocalHit, privacy: .public), minimal=\(isMinimal, privacy: .public))")
@@ -125,8 +130,12 @@ enum RepoSubscriberCountResolver {
             if let count = cached?.subscribersCount { return count }
         }
 
-        guard !repo.owner.isEmpty, !repo.name.isEmpty else { return nil }
-        let dto = try await apiClient.repo(owner: repo.owner, repo: repo.name, forceRefresh: forceRefresh)
+        guard repo.accessState == .accessible, !repo.owner.isEmpty, !repo.name.isEmpty else { return nil }
+        let dto = if repo.id > 0 {
+            try await apiClient.repo(id: repo.id, owner: repo.owner, name: repo.name)
+        } else {
+            try await apiClient.repo(owner: repo.owner, repo: repo.name, forceRefresh: forceRefresh)
+        }
         try checkCurrent(isCurrent)
         guard repo.id <= 0 || dto.id == repo.id, let count = dto.subscribersCount else { return nil }
 

@@ -89,7 +89,7 @@ struct CompanionRecommendationHandler {
               CompanionContextProvider.isValidGitHubPathComponent(name) else {
             throw CompanionRecommendationError.invalidRepoPath
         }
-        guard let repo = try await lookupRepo(owner, name) else {
+        guard let repo = try await lookupRepo(owner, name), ProjectPrivacyPolicy.allowsPublicService(for: repo) else {
             throw CompanionRecommendationError.repoNotFound
         }
         guard await isProUser() else {

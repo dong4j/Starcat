@@ -55,37 +55,21 @@ struct ReleaseMonitorReport: @unchecked Sendable {
 actor ReleaseMonitor {
     /// 公共入口与 UI 共用订阅 priming。通知系统授权仍只由用户界面发起。
     func subscribe(repo: Repo) async throws {
-        try await Self.subscribe(
-            repoId: repo.id, owner: repo.owner, repoName: repo.name, apiClient: apiClient,
-            subscriptionRepo: subscriptionRepo, releaseRepo: releaseRepo
-        )
-    }
-
-    /// 把现有最新版本写成已读并初始化游标，避免首个轮询把历史版本误报成新发布。
-    static func subscribe(
-        repoId: Int64, owner: String, repoName: String,
-        apiClient: any GitHubAPIClientProtocol,
-        subscriptionRepo: any ReleaseSubscriptionRepositoryProtocol,
-        releaseRepo: any ReleaseRepositoryProtocol
-    ) async throws {
-        let dtos: [GitHubReleaseDTO]
-        do {
-            dtos = try await apiClient.releases(owner: owner, repo: repoName, perPage: 100).value
-        } catch NetworkError.notFound {
-            dtos = []
-        }
+        let repo = try await repositoryAccess?.accessibleRepository(repo) ?? repo
+        guard repo.accessState == .accessible else { throw NetworkError.notFound }
+        let dtos = try await fetchReleases(repo, perPage: 100)
         try Task.checkCancellation()
         let now = ISO8601DateFormatter.shared.string(from: Date())
         let records = dtos.map { dto in
             ReleaseRecord(
-                id: dto.id, repoId: repoId, tagName: dto.tagName, name: dto.name,
+                id: dto.id, repoId: repo.id, tagName: dto.tagName, name: dto.name,
                 bodyMarkdown: dto.body, htmlUrl: dto.htmlUrl, isPrerelease: dto.prerelease,
                 isDraft: dto.draft, publishedAt: dto.publishedAt, createdAtRemote: dto.createdAt,
                 assetsJson: ReleaseAssetCodec.encode(dto.assets?.map(Self.dtoToAsset)),
                 isRead: true, fetchedAt: now
             )
         }
-        try await subscriptionRepo.subscribe(repoId: repoId, primingReleaseId: dtos.first?.id, primingTagName: dtos.first?.tagName)
+        try await subscriptionRepo.subscribe(repoId: repo.id, primingReleaseId: dtos.first?.id, primingTagName: dtos.first?.tagName)
         try await releaseRepo.upsertMany(records, isReadDefault: true)
         await MainActor.run { NotificationCenter.default.post(name: .releaseSubscriptionDidChange, object: nil) }
     }
@@ -95,6 +79,7 @@ actor ReleaseMonitor {
     private let releaseRepo: any ReleaseRepositoryProtocol
     private let repoRepo: any RepoRepositoryProtocol
     private let repoNoteRepo: any RepoNoteRepositoryProtocol
+    private let repositoryAccess: RepositoryAccessService?
 
     /// 单 repo 默认每页拉取条数。GitHub 限制 max 100；这里取满第一页，保证发行版聚合
     /// 详情页能拿到尽可能完整的近期历史，同时仍避免无限翻页消耗 GitHub rate limit。
@@ -106,7 +91,8 @@ actor ReleaseMonitor {
         releaseRepo: any ReleaseRepositoryProtocol,
         repoRepo: any RepoRepositoryProtocol,
         repoNoteRepo: any RepoNoteRepositoryProtocol,
-        perPage: Int = 100
+        perPage: Int = 100,
+        repositoryAccess: RepositoryAccessService? = nil
     ) {
         self.apiClient = apiClient
         self.subscriptionRepo = subscriptionRepo
@@ -114,6 +100,7 @@ actor ReleaseMonitor {
         self.repoRepo = repoRepo
         self.repoNoteRepo = repoNoteRepo
         self.perPage = perPage
+        self.repositoryAccess = repositoryAccess
     }
 
     /// 主入口：跑一次完整巡检。
@@ -177,8 +164,19 @@ actor ReleaseMonitor {
         let notifications: [ReleaseMonitorReport.NewReleaseItem]
     }
 
+    /// A successful empty page means no releases. A missing resource leaves the subscription and cursor intact.
+    private func fetchReleases(_ repo: Repo, perPage: Int) async throws -> [GitHubReleaseDTO] {
+        let client = try await repositoryAccess?.client(for: repo) ?? apiClient
+        do {
+            return try await client.releases(for: repo, perPage: perPage).value
+        } catch {
+            await repositoryAccess?.observeMissing(error, for: repo)
+            throw error
+        }
+    }
+
     private func scanRepo(_ subscription: ReleaseSubscription) async throws -> RepoScanResult {
-        guard let repo = try await repoRepo.findById(subscription.repoId) else {
+        guard let repo = try await repoRepo.findById(subscription.repoId), repo.accessState == .accessible else {
             // 数据已不一致（订阅指向的 repo 行被删了）—— 跳过本次，不抛错避免打断整体巡检
             return RepoScanResult(newCount: 0, notifications: [])
         }
@@ -190,22 +188,7 @@ actor ReleaseMonitor {
             return RepoScanResult(newCount: 0, notifications: [])
         }
 
-        // 拉一页 Releases。404 = 仓库无 Release（GitHub 行为），不抛错。
-        let dtos: [GitHubReleaseDTO]
-        do {
-            let response = try await apiClient.releases(owner: repo.owner, repo: repo.name, perPage: perPage)
-            dtos = response.value
-        } catch NetworkError.notFound {
-            // 仓库无 Release：把游标推进到"无"语义的话，未来作者发布时会被识别为新 Release（lastKnownId 仍为 nil → 全部 > nil 是 false → 不会通知）。
-            // 只更新 lastPolledAt 表明"刚轮询过"。
-            try await subscriptionRepo.updatePollCursor(
-                repoId: repo.id,
-                latestReleaseId: subscription.lastKnownReleaseId,
-                latestTagName: subscription.lastKnownTagName,
-                polledAt: Date()
-            )
-            return RepoScanResult(newCount: 0, notifications: [])
-        }
+        let dtos = try await fetchReleases(repo, perPage: perPage)
 
         guard !dtos.isEmpty else {
             try await subscriptionRepo.updatePollCursor(

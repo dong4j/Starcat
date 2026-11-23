@@ -388,7 +388,7 @@ struct GitHubStarListAIGroupingSessionTests {
         URLProtocolStub.requestHandler = { request in
             let body = String(data: request.httpBody ?? Data(), encoding: .utf8) ?? ""
             let payload = if body.contains("repository(owner:") {
-                Data(#"{"data":{"repository":{"id":"repo-node"}}}"#.utf8)
+                try Self.repositoryNodeFixture(for: request)
             } else {
                 Data(#"{"data":{"updateUserListsForItem":{"lists":[]}}}"#.utf8)
             }
@@ -447,7 +447,7 @@ struct GitHubStarListAIGroupingSessionTests {
                 return (Self.response(400, for: request), Data(#"{"message":"invalid target"}"#.utf8))
             }
             let payload = body.contains("repository(owner:")
-                ? Data(#"{"data":{"repository":{"id":"repo-node"}}}"#.utf8)
+                ? try Self.repositoryNodeFixture(for: request)
                 : Data(#"{"data":{"updateUserListsForItem":{"lists":[]}}}"#.utf8)
             return (Self.response(200, for: request), payload)
         }
@@ -495,7 +495,7 @@ struct GitHubStarListAIGroupingSessionTests {
         URLProtocolStub.requestHandler = { request in
             let body = String(data: request.httpBody ?? Data(), encoding: .utf8) ?? ""
             let payload = if body.contains("repository(owner:") {
-                Data(#"{"data":{"repository":{"id":"repo-node"}}}"#.utf8)
+                try Self.repositoryNodeFixture(for: request)
             } else {
                 Data(#"{"data":{"updateUserListsForItem":{"lists":[]}}}"#.utf8)
             }
@@ -540,7 +540,7 @@ struct GitHubStarListAIGroupingSessionTests {
         URLProtocolStub.requestHandler = { request in
             let body = String(data: request.httpBody ?? Data(), encoding: .utf8) ?? ""
             let payload = if body.contains("repository(owner:") {
-                Data(#"{"data":{"repository":{"id":"repo-node"}}}"#.utf8)
+                try Self.repositoryNodeFixture(for: request)
             } else {
                 Data(#"{"data":{"updateUserListsForItem":null},"errors":[{"message":"Although you appear to have the correct authorization credentials, the organization has enabled OAuth App access restrictions."}]}"#.utf8)
             }
@@ -560,7 +560,7 @@ struct GitHubStarListAIGroupingSessionTests {
         URLProtocolStub.requestHandler = { request in
             let body = String(data: request.httpBody ?? Data(), encoding: .utf8) ?? ""
             let payload = body.contains("repository(owner:")
-                ? Data(#"{"data":{"repository":{"id":"repo-node"}}}"#.utf8)
+                ? try Self.repositoryNodeFixture(for: request)
                 : Data(#"{"data":{"updateUserListsForItem":{"lists":[]}}}"#.utf8)
             return (Self.response(200, for: request), payload)
         }
@@ -589,7 +589,7 @@ struct GitHubStarListAIGroupingSessionTests {
         URLProtocolStub.requestHandler = { request in
             let body = String(data: request.httpBody ?? Data(), encoding: .utf8) ?? ""
             let payload = if body.contains("repository(owner:") {
-                Data(#"{"data":{"repository":{"id":"repo-node"}}}"#.utf8)
+                try Self.repositoryNodeFixture(for: request)
             } else {
                 Data(#"{"data":{"updateUserListsForItem":{"lists":[]}}}"#.utf8)
             }
@@ -835,7 +835,7 @@ struct GitHubStarListAIGroupingSessionTests {
         URLProtocolStub.requestHandler = { request in
             let body = String(data: request.httpBody ?? Data(), encoding: .utf8) ?? ""
             let payload = if body.contains("repository(owner:") {
-                Data(#"{"data":{"repository":{"id":"repo-node"}}}"#.utf8)
+                try Self.repositoryNodeFixture(for: request)
             } else {
                 Data(#"{"data":{"updateUserListsForItem":{"lists":[]}}}"#.utf8)
             }
@@ -855,6 +855,15 @@ struct GitHubStarListAIGroupingSessionTests {
         #expect(environment.session.existingListIDsByRepo[1] == [])
         #expect(environment.session.jobs.first?.applyState == .applied([]))
         #expect(environment.session.editedListIDsByRepo[1] == nil)
+    }
+
+    private nonisolated static func repositoryNodeFixture(for request: URLRequest) throws -> Data {
+        let payload = try #require(request.httpBody)
+        let body = try #require(try JSONSerialization.jsonObject(with: payload) as? [String: Any])
+        let variables = try #require(body["variables"] as? [String: String])
+        let name = try #require(variables["name"])
+        let id = try #require(Int(name.split(separator: "-").last ?? ""))
+        return Data("{\"data\":{\"repository\":{\"id\":\"repo-node\",\"fullDatabaseId\":\"\(id)\"}}}".utf8)
     }
 
     private func makeEnvironment(

@@ -107,7 +107,7 @@ final class SyncManager {
     /// 赋值规则（每轮 runSync 开头先置 false）：
     /// - page 1 **304 早退** → 保持 false
     /// - 主路径 `totalSynced > 0` → true
-    /// - page 1 即空 / 失败 / 取消 → false
+    /// - 远端为空但对账移除了本地 Star → true；空库无变化、失败或取消 → false
     private(set) var lastRunWroteRepos: Bool = false
 
     /// 启动期自动同步 TTL，与 `HomeViewModel.listCache` 5min TTL 对齐。
@@ -149,6 +149,7 @@ final class SyncManager {
     /// 主同步完成态之后的旁路通知（含 304）。只允许同步调度，不 await 网络、RAG 或共享快照。
     /// 真实后台 Task 由 StarsSyncFollowUpCoordinator 持有，并在切库前取消与等待。
     var onSyncSettled: (@MainActor (_ userID: Int64, _ trigger: Trigger) -> Void)?
+    var onStarsMissingAfterFullSync: (@MainActor (Int64, Set<Int64>) -> Void)?
 
     /// 数据贡献等旁路能力只消费成功“完整”同步边沿；增量和 ETag 304 不得触发。
     /// 回调是同步 Void，调用方必须自行启动异步 Task，不能让旁路工作阻塞同步完成态。
@@ -267,8 +268,12 @@ final class SyncManager {
 
         // C3：!force AND 本地有 lastSyncAt → 走增量;否则全量。
         // force 路径强制全量(供 unstar 兜底检测)。
+        // 首页 ETag 不反映后续页消失的 Star。每七天分页对账一次，平时复用增量路径。
+        let reconciliationDue = (try? await repository.needsStarReconciliation(
+            userID: userID, before: Date().addingTimeInterval(-7 * 86_400)
+        )) ?? false
         let cutoffStarredAt: String?
-        if force {
+        if force || reconciliationDue {
             cutoffStarredAt = nil
         } else {
             cutoffStarredAt = (try? await repository.fetchLastSyncAt(userID: userID)) ?? nil
@@ -288,7 +293,7 @@ final class SyncManager {
 
         // C2：page 1 ETag。非 force 时读历史值;force 时强制 nil 走全量。
         let cachedETag: String?
-        if force {
+        if force || reconciliationDue {
             cachedETag = nil
         } else {
             cachedETag = (try? await repository.fetchStarsETag(userID: userID)) ?? nil
@@ -413,12 +418,15 @@ final class SyncManager {
             try Task.checkCancellation()
 
             // 全量路径才做 unstar 兜底；增量看不到中间页 unstar，跳过避免误删。
+            var removedStars = false
             if !incrementalMode {
                 let unstarredIDs = try await repository.markUnstarredExcept(
                     remoteRepoIDs: allRemoteIDs,
                     userID: userID,
                     syncedAt: syncStartedAt
                 )
+                removedStars = !unstarredIDs.isEmpty
+                onStarsMissingAfterFullSync?(userID, unstarredIDs)
                 // 网页 Unstar 没有历史接口；全量扫完才能知道哪些本地 star 消失了。
                 try? await activityRepository?.recordUnstars(
                     repoIDs: unstarredIDs,
@@ -455,7 +463,7 @@ final class SyncManager {
                 onFullSyncCompleted?(userID, Date())
             }
 
-            lastRunWroteRepos = totalSynced > 0
+            lastRunWroteRepos = totalSynced > 0 || removedStars
             state = .completed(at: Date())
             onSyncSettled?(userID, trigger)
             telemetryManager?.track(

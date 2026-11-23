@@ -16,6 +16,20 @@ struct GitHubStarListSyncServiceTests {
 
     private let baseURL = URL(string: "https://api.test.invalid")!
 
+    @Test("同名返回不同 ID 时不发送 GitHub Lists mutation")
+    func reusedPathCannotUpdateWrongRepositoryLists() async throws {
+        let environment = try await makeBatchEnvironment(existingListIDsByRepo: ["octo/one": ["list-a"]])
+        URLProtocolStub.reset()
+        URLProtocolStub.requestHandler = { request in
+            (Self.response(200, for: request), Data(#"{"data":{"repository":{"id":"replacement","fullDatabaseId":"999"}}}"#.utf8))
+        }
+
+        let summary = await environment.service.updateRepos([environment.targets[0]], membershipIn: "list-b", shouldBelong: true)
+        #expect(summary.failed == 1)
+        #expect(try await environment.repository.listIds(forRepo: 1) == ["list-a"])
+        #expect(URLProtocolStub.receivedRequests.count == 1)
+    }
+
     @Test("批量新增合并现有 membership，每仓库只发一次 mutation，重复调用 no-op")
     func addRepoToListsIsIdempotentAndUsesOneMutation() async throws {
         let environment = try await makeEnvironment(existingListIDs: ["list-a"])
@@ -23,7 +37,7 @@ struct GitHubStarListSyncServiceTests {
         URLProtocolStub.requestHandler = { request in
             let query = try Self.graphQLQuery(from: request)
             if query.contains("repository(owner:") {
-                return (Self.response(200, for: request), Data(#"{"data":{"repository":{"id":"repo-node"}}}"#.utf8))
+                return (Self.response(200, for: request), try Self.repositoryNodeFixture(for: request))
             }
             return (Self.response(200, for: request), Data(#"{"data":{"updateUserListsForItem":{"lists":[]}}}"#.utf8))
         }
@@ -83,7 +97,7 @@ struct GitHubStarListSyncServiceTests {
         URLProtocolStub.requestHandler = { request in
             let query = try Self.graphQLQuery(from: request)
             if query.contains("repository(owner:") {
-                return (Self.response(200, for: request), Data(#"{"data":{"repository":{"id":"repo-node"}}}"#.utf8))
+                return (Self.response(200, for: request), try Self.repositoryNodeFixture(for: request))
             }
             throw URLError(.cannotConnectToHost)
         }
@@ -232,7 +246,8 @@ struct GitHubStarListSyncServiceTests {
             if query.contains("repository(owner:") {
                 let owner = try #require(variables["owner"] as? String)
                 let name = try #require(variables["name"] as? String)
-                payload = "{\"data\":{\"repository\":{\"id\":\"\(owner)/\(name)\"}}}"
+                let target = try #require(targets.first { $0.owner == owner && $0.name == name })
+                payload = "{\"data\":{\"repository\":{\"id\":\"\(owner)/\(name)\",\"fullDatabaseId\":\"\(target.ghRepoId)\"}}}"
             } else if (variables["itemId"] as? String)?.hasPrefix("blocked/") == true {
                 payload = #"{"data":{"updateUserListsForItem":null},"errors":[{"message":"The organization has enabled OAuth App access restrictions."}]}"#
             } else {
@@ -268,7 +283,7 @@ struct GitHubStarListSyncServiceTests {
         URLProtocolStub.requestHandler = { request in
             let query = try Self.graphQLQuery(from: request)
             if query.contains("repository(owner:") {
-                return (Self.response(200, for: request), Data(#"{"data":{"repository":{"id":"repo-node"}}}"#.utf8))
+                return (Self.response(200, for: request), try Self.repositoryNodeFixture(for: request))
             }
             return (Self.response(status, for: request), Data(#"{"message":"request failed"}"#.utf8))
         }
@@ -453,7 +468,8 @@ struct GitHubStarListSyncServiceTests {
             let variables = try Self.graphQLVariables(from: request)
             if query.contains("repository(owner:") {
                 let name = try #require(variables["name"] as? String)
-                let payload = "{\"data\":{\"repository\":{\"id\":\"repo-node-\(name)\"}}}"
+                let id = name == "one" ? 1 : 2
+                let payload = "{\"data\":{\"repository\":{\"id\":\"repo-node-\(name)\",\"fullDatabaseId\":\"\(id)\"}}}"
                 return (Self.response(200, for: request), Data(payload.utf8))
             }
             if variables["itemId"] as? String == "repo-node-two" {
@@ -586,7 +602,7 @@ struct GitHubStarListSyncServiceTests {
         URLProtocolStub.requestHandler = { request in
             let query = try graphQLQuery(from: request)
             if query.contains("repository(owner:") {
-                return (response(200, for: request), Data(#"{"data":{"repository":{"id":"repo-node"}}}"#.utf8))
+                return (response(200, for: request), try repositoryNodeFixture(for: request))
             }
             return (response(200, for: request), Data(#"{"data":{"updateUserListsForItem":{"lists":[]}}}"#.utf8))
         }
@@ -597,7 +613,7 @@ struct GitHubStarListSyncServiceTests {
         URLProtocolStub.requestHandler = { request in
             let query = try graphQLQuery(from: request)
             if query.contains("repository(owner:") {
-                return (response(200, for: request), Data(#"{"data":{"repository":{"id":"repo-node"}}}"#.utf8))
+                return (response(200, for: request), try repositoryNodeFixture(for: request))
             }
             let payload = #"{"data":{"updateUserListsForItem":null},"errors":[{"message":"Although you appear to have the correct authorization credentials, the organization has enabled OAuth App access restrictions."}]}"#
             return (response(200, for: request), Data(payload.utf8))
@@ -608,6 +624,12 @@ struct GitHubStarListSyncServiceTests {
         let object = try JSONSerialization.jsonObject(with: try #require(request.httpBody))
         let body = try #require(object as? [String: Any])
         return try #require(body["query"] as? String)
+    }
+
+    private nonisolated static func repositoryNodeFixture(for request: URLRequest) throws -> Data {
+        let name = try graphQLVariables(from: request)["name"] as? String
+        let id = try #require(["one": 1, "two": 2, "three": 3][name ?? ""])
+        return Data("{\"data\":{\"repository\":{\"id\":\"repo-node\",\"fullDatabaseId\":\"\(id)\"}}}".utf8)
     }
 
     private nonisolated static func graphQLVariables(from request: URLRequest) throws -> [String: Any] {
@@ -704,6 +726,7 @@ private final class ConcurrencyProbeGitHubStarListAPIClient: GitHubStarListAPICl
     func updateUserListsForRepository(
         owner: String,
         name _: String,
+        expectedRepositoryID _: Int64,
         listIds _: [String]
     ) async throws -> [GitHubStarListRemoteRecord] {
         probe.begin(owner: owner)

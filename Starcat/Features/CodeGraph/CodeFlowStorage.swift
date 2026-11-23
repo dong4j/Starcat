@@ -280,15 +280,18 @@ final class CodeFlowStorage {
         }
     }
 
-    func existingProject(owner: String, name: String) throws -> CodeFlowStoredProject? {
+    func existingProject(owner: String, name: String, repositoryID: Int64? = nil) throws -> CodeFlowStoredProject? {
         try withOutputRoot { root in
-            try loadProject(directory: projectDirectory(root: root, owner: owner, name: name))
+            let directory = try identityDirectory(root: root, owner: owner, name: name, repositoryID: repositoryID)
+            let project = try loadProject(directory: directory)
+            guard repositoryID == nil || project?.metadata.repository.githubID == repositoryID else { return nil }
+            return project
         }
     }
 
     func write(pageHTML: String, metadata: CodeFlowMetadata, owner: String, name: String) throws -> CodeFlowStoredProject {
         try withOutputRoot { root in
-            let directory = projectDirectory(root: root, owner: owner, name: name)
+            let directory = try identityDirectory(root: root, owner: owner, name: name, repositoryID: metadata.repository.githubID)
             // HOM-203：写入前先取旧项目快照（如果有），用于 summary 增量推算。
             let existing = try? loadProject(directory: directory)
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -310,7 +313,7 @@ final class CodeFlowStorage {
 
     func updateMetadata(_ metadata: CodeFlowMetadata, owner: String, name: String) throws -> CodeFlowStoredProject {
         try withOutputRoot { root in
-            let directory = projectDirectory(root: root, owner: owner, name: name)
+            let directory = try identityDirectory(root: root, owner: owner, name: name, repositoryID: metadata.repository.githubID)
             let metadataURL = directory.appendingPathComponent("metadata.json")
             let existing = try? loadProject(directory: directory)
             let encoder = Self.metadataEncoder
@@ -323,10 +326,11 @@ final class CodeFlowStorage {
         }
     }
 
-    func deleteProject(owner: String, name: String) throws {
+    func deleteProject(owner: String, name: String, repositoryID: Int64? = nil) throws {
         try withOutputRoot { root in
-            let directory = projectDirectory(root: root, owner: owner, name: name)
+            let directory = try identityDirectory(root: root, owner: owner, name: name, repositoryID: repositoryID)
             let removed = try? loadProject(directory: directory)
+            guard repositoryID == nil || removed?.metadata.repository.githubID == repositoryID else { return }
             if fileManager.fileExists(atPath: directory.path) {
                 try fileManager.removeItem(at: directory)
             }
@@ -589,10 +593,11 @@ final class CodeFlowStorage {
 
                 do {
                     for project in sourceProjects {
-                        let target = projectDirectory(
+                        let target = try identityDirectory(
                             root: destinationRoot,
-                            owner: project.metadata.repository.owner,
-                            name: project.metadata.repository.name
+                            owner: project.directoryURL.deletingLastPathComponent().lastPathComponent,
+                            name: project.directoryURL.lastPathComponent,
+                            repositoryID: project.metadata.repository.githubID
                         )
                         let temporary = target
                             .deletingLastPathComponent()
@@ -669,6 +674,19 @@ final class CodeFlowStorage {
     private func projectDirectory(root: URL, owner: String, name: String) -> URL {
         root.appendingPathComponent(owner, isDirectory: true)
             .appendingPathComponent(name, isDirectory: true)
+    }
+
+    /// Keep the familiar directory for the first identity at a path. A reused name
+    /// receives its own directory so it cannot replace another repo's offline result.
+    private func identityDirectory(root: URL, owner: String, name: String, repositoryID: Int64?) throws -> URL {
+        let legacy = projectDirectory(root: root, owner: owner, name: name)
+        guard let repositoryID, repositoryID > 0 else { return legacy }
+        let alternate = legacy.deletingLastPathComponent().appendingPathComponent("\(name)~\(repositoryID)", isDirectory: true)
+        if fileManager.fileExists(atPath: alternate.path) { return alternate }
+        if let old = try loadProject(directory: legacy), old.metadata.repository.githubID != repositoryID {
+            return alternate
+        }
+        return legacy
     }
 
     private func scanProjects(root: URL) throws -> [CodeFlowStoredProject] {

@@ -135,11 +135,12 @@ enum SemanticIndexScope: String, CaseIterable, Sendable {
     static func selectCandidates(scope: SemanticIndexScope, starred: [Repo], knowledge: [Repo]) -> [Repo] {
         switch scope {
         case .starred:
-            return starred
+            return starred.filter { $0.accessState == .accessible }
         case .knowledge:
-            return knowledge
+            return knowledge.filter { $0.accessState == .accessible }
         case .all:
             return mergeStarredAndKnowledge(starred: starred, knowledge: knowledge)
+                .filter { $0.accessState == .accessible }
         }
     }
 }
@@ -467,6 +468,20 @@ final class SemanticIndexBuilder {
     /// OpenAI-compatible embedding endpoint 的请求次数。`processed` 已在 README 阶段递增，
     /// 本方法只维护 `skipped` 与 `failures`。
     private func rebuildIndexChunk(_ repos: [Repo], force: Bool) async -> (any Error)? {
+        // README 阶段可能刚核实仓库已经失联，提交 embedding 批次前重读最新状态。
+        var accessible: [Repo] = []
+        do {
+            for repo in repos {
+                if let current = try await repoRepository.findById(repo.id), current.accessState == .accessible {
+                    accessible.append(current)
+                }
+            }
+        } catch {
+            failures += repos.count
+            return error
+        }
+        skipped += repos.count - accessible.count
+        let repos = accessible
         guard !repos.isEmpty else { return nil }
 
         if force {

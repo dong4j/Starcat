@@ -60,6 +60,8 @@ struct CompanionRepoDTO: Codable, Equatable {
     let isStarred: Bool
     let libraryState: String
     let isInLibrary: Bool
+    var accessState: RepoAccessState? = nil
+    var accessCheckedAt: String? = nil
 }
 
 struct CompanionRecommendationDTO: Codable, Equatable {
@@ -77,6 +79,7 @@ struct CompanionRecommendationDTO: Codable, Equatable {
 struct CompanionRecommendationsMoreRequest: Codable, Equatable {
     let owner: String
     let repo: String
+    var repositoryId: Int64? = nil
 }
 
 /// 推荐翻页只返回本次新增项；插件负责与当前页面已有项去重后追加。
@@ -98,6 +101,7 @@ struct CompanionStarStateUpdateRequest: Codable, Equatable {
     let owner: String
     let repo: String
     let state: CompanionStarState
+    var repositoryId: Int64? = nil
 }
 
 struct CompanionStarStateUpdateResponse: Codable, Equatable {
@@ -137,6 +141,7 @@ struct CompanionTagsUpdateRequest: Codable, Equatable {
     let owner: String
     let repo: String
     let tagIds: [String]
+    var repositoryId: Int64? = nil
 }
 
 struct CompanionTagsUpdateResponse: Codable, Equatable {
@@ -149,6 +154,7 @@ struct CompanionNoteSaveRequest: Codable, Equatable {
     let owner: String
     let repo: String
     let content: String
+    var repositoryId: Int64? = nil
 }
 
 struct CompanionNoteSaveResponse: Codable, Equatable {
@@ -161,6 +167,7 @@ struct CompanionLibraryStateUpdateRequest: Codable, Equatable {
     let owner: String
     let repo: String
     let state: String
+    var repositoryId: Int64? = nil
 }
 
 struct CompanionLibraryStateUpdateResponse: Codable, Equatable {
@@ -183,6 +190,7 @@ struct CompanionOpenActionRequest: Codable, Equatable {
     let owner: String
     let repo: String
     let action: CompanionOpenAction
+    var repositoryId: Int64? = nil
 }
 
 struct CompanionOpenActionResponse: Codable, Equatable {

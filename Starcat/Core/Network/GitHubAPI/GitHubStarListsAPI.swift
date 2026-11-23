@@ -163,9 +163,10 @@ extension GitHubAPIClient {
     func updateUserListsForRepository(
         owner: String,
         name: String,
+        expectedRepositoryID: Int64,
         listIds: [String]
     ) async throws -> [GitHubStarListRemoteRecord] {
-        let itemId = try await repositoryNodeID(owner: owner, name: name)
+        let itemId = try await repositoryNodeID(owner: owner, name: name, expectedRepositoryID: expectedRepositoryID)
         let query = """
         mutation($itemId: ID!, $listIds: [ID!]!) {
           updateUserListsForItem(input: { itemId: $itemId, listIds: $listIds }) {
@@ -198,11 +199,12 @@ extension GitHubAPIClient {
         }
     }
 
-    func repositoryNodeID(owner: String, name: String) async throws -> String {
+    private func repositoryNodeID(owner: String, name: String, expectedRepositoryID: Int64) async throws -> String {
         let query = """
         query($owner: String!, $name: String!) {
           repository(owner: $owner, name: $name) {
             id
+            fullDatabaseId
           }
         }
         """
@@ -211,6 +213,7 @@ extension GitHubAPIClient {
             let repository: RepositoryNode?
             struct RepositoryNode: Decodable {
                 let id: String
+                let fullDatabaseId: String
             }
         }
 
@@ -219,10 +222,12 @@ extension GitHubAPIClient {
             variables: ["owner": owner, "name": name],
             as: Response.self
         )
-        guard let id = response.repository?.id else {
+        // GitHub returns BigInt as a string. Verify the ID in the same query that supplies
+        // the immutable node for the mutation, since the path can belong to another repo.
+        guard let repo = response.repository, Int64(repo.fullDatabaseId) == expectedRepositoryID else {
             throw NetworkError.notFound
         }
-        return id
+        return repo.id
     }
 
     // MARK: - Internal pages
@@ -265,6 +270,7 @@ extension GitHubAPIClient {
                 nodes {
                   ... on Repository {
                     id
+                    fullDatabaseId
                     owner { login }
                     name
                   }
@@ -342,7 +348,8 @@ private struct ListItemsNode: Decodable {
         items.nodes.map {
             GitHubStarListRemoteMembership(
                 listId: id,
-                repoFullName: "\($0.owner.login)/\($0.name)"
+                repoFullName: "\($0.owner.login)/\($0.name)",
+                repoID: $0.fullDatabaseId.flatMap(Int64.init)
             )
         }
     }
@@ -355,6 +362,7 @@ private struct ItemConnection: Decodable {
 
 private struct RepositoryListItemNode: Decodable {
     let id: String
+    let fullDatabaseId: String?
     let owner: OwnerNode
     let name: String
 

@@ -72,6 +72,9 @@ final class RepoFileBrowserViewModel {
     private let downloader: any RepoFileDownloading
     private let folderPicker: any RepoFileFolderPicking
     private let treeCache: RepoFileTreeSessionCache
+    private let source: Repo?
+    private let repositoryAccess: RepositoryAccessService?
+    private var hasVerifiedPath = false
     private let locale: Locale
     private var downloadTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
@@ -173,6 +176,8 @@ final class RepoFileBrowserViewModel {
     init(
         target: RepoFileBrowserTarget,
         apiClient: any GitHubAPIClientProtocol,
+        source: Repo? = nil,
+        repositoryAccess: RepositoryAccessService? = nil,
         downloader: (any RepoFileDownloading)? = nil,
         folderPicker: any RepoFileFolderPicking = NSOpenPanelRepoFileFolderPicker(),
         treeCache: RepoFileTreeSessionCache = .shared,
@@ -181,6 +186,8 @@ final class RepoFileBrowserViewModel {
         self.target = target
         self.currentRef = target.ref
         self.apiClient = apiClient
+        self.source = source
+        self.repositoryAccess = repositoryAccess
         self.downloader = downloader ?? RepoFileDownloader()
         self.folderPicker = folderPicker
         self.treeCache = treeCache
@@ -200,6 +207,7 @@ final class RepoFileBrowserViewModel {
 
     func loadBranches() async {
         do {
+            try await checkSource()
             let names = try await apiClient.repositoryBranches(
                 owner: target.owner,
                 repo: target.name
@@ -208,6 +216,7 @@ final class RepoFileBrowserViewModel {
         } catch is CancellationError {
             return
         } catch {
+            if let source { await repositoryAccess?.observeMissing(error, for: source) }
             branches = []
         }
     }
@@ -285,6 +294,7 @@ final class RepoFileBrowserViewModel {
         }
 
         do {
+            try await checkSource(refresh: force)
             let cacheGeneration = await treeCache.currentGeneration()
             let commit = try await apiClient.repositoryLatestCommit(
                 owner: target.owner, repo: target.name, path: "", ref: currentRef
@@ -314,6 +324,7 @@ final class RepoFileBrowserViewModel {
             isRefreshing = false
             return
         } catch let error as NetworkError {
+            if let source { await repositoryAccess?.observeMissing(error, for: source) }
             if showFullLoading {
                 phase = .failed(Self.message(for: error))
             } else {
@@ -366,6 +377,7 @@ final class RepoFileBrowserViewModel {
 
     private func loadPreview(path: String, sha: String, hintedSize: Int?) async {
         do {
+            try await checkSource()
             let result = try await downloader.preview(
                 owner: target.owner,
                 repo: target.name,
@@ -414,6 +426,7 @@ final class RepoFileBrowserViewModel {
 
     private func loadCommit(for path: String) async {
         do {
+            try await checkSource()
             let commit = try await apiClient.repositoryLatestCommit(
                 owner: target.owner,
                 repo: target.name,
@@ -487,6 +500,13 @@ final class RepoFileBrowserViewModel {
             downloadTask = nil
         }
 
+        do {
+            try await checkSource(refresh: true)
+        } catch {
+            if let source { await repositoryAccess?.observeMissing(error, for: source) }
+            toastMessage = (error as? NetworkError).map(Self.message(for:)) ?? error.localizedDescription
+            return
+        }
         phase = .downloading(completed: 0, total: files.count)
         let destinationRoot = folder
         var saved = 0
@@ -573,6 +593,19 @@ final class RepoFileBrowserViewModel {
         case saved(URL)
         case failed
         case cancelled
+    }
+
+    /// 文件 API 通过名称寻址。首次浏览、主动刷新、下载前核对路径对应的 ID，已打开的窗口也读取最新访问状态。
+    private func checkSource(refresh: Bool = false) async throws {
+        guard let source, source.id > 0 else { return }
+        let current = try await repositoryAccess?.accessibleRepository(source) ?? source
+        guard current.accessState == .accessible,
+              current.fullName.caseInsensitiveCompare(target.fullName) == .orderedSame else { throw NetworkError.notFound }
+        guard refresh || !hasVerifiedPath else { return }
+        hasVerifiedPath = false
+        let live = try await apiClient.repo(owner: target.owner, repo: target.name, forceRefresh: true)
+        guard live.id == source.id, live.disabled != true else { throw NetworkError.notFound }
+        hasVerifiedPath = true
     }
 
     private static func message(for error: NetworkError) -> String {

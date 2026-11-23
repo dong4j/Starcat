@@ -60,8 +60,12 @@ protocol RepoRepositoryProtocol: Sendable {
     /// 推荐预览传入精简快照时，preservingExisting 必须为 true，避免清空已有完整元数据。
     func upsertRepoMetadataForLibrary(repo: Repo, syncedAt: Date, preservingExisting: Bool) async throws -> Repo
 
-    /// 更新 repo 的远程访问状态。该状态只服务 UI 标记和后台降级，不改变 Star 或知识库归属。
+    /// 访问证据写回与账号检查在同一 actor 上选定 writer，不改变 Star 或知识库归属。
+    @MainActor
     func updateAccessState(repoId: Int64, state: RepoAccessState, reason: String?, checkedAt: Date) async throws
+    @MainActor
+    func recordVerifiedRepository(_ dto: GitHubRepoDTO, checkedAt: Date) async throws -> Repo?
+    func repositoriesDueForAccessCheck(before cutoff: Date, limit: Int) async throws -> [Repo]
 
     /// 只写已有行的关注者计数，主动刷新可覆盖已有值。与调用方的账号检查在同一个 actor 上选定 writer。
     @MainActor
@@ -224,6 +228,7 @@ protocol RepoRepositoryProtocol: Sendable {
     /// 上次任何同步成功完成的 ISO8601 时间戳。增量同步用作 `starred_at` 切分点。
     /// 没有记录或字段为 NULL 时返回 nil（首次同步必走全量路径）。
     func fetchLastSyncAt(userID: Int64) async throws -> String?
+    func needsStarReconciliation(userID: Int64, before cutoff: Date) async throws -> Bool
 
     // MARK: - R-01：StarredRegistry 派生 + 单 repo star 写入
 
@@ -255,6 +260,8 @@ protocol RepoRepositoryProtocol: Sendable {
 }
 
 extension RepoRepositoryProtocol {
+    func needsStarReconciliation(userID: Int64, before cutoff: Date) async throws -> Bool { false }
+
     /// 既有入库入口继续刷新元数据；精简推荐快照须显式选择保留已有行。
     func upsertRepoMetadataForLibrary(repo: Repo, syncedAt: Date) async throws -> Repo {
         try await upsertRepoMetadataForLibrary(repo: repo, syncedAt: syncedAt, preservingExisting: false)

@@ -61,16 +61,16 @@ final class RepositoryUnstarCleanupService {
         prepareKnowledgeIndexRemoval: @escaping RepoIDOperation = { _ in },
         finishKnowledgeIndexRemoval: @escaping RepoIDAsyncAction = { _ in },
         deleteChatHistory: @escaping RepoOperation = { repo in
-            try DiskChatHistoryStore.shared.deleteAllForRepo(owner: repo.owner, repo: repo.name)
+            try DiskChatHistoryStore.shared.deleteAllForRepo(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name)
         },
         deleteRepoContext: @escaping RepoOperation = { repo in
-            try RepoContextStorage.shared.deleteProject(owner: repo.owner, repo: repo.name)
+            try RepoContextStorage.shared.deleteProject(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name)
         },
         deleteCodeFlow: @escaping RepoOperation = { repo in
-            try CodeFlowStorage.shared.deleteProject(owner: repo.owner, name: repo.name)
+            try CodeFlowStorage.shared.deleteProject(owner: repo.localStorageAddress.owner, name: repo.localStorageAddress.name, repositoryID: repo.id)
         },
         deleteCodebaseMemory: @escaping RepoOperation = { repo in
-            try CodebaseMemoryStorage.shared.deleteProject(owner: repo.owner, name: repo.name)
+            try CodebaseMemoryStorage.shared.deleteProject(owner: repo.localStorageAddress.owner, name: repo.localStorageAddress.name, repositoryID: repo.id)
         },
         deleteReadmeTranslations: @escaping RepoOperation = { repo in
             try await DiskReadmeTranslationCache.shared.deleteAll(owner: repo.owner, repo: repo.name)

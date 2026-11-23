@@ -43,7 +43,7 @@ struct CodeFlowRunnerTests {
         #expect(result.wasDownloaded)
         #expect(try Data(contentsOf: result.url) == Data("zip-data".utf8))
         let requestedURLs = await downloader.requestedURLs
-        #expect(requestedURLs == [URL(string: "https://api.github.com/repos/\(repo.owner)/codeflow/zipball/\(sha)")!])
+        #expect(requestedURLs == [URL(string: "https://api.github.com/repositories/\(repo.id)/zipball/\(sha)")!])
     }
 
     @Test("CodeFlow 下载使用调用方传入的仓库 ZIP 上限")
@@ -120,6 +120,19 @@ struct CodeFlowRunnerTests {
         #expect(project.metadata.sourceRevision.commitSHA == branch.commitSHA)
         #expect(project.metadata.generation.generationCount == 3)
         #expect(try runner.existingProject(owner: repo.owner, name: repo.name)?.pageURL == project.pageURL)
+
+        var replacement = repo
+        replacement.id += 1
+        let next = try runner.makeVisualizationPage(
+            archive: CodeFlowArchiveResult(url: archiveURL, wasDownloaded: false, bytes: 8),
+            repo: replacement, branch: branch, startedAt: Date(), steps: [],
+            maximumBytes: SharedSnapshotService.maximumArchiveBytes
+        )
+        #expect(next.pageURL != project.pageURL)
+        #expect(next.metadata.repository.githubID == replacement.id)
+        #expect(next.metadata.generation.generationCount == 1)
+        #expect(try runner.existingProject(owner: repo.owner, name: repo.name, repositoryID: repo.id)?.pageURL == project.pageURL)
+        #expect(try runner.existingProject(owner: repo.owner, name: repo.name, repositoryID: replacement.id)?.pageURL == next.pageURL)
     }
 
     @Test("CodeFlow HTML 注入阶段再次执行配置上限")
@@ -282,11 +295,11 @@ private actor RecordingArchiveDownloader: CodeFlowArchiveDownloading {
 }
 
 private struct StubCodeFlowGitHubProvider: CodeFlowGitHubProviding {
-    func branches(owner: String, repo: String) async throws -> [CodeFlowBranch] {
+    func branches(repo: Repo) async throws -> [CodeFlowBranch] {
         [CodeFlowBranch(name: "main", commitSHA: "abc123")]
     }
 
-    func branch(owner: String, repo: String, name: String) async throws -> CodeFlowBranch {
+    func branch(repo: Repo, name: String) async throws -> CodeFlowBranch {
         CodeFlowBranch(name: name, commitSHA: "abc123")
     }
 }

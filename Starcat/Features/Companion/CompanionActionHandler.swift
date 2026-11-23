@@ -118,7 +118,8 @@ struct CompanionActionHandler {
     }
 
     func open(owner: String, repo name: String, action: CompanionOpenAction) async throws {
-        guard let repo = try await lookupRepo(owner, name) else {
+        guard let repo = try await lookupRepo(owner, name),
+              action == .openRepo || repo.accessState == .accessible else {
             throw CompanionActionError.repoNotFound
         }
         let libraryState = try await lookupLibraryState(repo.id)

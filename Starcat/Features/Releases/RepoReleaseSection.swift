@@ -80,7 +80,7 @@ struct RepoReleaseStatItem: View {
             // viewModel 在首次进入时按需创建;后续 repo 切换由 task(id:) 重启 → loadFor 重读。
             if viewModel == nil {
                 viewModel = RepoReleaseSectionViewModel(
-                    apiClient: dependencies.apiClient,
+                    monitor: dependencies.releaseMonitor,
                     subscriptionRepository: dependencies.releaseSubscriptionRepository,
                     releaseRepository: dependencies.releaseRepository,
                     notificationService: dependencies.releaseNotificationService
@@ -220,18 +220,18 @@ final class RepoReleaseSectionViewModel {
     private(set) var errorMessage: String?
     private(set) var paywallContext: ProPaywallContext?
 
-    private let apiClient: any GitHubAPIClientProtocol
+    private let monitor: ReleaseMonitor
     private let subscriptionRepository: any ReleaseSubscriptionRepositoryProtocol
     private let releaseRepository: any ReleaseRepositoryProtocol
     private let notificationService: ReleaseNotificationService
 
     init(
-        apiClient: any GitHubAPIClientProtocol,
+        monitor: ReleaseMonitor,
         subscriptionRepository: any ReleaseSubscriptionRepositoryProtocol,
         releaseRepository: any ReleaseRepositoryProtocol,
         notificationService: ReleaseNotificationService
     ) {
-        self.apiClient = apiClient
+        self.monitor = monitor
         self.subscriptionRepository = subscriptionRepository
         self.releaseRepository = releaseRepository
         self.notificationService = notificationService
@@ -263,10 +263,7 @@ final class RepoReleaseSectionViewModel {
         isMutating = true
         defer { isMutating = false }
         do {
-            try await ReleaseMonitor.subscribe(
-                repoId: repoId, owner: owner, repoName: repoName, apiClient: apiClient,
-                subscriptionRepo: subscriptionRepository, releaseRepo: releaseRepository
-            )
+            try await monitor.subscribe(repo: makeRepoStub(id: repoId, owner: owner, name: repoName))
 
             // 主动请求一次通知授权（首次订阅时弹系统对话框）
             await notificationService.ensureAuthorized()

@@ -210,7 +210,7 @@ final class BatchStarService {
             do {
                 switch action {
                 case .star:
-                    _ = try await starActionService.star(owner: target.owner, repo: target.name)
+                    _ = try await starActionService.star(owner: target.owner, repo: target.name, expectedID: target.ghRepoId)
                 case .unstar:
                     try await starActionService.unstar(
                         ghRepoId: target.ghRepoId,

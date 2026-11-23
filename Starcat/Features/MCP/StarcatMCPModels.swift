@@ -54,6 +54,8 @@ struct MCPRepoDTO: Codable, Sendable {
     let is_fork: Bool
     let is_archived: Bool
     let is_starred: Bool
+    let access_state: RepoAccessState?
+    let access_checked_at: String?
     let pushed_at: String?
     let created_at: String?
     let updated_at: String?
@@ -84,6 +86,8 @@ struct MCPRepoDTO: Codable, Sendable {
         self.is_fork = repo.isFork
         self.is_archived = repo.isArchived
         self.is_starred = repo.isStarred
+        self.access_state = repo.accessState
+        self.access_checked_at = repo.accessCheckedAt
         self.pushed_at = repo.pushedAt
         self.created_at = repo.createdAt
         self.updated_at = repo.updatedAt

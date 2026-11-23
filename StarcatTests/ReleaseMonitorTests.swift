@@ -96,8 +96,8 @@ struct ReleaseMonitorTests {
         let stack = try makeStack()
         try await stack.db.insertRepoFixture(id: 42)
         stack.mock.releasesHandler = { _, _, _ in self.okResponse(self.makeDTOs(ids: [3, 2, 1])) }
-        try await ReleaseMonitor.subscribe(repoId: 42, owner: "apple", repoName: "swift", apiClient: stack.mock,
-                                           subscriptionRepo: stack.subRepo, releaseRepo: stack.releaseRepo)
+        let repo = try #require(try await GRDBRepoRepository(database: stack.db).findById(42))
+        try await stack.monitor.subscribe(repo: repo)
         let releases = try await stack.releaseRepo.fetch(forRepo: 42, limit: 50)
         #expect(releases.count == 3)
         #expect(releases.allSatisfy { $0.isRead })
@@ -106,22 +106,20 @@ struct ReleaseMonitorTests {
         #expect(report.hasNewReleases == false)
     }
 
-    @Test("没有 Release 的 404 仍能订阅；网络失败不创建订阅")
+    @Test("空 Release 列表仍能订阅；404 不创建订阅")
     @MainActor
     func sharedSubscriptionDistinguishesMissingAndFailed() async throws {
         let stack = try makeStack()
         try await stack.db.insertRepoFixture(id: 42)
-        stack.mock.releasesHandler = { _, _, _ in throw NetworkError.notFound }
-        try await ReleaseMonitor.subscribe(repoId: 42, owner: "apple", repoName: "swift", apiClient: stack.mock,
-                                           subscriptionRepo: stack.subRepo, releaseRepo: stack.releaseRepo)
+        stack.mock.releasesHandler = { _, _, _ in self.okResponse([]) }
+        let repos = GRDBRepoRepository(database: stack.db)
+        let repo = try #require(try await repos.findById(42))
+        try await stack.monitor.subscribe(repo: repo)
         #expect(try await stack.subRepo.fetchAll().count == 1)
         try await stack.db.insertRepoFixture(id: 43)
-        stack.mock.releasesHandler = { _, _, _ in throw URLError(.notConnectedToInternet) }
-        do {
-            try await ReleaseMonitor.subscribe(repoId: 43, owner: "other", repoName: "repo", apiClient: stack.mock,
-                                               subscriptionRepo: stack.subRepo, releaseRepo: stack.releaseRepo)
-            Issue.record("网络失败不应伪造订阅成功")
-        } catch {}
+        stack.mock.releasesHandler = { _, _, _ in throw NetworkError.notFound }
+        let unavailable = try #require(try await repos.findById(43))
+        await #expect(throws: NetworkError.self) { try await stack.monitor.subscribe(repo: unavailable) }
         #expect(try await stack.subRepo.fetchAll().count == 1)
     }
 
@@ -190,7 +188,7 @@ struct ReleaseMonitorTests {
         #expect(report.notifications.isEmpty) // 但不进通知队列
     }
 
-    @Test("404：仓库无 release → 不抛错 + 推进 lastPolledAt")
+    @Test("404 留下原来的 Release 订阅游标，供恢复后继续轮询")
     @MainActor
     func notFoundDoesNotBreakLoop() async throws {
         let s = try makeStack()
@@ -203,10 +201,10 @@ struct ReleaseMonitorTests {
 
         let report = await s.monitor.runOnce()
         #expect(report.hasNewReleases == false)
-        #expect(report.perRepoErrors.isEmpty) // 404 是合法状态，不计为错误
+        #expect(report.perRepoErrors[42] != nil)
 
         let sub = try #require(try await s.subRepo.find(repoId: 42))
-        #expect(sub.lastPolledAt != nil)
+        #expect(sub.lastPolledAt == nil)
     }
 
     @Test("单 repo 抛错：errors 记录，但其他 repo 仍继续巡检")

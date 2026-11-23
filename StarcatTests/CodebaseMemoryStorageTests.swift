@@ -13,6 +13,30 @@ import Testing
 @MainActor
 struct CodebaseMemoryStorageTests {
 
+    @Test("同名仓库的索引、源码目录和按 ID 清理互相独立")
+    func reusedPathRetainsBothIndexes() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = CodebaseMemoryStorage(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        store.fixedRootURL = root
+        func write(_ id: Int64) throws -> CodebaseMemoryStoredProject {
+            let metadata = CodebaseMemoryMetadata(
+                schemaVersion: 1,
+                repository: .init(githubID: id, owner: "octo", name: "demo", fullName: "octo/demo", htmlURL: ""),
+                sourceRevision: .init(branch: "main", commitSHA: "abcdef1", commitURL: ""),
+                lastIndexing: .init(startedAt: .now, finishedAt: .now, durationMs: 0, steps: [], indexedNodeCount: nil, indexedEdgeCount: nil),
+                generation: .init(generatedAt: .now, generationCount: 1), binaryVersion: "", binarySHA256: "", lastUIPort: nil
+            )
+            return try store.write(metadata: metadata, owner: "octo", name: "demo")
+        }
+        let old = try write(1)
+        #expect(try store.existingProject(owner: "octo", name: "demo", repositoryID: 2) == nil)
+        let replacement = try write(2)
+        #expect(old.directoryURL != replacement.directoryURL)
+        try store.deleteProject(owner: "octo", name: "demo", repositoryID: 2)
+        #expect(try store.existingProject(owner: "octo", name: "demo", repositoryID: 1)?.metadata.repository.githubID == 1)
+    }
+
     @Test("App Store 内置版本仍使用 repo 独立 cache")
     func bundledCacheDirectoryRemainsRepoScoped() {
         let root = URL(fileURLWithPath: "/tmp/starcat-codebase-memory", isDirectory: true)

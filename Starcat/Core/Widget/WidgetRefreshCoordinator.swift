@@ -41,6 +41,7 @@ final class WidgetRefreshCoordinator {
             .repoStatusDidChange,
             .repoLibraryStateDidChange,
             .repoPinDidChange,
+            .repoAccessDidChange,
             .releaseRecordsDidChange,
             .releaseSubscriptionDidChange
         ]

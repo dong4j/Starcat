@@ -17,7 +17,7 @@ actor RepoHealthService {
     private let repository: any RepoHealthRepositoryProtocol
     private let releaseRepository: any ReleaseRepositoryProtocol
     private let openSSFRepository: any OpenSSFScoreRepositoryProtocol
-    private let repoRepository: any RepoRepositoryProtocol
+    private let repositoryAccess: RepositoryAccessService
     private let apiClient: any GitHubAPIClientProtocol
     private var inFlight: [Int64: Task<RepoHealthSnapshot, Error>] = [:]
 
@@ -25,13 +25,13 @@ actor RepoHealthService {
         repository: any RepoHealthRepositoryProtocol,
         releaseRepository: any ReleaseRepositoryProtocol,
         openSSFRepository: any OpenSSFScoreRepositoryProtocol,
-        repoRepository: any RepoRepositoryProtocol,
+        repositoryAccess: RepositoryAccessService,
         apiClient: any GitHubAPIClientProtocol
     ) {
         self.repository = repository
         self.releaseRepository = releaseRepository
         self.openSSFRepository = openSSFRepository
-        self.repoRepository = repoRepository
+        self.repositoryAccess = repositoryAccess
         self.apiClient = apiClient
     }
 
@@ -72,8 +72,7 @@ actor RepoHealthService {
     /// 看健康度却在 Release 时间线里看到未读 badge。真正的未读通知仍由 ReleaseMonitor
     /// 维护，它有独立的订阅游标和轮询语义。
     ///
-    /// repo 元数据(`/repos/{owner}/{repo}`)同步刷新 pushed_at / archived / open issues 等
-    /// 字段——仅用于本次算分,不写回 repos 表(dong4j 2026-06-21:修复刷新后 push 仍未知)。
+    /// 先核验当前账号能否访问同一仓库，再刷新与远端有关的信号。失联时从本地生成。
     ///
     /// OpenSSF 刻意只读本地库：大多数 repo 没有 Scorecard 数据，前台刷新直接打
     /// OpenSSF 会放大 Health sheet 卡顿；后台 `OpenSSFScorePoller` 已负责慢速补齐。
@@ -84,13 +83,19 @@ actor RepoHealthService {
         apiClient: (any GitHubAPIClientProtocol)? = nil
     ) async throws -> RepoHealthSnapshot {
         let client = apiClient ?? self.apiClient
-        async let latestRelease = refreshLatestReleaseSignal(repo: repo, apiClient: client)
         async let openSSF = openSSFRepository.record(for: repo.id)
-        async let freshRepo = refreshRepoMetadataSignal(repo: repo, apiClient: client)
+        let verified = try? await repositoryAccess.verify(repo)
+        try Task.checkCancellation()
+        let latestRelease: ReleaseRecord?
+        if let verified, verified.accessState == .accessible {
+            latestRelease = await refreshLatestReleaseSignal(repo: verified, apiClient: client)
+        } else {
+            latestRelease = try? await releaseRepository.latest(forRepo: repo.id)
+        }
 
         let snapshot = RepoHealthCalculator.makeSnapshot(
-            repo: await freshRepo,
-            latestRelease: await latestRelease,
+            repo: verified ?? repo,
+            latestRelease: latestRelease,
             openSSF: try? await openSSF
         )
         try await repository.upsert(snapshot)
@@ -186,7 +191,7 @@ actor RepoHealthService {
         apiClient: any GitHubAPIClientProtocol
     ) async -> ReleaseRecord? {
         do {
-            let response = try await apiClient.releases(owner: repo.owner, repo: repo.name, perPage: 100)
+            let response = try await apiClient.releases(for: repo, perPage: 100)
             let nowISO = ISO8601DateFormatter.shared.string(from: Date())
             let records = response.value.map { dto in
                 ReleaseRecord(
@@ -213,53 +218,6 @@ actor RepoHealthService {
         }
 
         return try? await releaseRepository.latest(forRepo: repo.id)
-    }
-
-    /// 拉取 `/repos/{owner}/{repo}` 刷新 Health 算分用的 repo 信号字段。
-    private func refreshRepoMetadataSignal(
-        repo: Repo,
-        apiClient: any GitHubAPIClientProtocol
-    ) async -> Repo {
-        do {
-            let dto = try await apiClient.repo(owner: repo.owner, repo: repo.name)
-            let cachedAt = ISO8601DateFormatter.shared.string(from: Date())
-            try? await repoRepository.updateAccessState(
-                repoId: repo.id,
-                state: .accessible,
-                reason: nil,
-                checkedAt: Date()
-            )
-            return GRDBRepoRepository.repoFromDTO(
-                dto,
-                starredAt: repo.starredAt,
-                cachedAt: cachedAt,
-                isStarred: repo.isStarred
-            )
-        } catch {
-            if Self.shouldMarkUnavailable(error) {
-                try? await repoRepository.updateAccessState(
-                    repoId: repo.id,
-                    state: .unavailable,
-                    reason: error.localizedDescription,
-                    checkedAt: Date()
-                )
-            }
-            AppLog.general.warning("RepoHealth repo metadata refresh failed for \(repo.fullName, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            return repo
-        }
-    }
-
-    private nonisolated static func shouldMarkUnavailable(_ error: Error) -> Bool {
-        if case NetworkError.notFound = error {
-            return true
-        }
-        if case NetworkError.unauthorized = error {
-            return true
-        }
-        if case NetworkError.clientError(let statusCode, _) = error, statusCode == 403 || statusCode == 410 {
-            return true
-        }
-        return false
     }
 
     private static func dtoToAsset(_ dto: GitHubReleaseAssetDTO) -> ReleaseAsset {

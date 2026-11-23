@@ -47,6 +47,7 @@ struct ShareRepoRequest: Codable, Sendable {
 }
 
 struct ShareRepoDTO: Codable, Sendable {
+    var repositoryID: Int64? = nil
     let fullName: String
     let description: String?
     let language: String?
@@ -59,6 +60,7 @@ struct ShareRepoDTO: Codable, Sendable {
     let url: String
 
     enum CodingKeys: String, CodingKey {
+        case repositoryID = "repository_id"
         case fullName = "full_name"
         case description
         case language

@@ -378,7 +378,7 @@ struct SidebarView: View {
                 ungroupedRepositoryCount: viewModel.githubStarListUngroupedCount,
                 analysisRepositoryCount: max(
                     0,
-                    viewModel.githubStarListUngroupedCount - automaticallyIgnoredRepoIDs.count
+                    viewModel.githubStarListAccessibleUngroupedCount - automaticallyIgnoredRepoIDs.count
                 ),
                 automaticallyIgnoredRepoIDs: automaticallyIgnoredRepoIDs,
                 availableLists: viewModel.githubStarLists,

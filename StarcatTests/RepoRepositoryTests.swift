@@ -13,6 +13,59 @@ import GRDB
 @Suite("RepoRepository")
 struct RepoRepositoryTests {
 
+    @Test("路径复用和改名按 GitHub ID 保留两套本地资料")
+    @MainActor
+    func pathReuseSeparatesRepositoryIdentity() async throws {
+        let (repository, database) = try makeRepo()
+        let notes = GRDBRepoNoteRepository(database: database)
+        let start = Date().addingTimeInterval(-120)
+        let original = makeDTO(id: 1, name: "original")
+        _ = try await repository.upsertStarred([original], userID: 1, syncedAt: start)
+        try await notes.updateContent(repoId: 1, content: "original note", isAIGenerated: false)
+        try await repository.updateAccessState(repoId: 1, state: .unavailable, reason: "404", checkedAt: start.addingTimeInterval(10))
+
+        _ = try await repository.upsertStarred([original], userID: 1, syncedAt: start.addingTimeInterval(5))
+        #expect(try await repository.findById(1)?.accessState == .unavailable)
+        _ = try await repository.upsertStarred([makeDTO(id: 2, name: "original")], userID: 1, syncedAt: start.addingTimeInterval(15))
+        #expect(try await repository.findByOwnerName(owner: "TESTER", name: "ORIGINAL")?.id == 2)
+        #expect(try await notes.find(repoId: 2) == nil)
+        #expect(try await repository.findById(2)?.localStoragePath == "tester/original~2")
+
+        let client = MockGitHubAPIClient()
+        client.repoHandler = { _, _ in self.makeDTO(id: 1, name: "renamed").repo }
+        let access = RepositoryAccessService(repository: repository, accountID: { 1 }, clientForRepository: { _ in client })
+        let previous = try #require(try await repository.findById(1))
+        let recovered = try await access.verify(previous)
+        #expect(recovered.accessState == .accessible)
+        #expect(recovered.localStoragePath == "tester/original")
+        #expect(recovered.fullName == "tester/renamed")
+        #expect(try await notes.find(repoId: 1)?.content == "original note")
+        #expect(try await repository.findByOwnerName(owner: "tester", name: "original")?.id == 2)
+    }
+
+    @Test("401、普通 403、限流和断网保留已核验状态")
+    @MainActor
+    func temporaryFailuresPreserveAccessEvidence() async throws {
+        let (repository, _) = try makeRepo()
+        let original = makeDTO(id: 1, name: "example")
+        _ = try await repository.upsertStarred([original], userID: 1, syncedAt: Date())
+        let previous = try #require(try await repository.findById(1))
+        let client = MockGitHubAPIClient()
+        let access = RepositoryAccessService(repository: repository, accountID: { 1 }, clientForRepository: { _ in client })
+        let failures: [NetworkError] = [
+            .unauthorized, .clientError(statusCode: 403, message: nil),
+            .rateLimited(retryAfter: 30), .transport(underlying: URLError(.notConnectedToInternet))
+        ]
+        for failure in failures {
+            client.repoHandler = { _, _ in throw failure }
+            await #expect(throws: NetworkError.self) { _ = try await access.verify(previous) }
+            #expect(try await repository.findById(1)?.accessCheckedAt == previous.accessCheckedAt)
+            #expect(try await repository.findById(1)?.accessState == .accessible)
+        }
+        client.repoHandler = { _, _ in throw NetworkError.clientError(statusCode: 410, message: nil) }
+        #expect(try await access.verify(previous).accessState == .unavailable)
+    }
+
     /// D-01：原 `RepoRepository` 改名 `GRDBRepoRepository`，测试构造具体实现仍直接 new
     /// （只在协议方法上验证，等同覆盖协议 conformance）。
     private func makeRepo() throws -> (GRDBRepoRepository, any DatabaseManaging) {

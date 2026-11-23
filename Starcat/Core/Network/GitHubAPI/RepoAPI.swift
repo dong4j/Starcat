@@ -40,4 +40,15 @@ extension GitHubAPIClient {
         )
         return response.value
     }
+
+    /// GitHub exposes the stable repository URL as the destination of repository redirects.
+    /// Looking it up directly also works when the old owner/name has since been reused.
+    func repo(id: Int64, owner: String, name: String) async throws -> GitHubRepoDTO {
+        let response: APIResponse<GitHubRepoDTO> = try await get(
+            path: "/repositories/\(id)",
+            cachePolicy: .reloadIgnoringLocalCacheData,
+            requiresAuthentication: true
+        )
+        return response.value
+    }
 }

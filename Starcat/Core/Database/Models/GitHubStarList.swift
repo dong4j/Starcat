@@ -123,4 +123,5 @@ struct GitHubStarListRemoteRecord: Equatable, Sendable {
 struct GitHubStarListRemoteMembership: Equatable, Sendable {
     var listId: String
     var repoFullName: String
+    var repoID: Int64? = nil
 }

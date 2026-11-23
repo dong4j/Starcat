@@ -1481,7 +1481,8 @@ struct RepoListView: View {
                 ) { close in
                     RepoFileBrowserSheet(
                         target: target, apiClient: dependencies.apiClient,
-                        translationService: dependencies.readmeTranslationService, onClose: close
+                        translationService: dependencies.readmeTranslationService, source: codeFlowRepo,
+                        repositoryAccess: dependencies.repositoryAccessService, onClose: close
                     )
                 }
             }
@@ -3056,7 +3057,14 @@ private struct ManageRepoRowContent: View {
         let isKnowledgeLibraryList = Self.isKnowledgeLibrarySelection(viewModel.selection)
         UnifiedRepoRow(
             card: repo.asCardData(
-                inlineMetadata: project.map(projectMetadata),
+                inlineMetadata: repo.accessState == .unavailable
+                    ? RepoCardInlineMetadata(
+                        systemImage: "exclamationmark.circle",
+                        text: String.l10n("repo.access.unavailable"),
+                        iconOnly: true,
+                        helpText: String.l10n("repo.access.githubUnavailable")
+                    )
+                    : project.map(projectMetadata),
                 footerMetadata: growth.map(growthMetadata),
                 readStatus: viewModel.readStatus(for: repo.id),
                 isInLibrary: viewModel.libraryState(for: repo.id) == .inLibrary,

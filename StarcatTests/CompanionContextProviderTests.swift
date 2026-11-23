@@ -67,6 +67,26 @@ struct CompanionContextProviderTests {
         #expect(context.entitlement.isPro == true)
     }
 
+    @Test("浏览器提供新 ID 时隔离同名旧仓，失联状态只暂停远端动作")
+    func reusedPathDoesNotReturnOldRepositoryContext() async throws {
+        var repo = makeRepo(isStarred: true)
+        repo.accessState = .unavailable
+        repo.accessCheckedAt = "2026-11-24T00:00:00Z"
+        let oldRepo = repo
+        let provider = CompanionContextProvider(lookupRepo: { _, _ in oldRepo })
+        let different = try await provider.context(owner: "apple", repo: "swift", repositoryID: oldRepo.id + 1)
+        #expect(!different.repo.knownToStarcat)
+        #expect(different.note == nil)
+        #expect(try await !provider.matchesLocalIdentity(owner: "apple", repo: "swift", repositoryID: oldRepo.id + 1))
+
+        let exact = try await provider.context(owner: "apple", repo: "swift", repositoryID: oldRepo.id)
+        #expect(exact.repo.accessState == .unavailable)
+        #expect(exact.repo.accessCheckedAt == oldRepo.accessCheckedAt)
+        #expect(exact.actions.openInStarcat)
+        #expect(!exact.actions.generateSummary)
+        #expect(!exact.actions.codeflow)
+    }
+
     @Test("non-Pro context keeps local notes but cuts paid insight data at source")
     func nonProContextCutsPaidInsightData() async throws {
         let repo = makeRepo(isStarred: true)

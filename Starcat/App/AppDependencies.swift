@@ -74,6 +74,7 @@ final class AppDependencies {
     /// Week 3 引入：HomeView 在初始化时需要复用这个 repository 构建 ViewModel。
     /// D-01：注入类型从 struct 改为协议，便于测试替换为 Mock。
     let repoRepository: any RepoRepositoryProtocol
+    let repositoryAccessService: RepositoryAccessService
     /// Skill 扫描证据、后台补查与详情读取共用同一份本机索引。
     let repoSkillStore: RepoSkillStore
     /// 详情、管理窗口与 MCP 复用评估任务、账号边界和报告。
@@ -1136,20 +1137,38 @@ final class AppDependencies {
         // HOM-201 P2-3:缓存指标计数器。无 IO 无依赖,构造即用,注入 ReadmeAPI。
         let metrics = ReadmeMetrics()
         self.readmeMetrics = metrics
+        let projectAPIClient = GitHubAPIClient(
+            tokenProvider: ProjectAccessTokenProvider(session: projectAccessSession)
+        )
+        self.projectGitHubAPIClient = projectAPIClient
+        let repositoryAccessService = RepositoryAccessService(
+            repository: repo,
+            accountID: { [weak session, db] in
+                guard let id = session?.state.user?.id, db.currentUserId == id else { return nil }
+                return id
+            },
+            clientForRepository: { target in
+                if target.isPrivate {
+                    let project = try await userProjectRepository.fetchProject(repoID: target.id)
+                    if project?.authorizationSource == .oauth { return api }
+                    return projectAPIClient
+                }
+                return api
+            }
+        )
+        self.repositoryAccessService = repositoryAccessService
         self.readmeAPI = ReadmeAPI(
             client: api,
             repository: readmeRepo,
             trendingRepository: trendingReadmeRepo,
             inflightTracker: inflightTracker,
-            metrics: metrics
+            metrics: metrics,
+            repositoryAccess: repositoryAccessService
         )
-        let projectAPIClient = GitHubAPIClient(
-            tokenProvider: ProjectAccessTokenProvider(session: projectAccessSession)
-        )
-        self.projectGitHubAPIClient = projectAPIClient
         let repoSkills = RepoSkillStore(
             database: db, publicAPI: api, privateAPI: projectAPIClient,
-            privateDownloader: RepoFileDownloader(tokenProvider: ProjectAccessTokenProvider(session: projectAccessSession))
+            privateDownloader: RepoFileDownloader(tokenProvider: ProjectAccessTokenProvider(session: projectAccessSession)),
+            repositoryAccess: repositoryAccessService
         )
         self.repoSkillStore = repoSkills
         let publicTasks = StarcatMCPTaskStore()
@@ -1203,7 +1222,8 @@ final class AppDependencies {
             repository: readmeRepo,
             trendingRepository: trendingReadmeRepo,
             inflightTracker: inflightTracker,
-            metrics: metrics
+            metrics: metrics,
+            repositoryAccess: repositoryAccessService
         )
         let readmePrefetchRepo = ReadmePrefetchRepository(database: db)
         self.readmePrefetchRepository = readmePrefetchRepo
@@ -1265,7 +1285,8 @@ final class AppDependencies {
             settings: self.settings,
             repoAIContextProvider: repoAIContextProvider,
             entitlementGate: self.entitlementGate,
-            tagSuggestionRouter: decisionTagSuggestionRouter
+            tagSuggestionRouter: decisionTagSuggestionRouter,
+            repositoryAccess: repositoryAccessService
         )
         self.repoAIInsightService = aiInsight
         self.diskChatHistoryStore = .shared
@@ -1306,7 +1327,9 @@ final class AppDependencies {
         self.githubStarListRepository = githubStarListRepo
         self.githubStarListSyncService = GitHubStarListSyncService(
             apiClient: api,
-            repository: githubStarListRepo
+            repository: githubStarListRepo,
+            repoRepository: repo,
+            repositoryAccess: repositoryAccessService
         )
         self.repoNoteRepository = GRDBRepoNoteRepository(database: db)
         self.undoStarHistoryRepository = GRDBUndoStarHistoryRepository(database: db)
@@ -1471,7 +1494,8 @@ final class AppDependencies {
             },
             cleanupService: repositoryUnstarCleanupService,
             homeRefresher: nil,
-            activityRepository: self.userRepoActivityRepository
+            activityRepository: self.userRepoActivityRepository,
+            repositoryAccess: repositoryAccessService
         )
         self.starActionService = starActionSvc
 
@@ -1681,7 +1705,8 @@ final class AppDependencies {
         // 与对话 VM 共享同一份 `itemCount` / `totalBytes` observable 派生量。
         self.wikiContextService = WikiContextService(
             cache: self.diskWikiCache,
-            fetcher: wikiAPIInstance
+            fetcher: wikiAPIInstance,
+            repoRepository: repo
         )
         self.wikiKnowledgeBackfillCoordinator = WikiKnowledgeBackfillCoordinator(
             repoRepository: repo,
@@ -1728,7 +1753,8 @@ final class AppDependencies {
             subscriptionRepo: releaseSubRepo,
             releaseRepo: releaseRecordRepo,
             repoRepo: repo,
-            repoNoteRepo: self.repoNoteRepository
+            repoNoteRepo: self.repoNoteRepository,
+            repositoryAccess: repositoryAccessService
         )
         self.releaseMonitor = monitor
         self.releasePoller = ReleasePoller(monitor: monitor, notificationService: notificationService)
@@ -1768,7 +1794,7 @@ final class AppDependencies {
             repository: healthRepo,
             releaseRepository: releaseRecordRepo,
             openSSFRepository: openSSFRepo,
-            repoRepository: repo,
+            repositoryAccess: repositoryAccessService,
             apiClient: api
         )
         self.repoHealthService = healthService
@@ -1784,7 +1810,8 @@ final class AppDependencies {
                 } catch {
                     AppLog.general.warning("OpenSSF-triggered Health refresh failed for \(repo.fullName, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 }
-            }
+            },
+            repositoryAccess: repositoryAccessService
         )
         self.openSSFScoreService = openSSFService
         self.openSSFScoreStore = OpenSSFScoreStore(service: openSSFService)
@@ -1949,7 +1976,8 @@ final class AppDependencies {
             retryMemberships: { [starListSyncService = self.githubStarListSyncService] in
                 _ = await starListSyncService.retryPendingLocalMemberships()
             },
-            refreshDerivedData: { [ragIndexBuilder = self.knowledgeRAGIndexBuilder, widgetRefreshCoordinator = self.widgetRefreshCoordinator, screensaverRefreshCoordinator = self.screensaverRefreshCoordinator, repositorySpotlightService] userID in
+            refreshDerivedData: { [ragIndexBuilder = self.knowledgeRAGIndexBuilder, widgetRefreshCoordinator = self.widgetRefreshCoordinator, screensaverRefreshCoordinator = self.screensaverRefreshCoordinator, repositorySpotlightService, repositoryAccessService] userID in
+                await repositoryAccessService.recheckPending(account: userID)
                 guard !Task.isCancelled, currentStarsAccountID() == userID else { return }
                 await ragIndexBuilder.refreshMetadataForKnowledgeRepos()
                 guard !Task.isCancelled, currentStarsAccountID() == userID else { return }
@@ -1962,6 +1990,9 @@ final class AppDependencies {
         )
         self.starsSyncFollowUp = followUp
         mcpFacade.publicCapabilities = StarcatMCPPublicFacade(dependencies: self, facade: mcpFacade)
+        self.syncManager.onStarsMissingAfterFullSync = { [repositoryAccessService] userID, ids in
+            repositoryAccessService.scheduleChecks(forMissingStars: ids, account: userID)
+        }
         self.syncManager.onSyncSettled = { [session, followUp] userID, trigger in
             guard let user = session.state.user, user.id == userID else { return }
             followUp.schedule(userID: userID, login: user.login, retryPendingMemberships: trigger == .manual)

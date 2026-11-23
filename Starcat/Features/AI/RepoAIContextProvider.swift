@@ -379,7 +379,7 @@ struct RepoAIContextProvider: RepoAIContextProviding, @unchecked Sendable {
         let currentTierRulesVersion = TierRules.tierRulesVersion
 
         let cachedProject = try? await MainActor.run(resultType: RepoContextStoredProject?.self) {
-            try storage.existingProject(owner: repo.owner, repo: repo.name)
+            try storage.existingProject(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name)
         }
         if let existing = cachedProject,
            existing.metadata.commitSha == branch.commitSHA,
@@ -395,13 +395,13 @@ struct RepoAIContextProvider: RepoAIContextProviding, @unchecked Sendable {
            ) {
             // 命中缓存 → 刷新 lastAccessedAt 让 UI 列表能按"最近使用"排序
             try? await MainActor.run {
-                try storage.touch(owner: repo.owner, repo: repo.name)
+                try storage.touch(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name)
             }
             // 2026-06-14 silent failure 修复：在 security scope 内读好 xml 再透传给 caller。
             // 读不到（外部删了 xml 文件 / 自选目录权限掉了）当作"缓存损坏"抛错，让外层
             // catch 把它分类成 .degraded，UI 显示 banner 而不是静默丢失。
             let cachedXML = try await MainActor.run(resultType: String?.self) {
-                try storage.loadContextXml(owner: repo.owner, repo: repo.name)
+                try storage.loadContextXml(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name)
             }
             guard let xml = cachedXML else {
                 AppLog.ai.warning(
@@ -444,7 +444,7 @@ struct RepoAIContextProvider: RepoAIContextProviding, @unchecked Sendable {
             extractor: DefaultSourceZipExtractor(
                 maximumArchiveBytes: snapshot.maximumArchiveBytes
             ),
-            writer: DefaultContextWriter(storage: storage)
+            writer: DefaultContextWriter(storage: storage, storageAddress: repo.localStorageAddress)
         )
         // PackInput.outputBaseDir 在 storage 注入路径下被忽略，但字段是 non-optional，
         // 这里给一个语义清晰的默认（storage 的 root URL），不会被实际使用。
@@ -470,7 +470,7 @@ struct RepoAIContextProvider: RepoAIContextProviding, @unchecked Sendable {
         // storage.write 内部已经回填了 contextXmlBytes + lastAccessedAt + generationCount，
         // 直接读 storage.existingProject(...) 拿最新版本最准确。
         let stored = try? await MainActor.run {
-            try storage.existingProject(owner: repo.owner, repo: repo.name)
+            try storage.existingProject(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name)
         }
         let resolvedMetadata = stored?.metadata ?? makePlaceholderMetadata(
             input: input, output: output, tokenEstimatorVersion: TierRules.tokenEstimatorVersion
@@ -479,7 +479,7 @@ struct RepoAIContextProvider: RepoAIContextProviding, @unchecked Sendable {
         // 再透传给 caller。packer 刚写完 xml 又立刻读，正常情况下必定成功；读不到说明
         // 存储层异常（极少触发），按"已降级"抛错让 UI 给出反馈而不是 silent failure。
         let generatedXML = try await MainActor.run(resultType: String?.self) {
-            try storage.loadContextXml(owner: repo.owner, repo: repo.name)
+            try storage.loadContextXml(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name)
         }
         guard let xml = generatedXML else {
             AppLog.ai.error(

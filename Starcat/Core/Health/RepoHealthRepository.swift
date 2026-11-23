@@ -71,6 +71,7 @@ struct GRDBRepoHealthRepository: RepoHealthRepositoryProtocol, Sendable {
                 LEFT JOIN repo_health_snapshots h ON h.repo_id = repos.id
                 LEFT JOIN repo_notes rn ON rn.repo_id = repos.id
                 WHERE (repos.is_starred = 1 OR rn.library_state = 'in_library')
+                  AND repos.access_state = 'accessible'
                   AND (h.repo_id IS NULL OR h.stale_after <= ?)
                 ORDER BY
                     CASE WHEN repos.is_starred = 1 THEN 0 ELSE 1 END,
@@ -93,6 +94,7 @@ struct GRDBRepoHealthRepository: RepoHealthRepositoryProtocol, Sendable {
                 LEFT JOIN repo_health_snapshots h ON h.repo_id = repos.id
                 LEFT JOIN repo_notes rn ON rn.repo_id = repos.id
                 WHERE (repos.is_starred = 1 OR rn.library_state = 'in_library')
+                  AND repos.access_state = 'accessible'
                   AND h.repo_id IS NULL
                 ORDER BY
                     CASE WHEN repos.is_starred = 1 THEN 0 ELSE 1 END,
@@ -115,7 +117,8 @@ struct GRDBRepoHealthRepository: RepoHealthRepositoryProtocol, Sendable {
                 FROM repos
                 LEFT JOIN repo_health_snapshots h ON h.repo_id = repos.id
                 LEFT JOIN repo_notes rn ON rn.repo_id = repos.id
-                WHERE repos.is_starred = 1 OR rn.library_state = 'in_library'
+                WHERE (repos.is_starred = 1 OR rn.library_state = 'in_library')
+                  AND repos.access_state = 'accessible'
                 """
             )
 

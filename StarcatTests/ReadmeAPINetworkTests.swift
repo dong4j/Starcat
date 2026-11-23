@@ -7,10 +7,10 @@
 //  覆盖 `refreshReadme(for:) async -> ReadmeRefreshResult` 4 个返回分支：
 //  - `.updated(Readme)`     ← 200 → upsert 到本地 + 返回新 Readme
 //  - `.notModified(Readme)` ← 304 → touch cached_at + 必要时修复旧 HTML + 返回 Readme
-//  - `.notFound`            ← 404 → 删除本地旧缓存 + 返回 notFound
+//  - `.notFound`            ← 404 → 保留本地缓存 + 返回 notFound
 //  - `.failed(Error)`       ← transport / 5xx → 包到 .failed 不抛
 //
-//  以及 `cachedReadme(for:)` 的本地读路径（命中 / 未命中 / trending→manage promote）。
+//  以及 `cachedReadme(for:)` 按仓库 ID 读取的本地路径。
 //
 //  设计：
 //  - `MockGitHubAPIClient`：实现 `GitHubAPIClientProtocol`，stub `readmeHTML` 返回值（D-02 协议解锁）
@@ -232,10 +232,9 @@ struct ReadmeAPINetworkTests {
         #expect(secondRead?.renderedHtml == expected)
     }
 
-    @Test("签名图片在缓存读取、200、304 与 Trending 提升路径中修复并持久化", arguments: ["cache", "200", "304", "trending"])
+    @Test("签名图片在缓存读取、200 和 304 路径中修复并持久化", arguments: ["cache", "200", "304"])
     func signedImagesAreRepaired(path: String) async throws {
-        let (api, mock, repo, readmeRepo, db) = try await makeAPI()
-        let trendingRepo = TrendingReadmeRepository(database: db)
+        let (api, mock, repo, readmeRepo, _) = try await makeAPI()
         let source = "https://private-user-images.githubusercontent.com/60738984/646132383-2cd4a6ec-eb1e-4b45-8627-a76442ea3874.png?jwt=expired"
         let oldHTML = #"<picture><source srcset="\#(source) 1x"><img src="\#(source)" width="900"></picture>"#
         let expected = oldHTML.replacingOccurrences(
@@ -243,16 +242,7 @@ struct ReadmeAPINetworkTests {
             with: "https://github.com/user-attachments/assets/2cd4a6ec-eb1e-4b45-8627-a76442ea3874"
         )
         // 200 模拟首次入库；其它路径只提供旧签名 HTML，保证修复不依赖服务端更新。
-        if path == "trending" {
-            try await trendingRepo.upsert(TrendingReadme(
-                fullName: repo.fullName,
-                renderedHtml: oldHTML,
-                etag: "\"old-etag\"",
-                lastModified: nil,
-                cachedAt: "2026-05-29T00:00:00Z",
-                size: oldHTML.utf8.count
-            ))
-        } else if path != "200" {
+        if path != "200" {
             try await readmeRepo.upsert(makeReadme(repoId: repo.id, html: oldHTML))
         }
         mock.readmeHTMLHandler = { _, _, _, _ in
@@ -264,7 +254,7 @@ struct ReadmeAPINetworkTests {
 
         let repaired: Readme?
         switch path {
-        case "cache", "trending":
+        case "cache":
             repaired = try await api.cachedReadme(for: repo)
         case "200":
             guard case let .updated(readme) = await api.refreshReadme(for: repo) else {
@@ -284,8 +274,6 @@ struct ReadmeAPINetworkTests {
         #expect(persisted?.renderedHtml == expected)
         let secondRead = try await api.cachedReadme(for: repo)
         #expect(secondRead?.renderedHtml == expected)
-        let remainingTrending = try await trendingRepo.find(fullName: repo.fullName)
-        #expect(remainingTrending == nil)
     }
 
     @Test("refreshReadme: 304 命中时修复子目录 README 旧缓存里的错误 raw HEAD 路径")
@@ -340,10 +328,11 @@ struct ReadmeAPINetworkTests {
         #expect(cached?.renderedHtml?.contains(expected) == true)
     }
 
-    @Test("refreshReadme: 404 + 本地有旧缓存 → .notFound + 删除旧缓存")
-    func refresh404DeletesCache() async throws {
+    @Test("refreshReadme: 404 保留 HTML 与 Markdown")
+    func refresh404KeepsCache() async throws {
         let (api, mock, repo, readmeRepo, _) = try await makeAPI()
         try await readmeRepo.upsert(makeReadme(repoId: repo.id, html: "stale"))
+        try await readmeRepo.upsertContent(repoId: repo.id, content: "offline markdown", at: Date())
 
         mock.readmeHTMLHandler = { _, _, _, _ in
             throw NetworkError.notFound
@@ -355,9 +344,9 @@ struct ReadmeAPINetworkTests {
             Issue.record("期望 .notFound，实际: \(result)")
             return
         }
-        // 旧缓存被删
         let cached = try await readmeRepo.find(repoId: repo.id)
-        #expect(cached == nil)
+        #expect(cached?.renderedHtml == "stale")
+        #expect(try await readmeRepo.findContent(repoId: repo.id) == "offline markdown")
     }
 
     @Test("refreshReadme: 404 + 本地无缓存 → .notFound（无删除噪音）")
@@ -480,10 +469,8 @@ struct ReadmeAPINetworkTests {
         #expect(cached == nil)
     }
 
-    // MARK: - HOM-201 P0-1: trending → manage cache promote
-
-    @Test("cachedReadme: manage miss + trending hit → promote 到 manage 表 + 清 trending 行")
-    func cachedTrendingPromote() async throws {
+    @Test("cachedReadme: owner/name 缓存不能挂到 GitHub ID")
+    func cachedTrendingDoesNotAttachToReusedPath() async throws {
         let (api, _, repo, readmeRepo, db) = try await makeAPI()
         let trendingRepo = TrendingReadmeRepository(database: db)
 
@@ -498,48 +485,10 @@ struct ReadmeAPINetworkTests {
         )
         try await trendingRepo.upsert(trendingRecord)
 
-        // 第一次调用：manage miss → trending hit → promote
         let cached = try await api.cachedReadme(for: repo)
-        #expect(cached?.renderedHtml == "trending-html")
-        #expect(cached?.etag == "\"trend-etag\"")
-        #expect(cached?.repoId == repo.id)
-
-        // promote 成功后 manage 表应有这行
-        let manageRow = try await readmeRepo.find(repoId: repo.id)
-        #expect(manageRow?.renderedHtml == "trending-html")
-        #expect(manageRow?.etag == "\"trend-etag\"")
-
-        // trending 行应被清掉，避免双份存储
-        let trendingRow = try await trendingRepo.find(fullName: repo.fullName)
-        #expect(trendingRow == nil)
-    }
-
-    @Test("cachedReadme: trending promote 前修复子目录 README 图片路径")
-    func cachedTrendingPromoteRepairsSubdirectoryReadmeRawImage() async throws {
-        let (api, _, repo, readmeRepo, db) = try await makeAPI()
-        let trendingRepo = TrendingReadmeRepository(database: db)
-        let oldHTML = #"""
-        <div id="readme" data-path=".github/README.md">
-          <img src="https://raw.githubusercontent.com/alice/foo/HEAD/img/javalin.png" alt="Logo">
-        </div>
-        """#
-        try await trendingRepo.upsert(TrendingReadme(
-            fullName: repo.fullName,
-            renderedHtml: oldHTML,
-            etag: "\"trend-etag\"",
-            lastModified: nil,
-            cachedAt: "2026-06-14T00:00:00Z",
-            size: oldHTML.utf8.count
-        ))
-
-        let cached = try await api.cachedReadme(for: repo)
-
-        let expected = "https://raw.githubusercontent.com/alice/foo/HEAD/.github/img/javalin.png"
-        #expect(cached?.renderedHtml?.contains(expected) == true)
-        #expect(cached?.renderedHtml?.contains(#"src="https://raw.githubusercontent.com/alice/foo/HEAD/img/javalin.png""#) == false)
-
-        let manageRow = try await readmeRepo.find(repoId: repo.id)
-        #expect(manageRow?.renderedHtml?.contains(expected) == true)
+        #expect(cached == nil)
+        #expect(try await readmeRepo.find(repoId: repo.id) == nil)
+        #expect(try await trendingRepo.find(fullName: repo.fullName)?.renderedHtml == "trending-html")
     }
 
     @Test("cachedReadme: manage hit 直接返回，不查 trending")

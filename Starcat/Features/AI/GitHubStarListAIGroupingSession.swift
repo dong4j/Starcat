@@ -441,6 +441,7 @@ final class GitHubStarListAIGroupingSession {
         do {
             async let starredCountResult = repoRepository.starredCount()
             async let ungroupedResult = listService.ungroupedRepoCount()
+            async let accessibleUngrouped = listService.ungroupedRepoCount(accessibleOnly: true)
             async let membershipCountsResult = listService.repoCountsByList()
             async let listsResult = listService.allLists()
             async let rulesResult = listService.allAIRules()
@@ -452,10 +453,7 @@ final class GitHubStarListAIGroupingSession {
             let rules = try await rulesResult
             rulesByListID = Dictionary(uniqueKeysWithValues: rules.map { ($0.listId, $0) })
             preparedAutomaticallyIgnoredRepoIDs = Set(try await autoIgnoredResult.map(\.repoId))
-            preparedAnalysisRepositoryCount = max(
-                0,
-                ungroupedRepositoryCount - preparedAutomaticallyIgnoredRepoIDs.count
-            )
+            preparedAnalysisRepositoryCount = max(0, try await accessibleUngrouped - preparedAutomaticallyIgnoredRepoIDs.count)
             mode = .manual
             hasPreparedManualContext = true
             if jobs.isEmpty {
@@ -516,6 +514,7 @@ final class GitHubStarListAIGroupingSession {
             async let rulesResult = listService.allAIRules()
             async let membershipCountsResult = listService.repoCountsByList()
             async let ungroupedResult = listService.ungroupedRepoCount()
+            async let accessibleUngrouped = listService.ungroupedRepoCount(accessibleOnly: true)
             async let starredCountResult = repoRepository.starredCount()
             async let autoIgnoredResult = listService.allAIAutoIgnoredRepos()
             membershipCountByListID = try await membershipCountsResult
@@ -527,7 +526,7 @@ final class GitHubStarListAIGroupingSession {
             let autoIgnoredRepoIDs = Set(try await autoIgnoredResult.map(\.repoId))
             if preparedRepos.isEmpty {
                 preparedAutomaticallyIgnoredRepoIDs = autoIgnoredRepoIDs
-                preparedAnalysisRepositoryCount = max(0, ungroupedRepositoryCount - autoIgnoredRepoIDs.count)
+                preparedAnalysisRepositoryCount = max(0, try await accessibleUngrouped - autoIgnoredRepoIDs.count)
             } else {
                 preparedAutomaticallyIgnoredRepoIDs = autoIgnoredRepoIDs.intersection(preparedRepos.map(\.id))
                 preparedAnalysisRepositoryCount = max(
@@ -554,7 +553,7 @@ final class GitHubStarListAIGroupingSession {
             )
             async let assignmentsResult = listService.allListAssignments()
             async let autoIgnoredResult = listService.allAIAutoIgnoredRepos()
-            preparedRepos = try await reposResult
+            preparedRepos = try await reposResult.filter { $0.accessState == .accessible }
             existingListIDsByRepo = try await assignmentsResult.mapValues { Set($0.map(\.id)) }
             preparedAutomaticallyIgnoredRepoIDs = Set(try await autoIgnoredResult.map(\.repoId))
                 .intersection(preparedRepos.map(\.id))
@@ -828,7 +827,8 @@ final class GitHubStarListAIGroupingSession {
         limit: Int
     ) -> [Repo] {
         let eligibleRepos = repos.filter { repo in
-            (existingListIDsByRepo[repo.id] ?? []).isEmpty
+            repo.accessState == .accessible
+                && (existingListIDsByRepo[repo.id] ?? []).isEmpty
                 && !automaticallyIgnoredRepoIDs.contains(repo.id)
                 && !attemptedRepositoryIDs.contains(repo.id)
         }
@@ -1399,6 +1399,8 @@ final class GitHubStarListAIGroupingSession {
         replaceJobs: Bool = true,
         automaticallyIgnoredRepoIDs: Set<Int64> = []
     ) {
+        let repos = repos.filter { $0.accessState == .accessible }
+        guard !repos.isEmpty else { return }
         generation &+= 1
         let currentGeneration = generation
         runTask?.cancel()
@@ -1569,11 +1571,13 @@ final class GitHubStarListAIGroupingSession {
         do {
             // 先记录 analyzing，再请求 AI。强退恢复时据此转成中断失败，绝不自动重复调用。
             try await persistJob(repoID: repo.id)
+            let current = try await repoRepository.findById(repo.id) ?? repo
+            guard current.accessState == .accessible else { throw NetworkError.notFound }
             let existingListNames = (existingMemberships[repo.id] ?? [])
                 .compactMap { listNamesByID[$0] }
                 .sorted()
             let results = try await insightService.generateGitHubListSuggestions(
-                for: [repo],
+                for: [current],
                 candidates: candidates,
                 existingListIDsByRepo: existingMemberships,
                 // 名称只随仓库 payload 交给模型作为分类参考，不改变候选集与审核流程。

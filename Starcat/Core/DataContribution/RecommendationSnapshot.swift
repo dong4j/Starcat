@@ -72,7 +72,7 @@ enum RecommendationSnapshotBuilder {
     ) throws -> RecommendationSnapshot {
         var seenRepoIDs: Set<Int64> = []
         let publicRepositories = repositories
-            .filter { $0.isStarred && !$0.isPrivate }
+            .filter { $0.isStarred && !$0.isPrivate && $0.accessState == .accessible }
             .sorted { $0.id < $1.id }
             .compactMap { repo -> RecommendationSnapshotRepository? in
                 guard seenRepoIDs.insert(repo.id).inserted else { return nil }

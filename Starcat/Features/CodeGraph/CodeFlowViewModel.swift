@@ -68,7 +68,10 @@ final class CodeFlowViewModel {
             && !isLoadingBranches
     }
 
-    init(repo: Repo, runner: CodeFlowRunner = CodeFlowRunner()) {
+    var repositoryAccess: RepositoryAccessService?
+
+    init(repo: Repo, runner: CodeFlowRunner = CodeFlowRunner(), repositoryAccess: RepositoryAccessService? = nil) {
+        self.repositoryAccess = repositoryAccess
         self.repo = repo
         self.runner = runner
         // 不在 init 跑缓存 IO：`@State` 只初始化一次，sheet host 被复用时这里仍是旧 repo。
@@ -96,7 +99,8 @@ final class CodeFlowViewModel {
         isLoadingBranches = true
         defer { isLoadingBranches = false }
         do {
-            let loaded = try await runner.branches(repo: repo)
+            let target = try await verifiedTarget()
+            let loaded = try await runner.branches(repo: target)
             branches = sortBranches(loaded)
             if selectedBranchName.isEmpty {
                 selectedBranchName = storedProject?.metadata.sourceRevision.branch
@@ -106,6 +110,7 @@ final class CodeFlowViewModel {
             }
             await checkSelectedBranchVersion()
         } catch {
+            await repositoryAccess?.observeMissing(error, for: repo)
             versionStatus = .unavailable(
                 String(format: String.l10n("codeFlow.runtime.branchLoadFailedFormat"), error.localizedDescription)
             )
@@ -127,12 +132,12 @@ final class CodeFlowViewModel {
             openExistingPage(pageURL)
             return
         }
-        generate(removingExisting: false, maximumArchiveBytes: maximumArchiveBytes)
+        generate(maximumArchiveBytes: maximumArchiveBytes)
     }
 
     func regenerate(maximumArchiveBytes: Int) {
         task?.cancel()
-        generate(removingExisting: true, maximumArchiveBytes: maximumArchiveBytes)
+        generate(maximumArchiveBytes: maximumArchiveBytes)
     }
 
     func cancel() {
@@ -141,7 +146,7 @@ final class CodeFlowViewModel {
         restoreCachedState()
     }
 
-    private func generate(removingExisting: Bool, maximumArchiveBytes: Int, opensBrowser: Bool = true) {
+    private func generate(maximumArchiveBytes: Int, opensBrowser: Bool = true) {
         guard !selectedBranchName.isEmpty else {
             state = .failed(message: CodeFlowError.branchMissing.localizedDescription)
             return
@@ -152,12 +157,8 @@ final class CodeFlowViewModel {
         task = Task {
             let startedAt = Date()
             do {
-                if removingExisting {
-                    try runner.deleteVisualization(owner: repo.owner, name: repo.name)
-                    storedProject = nil
-                    state = .idle
-                }
-
+                // Keep the prior visualization available while GitHub and the archive are checked.
+                let repo = try await verifiedTarget()
                 let branch = try await runStep(
                     id: "resolveRevision",
                     runningDetail: String(format: String.l10n("codeFlow.runtime.resolveRevisionFormat"), selectedBranchName)
@@ -241,15 +242,25 @@ final class CodeFlowViewModel {
             } catch is CancellationError {
                 restoreCachedState()
             } catch {
+                await repositoryAccess?.observeMissing(error, for: repo)
                 markRunningStepFailed(error.localizedDescription)
                 state = .failed(message: error.localizedDescription)
             }
         }
     }
 
+    private func verifiedTarget() async throws -> Repo {
+        let requested = repo
+        let verified = try await repositoryAccess?.accessibleRepository(requested) ?? requested
+        try Task.checkCancellation()
+        guard repo.id == requested.id else { throw CancellationError() }
+        guard verified.accessState == .accessible else { throw NetworkError.notFound }
+        return verified
+    }
+
     /// 生成与按钮共用同一快照/页面流水线；公共调用只返回产物，不启动或控制浏览器。
     func prepareAndWait(maximumArchiveBytes: Int) async throws -> CodeFlowStoredProject {
-        generate(removingExisting: false, maximumArchiveBytes: maximumArchiveBytes, opensBrowser: false)
+        generate(maximumArchiveBytes: maximumArchiveBytes, opensBrowser: false)
         let currentTask = task
         await withTaskCancellationHandler { await currentTask?.value } onCancel: { currentTask?.cancel() }
         try Task.checkCancellation()
@@ -274,7 +285,7 @@ final class CodeFlowViewModel {
 
     private func restoreCachedState() {
         do {
-            if let project = try runner.existingProject(owner: repo.owner, name: repo.name) {
+            if let project = try runner.existingProject(owner: repo.localStorageAddress.owner, name: repo.localStorageAddress.name, repositoryID: repo.id) {
                 storedProject = project
                 selectedBranchName = project.metadata.sourceRevision.branch
                 steps = Self.runtimeSteps(from: project.metadata.lastExecution.steps)
@@ -307,12 +318,14 @@ final class CodeFlowViewModel {
         }
         versionStatus = .checking
         do {
-            let latest = try await runner.resolveBranch(repo: repo, name: selectedBranchName)
+            let target = try await verifiedTarget()
+            let latest = try await runner.resolveBranch(repo: target, name: selectedBranchName)
             let generatedSHA = project.metadata.sourceRevision.commitSHA
             versionStatus = latest.commitSHA == generatedSHA
                 ? .current
                 : .updateAvailable(generated: String(generatedSHA.prefix(7)), latest: latest.shortSHA)
         } catch {
+            await repositoryAccess?.observeMissing(error, for: repo)
             versionStatus = .unavailable(
                 String(format: String.l10n("codeFlow.version.checkFailedFormat"), error.localizedDescription)
             )

@@ -589,7 +589,7 @@ struct RepoAIWindowContentView: View {
     /// 跳转"，失败不应该弹 alert 打扰用户。
     private func revealContextInFinder() {
         let storage = RepoContextStorage.shared
-        guard let project = try? storage.existingProject(owner: repo.owner, repo: repo.name) else {
+        guard let project = try? storage.existingProject(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name) else {
             return
         }
         try? storage.revealProject(project)

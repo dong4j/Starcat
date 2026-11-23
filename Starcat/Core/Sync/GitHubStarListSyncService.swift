@@ -73,6 +73,7 @@ protocol GitHubStarListAPIClientProtocol: AnyObject, Sendable {
     func updateUserListsForRepository(
         owner: String,
         name: String,
+        expectedRepositoryID: Int64,
         listIds: [String]
     ) async throws -> [GitHubStarListRemoteRecord]
 }
@@ -88,6 +89,8 @@ final class GitHubStarListSyncService {
 
     private let apiClient: any GitHubStarListAPIClientProtocol
     private let repository: any GitHubStarListRepositoryProtocol
+    private let repoRepository: (any RepoRepositoryProtocol)?
+    private let repositoryAccess: RepositoryAccessService?
 
     /// 受限 owner 从现有本地覆盖恢复；普通快照读取不能清空，否则每次 Stars 刷新都会重试必败写入。
     /// 显式重试按 owner 首条绕过限制，成功后才解除该 owner 的内存限制。
@@ -105,10 +108,14 @@ final class GitHubStarListSyncService {
 
     init(
         apiClient: any GitHubStarListAPIClientProtocol,
-        repository: any GitHubStarListRepositoryProtocol
+        repository: any GitHubStarListRepositoryProtocol,
+        repoRepository: (any RepoRepositoryProtocol)? = nil,
+        repositoryAccess: RepositoryAccessService? = nil
     ) {
         self.apiClient = apiClient
         self.repository = repository
+        self.repoRepository = repoRepository
+        self.repositoryAccess = repositoryAccess
     }
 
     /// 只读 GitHub 快照，不混入授权重试。并行入口共享同一轮，句柄仅由服务/切库屏障取消。
@@ -229,8 +236,8 @@ final class GitHubStarListSyncService {
         try await repository.repoCountsByList()
     }
 
-    func ungroupedRepoCount() async throws -> Int {
-        try await repository.ungroupedRepoCount()
+    func ungroupedRepoCount(accessibleOnly: Bool = false) async throws -> Int {
+        try await repository.ungroupedRepoCount(accessibleOnly: accessibleOnly)
     }
 
     /// 手动/自动 AI 整理在启动时读取完整快照，避免依赖当前 Sidebar 是否已经展开。
@@ -532,6 +539,10 @@ final class GitHubStarListSyncService {
         forceRemote: Bool = false
     ) async throws -> GitHubStarListMembershipWriteLocation {
         let sortedIDs = Array(Set(listIDs)).sorted()
+        let current = try await repoRepository?.findById(repoID)
+        guard current?.accessState != .unavailable else { throw NetworkError.notFound }
+        let owner = current?.owner ?? owner
+        let name = current?.name ?? name
         let ownerKey = normalizedOwner(owner)
 
         if !forceRemote, !didRestoreRestrictions {
@@ -555,6 +566,7 @@ final class GitHubStarListSyncService {
             _ = try await apiClient.updateUserListsForRepository(
                 owner: owner,
                 name: name,
+                expectedRepositoryID: repoID,
                 listIds: sortedIDs
             )
             // 账号切换会取消批量队列。远端 mutation 若恰好已完成，仍必须在写当前数据库前
@@ -564,6 +576,7 @@ final class GitHubStarListSyncService {
             locallyRestrictedOwners.remove(ownerKey)
             return .github
         } catch {
+            if let current { await repositoryAccess?.observeMissing(error, for: current) }
             guard Self.isOrganizationOAuthRestriction(error) else { throw error }
             // 降级写本地前同样检查取消，避免旧账号的失败回调污染新账号数据库。
             try Task.checkCancellation()

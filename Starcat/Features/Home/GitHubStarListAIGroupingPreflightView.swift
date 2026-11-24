@@ -215,6 +215,8 @@ struct GitHubStarListAIGroupingPreflightView: View {
                             }
                         }
                     }
+                    // 为滚动条预留空间，避免遮挡卡片和右侧操作。
+                    .contentMargins(.trailing, 12, for: .scrollContent)
                 }
             }
             .frame(

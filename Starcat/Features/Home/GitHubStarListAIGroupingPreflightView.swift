@@ -253,7 +253,6 @@ struct GitHubStarListAIGroupingPreflightView: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 SheetCloseButton(action: onCloseRule)
-                    .keyboardShortcut(.cancelAction)
             }
 
             rulesPrivacyNote

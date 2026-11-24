@@ -12,6 +12,11 @@ import SwiftUI
 import ThinkingOrbsKit
 
 struct GitHubStarListAIGroupingSheet: View {
+    enum EscapeTarget: Equatable {
+        case ruleEditor
+        case workspace
+    }
+
     let session: GitHubStarListAIGroupingSession
     let preflightContext: GitHubStarListAIGroupingPreflightContext
     let onClose: () -> Void
@@ -36,12 +41,16 @@ struct GitHubStarListAIGroupingSheet: View {
     /// 首帧事件每次窗口生命周期只记一次，避免视图重算重复记录。
     @State private var hasMarkedFirstFrame = false
 
-    /// 编辑器或弹窗显示时，Esc 先交给当前面板的关闭按钮。
-    private var closeShortcut: KeyboardShortcut? {
-        guard editingGroup == nil, !showCreateGroupSheet, !showApplyConfirmation, !showDiscardConfirmation else {
-            return nil
-        }
-        return .cancelAction
+    private var escapeTarget: EscapeTarget? {
+        Self.escapeTarget(
+            isPresentingDialog: showCreateGroupSheet || showApplyConfirmation || showDiscardConfirmation,
+            isEditingRule: editingGroup != nil
+        )
+    }
+
+    private var escapeAction: (() -> Void)? {
+        guard escapeTarget != nil else { return nil }
+        return { handleEscape() }
     }
 
     init(
@@ -86,7 +95,7 @@ struct GitHubStarListAIGroupingSheet: View {
             hasMarkedFirstFrame = true
             PerformanceTracer.shared.mark(.gitHubStarListAIGroupingFirstFrame)
         }
-        .onExitCommand(perform: editingGroup == nil ? nil : { finishRuleEditing() })
+        .workspaceEscapeAction(escapeAction)
         .onDisappear { finishRuleEditing() }
         .sheet(isPresented: $showCreateGroupSheet) {
             GitHubStarListEditorSheet(
@@ -188,12 +197,11 @@ struct GitHubStarListAIGroupingSheet: View {
                     onResume: session.resumeAnalysis,
                     onContinue: session.continueManual,
                     onStop: session.stopAnalysis,
-                    onClose: onClose,
-                    closeShortcut: closeShortcut
+                    onClose: closeWorkspace,
+                    closeShortcut: nil
                 )
             } else {
-                SheetCloseButton(action: closePreflight)
-                    .keyboardShortcut(closeShortcut)
+                SheetCloseButton(action: closeWorkspace)
             }
         }
         .padding(.horizontal, 14)
@@ -226,6 +234,23 @@ struct GitHubStarListAIGroupingSheet: View {
 
     private var snapshot: GitHubStarListAIGroupingPresentationSnapshot {
         presentation.snapshot
+    }
+
+    /// 工作区始终使用同一套 Esc 绑定，编辑框的出入场只切换动作，不转移快捷键。
+    static func escapeTarget(isPresentingDialog: Bool, isEditingRule: Bool) -> EscapeTarget? {
+        guard !isPresentingDialog else { return nil }
+        return isEditingRule ? .ruleEditor : .workspace
+    }
+
+    private func handleEscape() {
+        switch escapeTarget {
+        case .ruleEditor:
+            finishRuleEditing()
+        case .workspace:
+            closeWorkspace()
+        case nil:
+            break
+        }
     }
 
     private func openRuleEditor(_ group: GitHubStarListAIPreflightGroupDisplay) {
@@ -282,7 +307,7 @@ struct GitHubStarListAIGroupingSheet: View {
         )
     }
 
-    private func closePreflight() {
+    private func closeWorkspace() {
         finishRuleEditing(then: onClose)
     }
 
@@ -480,7 +505,7 @@ struct GitHubStarListAIGroupingSheet: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button("action.close", action: closePreflight)
+                Button("action.close", action: closeWorkspace)
                 Button {
                     finishRuleEditing {
                         Task {

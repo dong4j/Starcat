@@ -49,6 +49,10 @@
 
 > 端口规范：5000 段是 macOS 系统服务保留段，自建后端从 5001 起顺序分配。
 
+### 本地独立星图
+
+`starcat-atlas/` 为本地独立 Web 项目，可按日探索真实匿名收藏关系、个人公开收藏与推荐模型训练。启动与验收见 [`starcat-atlas/README-ZH.md`](./starcat-atlas/README-ZH.md)。远端建立后再接入批量拉取。
+
 ### 本地 MVP 内容项目
 
 `starcat-ai-events/` 是「每周 AI 大事」独立内容仓，提供 Skill、原文图片留证、

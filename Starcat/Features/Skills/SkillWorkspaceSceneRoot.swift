@@ -15,11 +15,11 @@ enum SkillWorkspaceWindowMetrics {
     static let minimumContentSize = CGSize(width: 1040, height: 640)
     static let columnLayout = WorkspaceColumnLayout(
         left: .init(
-            minimum: 180, ideal: 220, maximum: 280,
+            minimum: 180, ideal: 210, maximum: 280,
             defaultsKey: "skillWorkspace.sidebarWidth"
         ),
         right: .init(
-            minimum: 480, ideal: 820, maximum: 1100,
+            minimum: 480, ideal: 864, maximum: 1100,
             defaultsKey: "skillWorkspace.detailWidth"
         )
     )
@@ -42,23 +42,40 @@ struct SkillWorkspaceSceneRoot: View {
 
     var body: some View {
         SkillWorkspaceView(viewModel: viewModel, chromeState: chromeState)
-            .navigationTitle(windowTitle)
-            .toolbar(removing: .title)
             .modifier(WorkspaceWindowSizing(
                 reference: windowReference,
                 minimumContentSize: SkillWorkspaceWindowMetrics.minimumContentSize
             ))
-            .toolbar {
-                WorkspaceToolbarContent(
-                    chromeState: chromeState,
-                    onPinnedChange: { isPinned in
-                        windowReference.window?.level = isPinned ? .floating : .normal
-                    }
-                )
+            .onChange(of: chromeState.isPinned) { _, pinned in
+                windowReference.window?.level = pinned ? .floating : .normal
             }
-            .starcatWindowToolbarChrome(extendsContentTintIntoToolbar: true)
+            .onChange(of: windowReference.window, initial: true) { _, window in
+                guard let window else { return }
+                window.styleMask.insert(.fullSizeContentView)
+                window.toolbar = nil
+                window.title = windowTitle
+                window.titleVisibility = .hidden
+                window.titlebarAppearsTransparent = true
+                window.titlebarSeparatorStyle = .none
+            }
+            .onChange(of: windowTitle) { _, title in windowReference.window?.title = title }
+            .onGeometryChange(for: Bool.self) { geometry in
+                geometry.size.width <= SkillWorkspaceWindowMetrics.minimumContentSize.width + 40
+            } action: { compact in
+                if compact {
+                    WorkspaceColumnVisibility.leftBinding(for: chromeState).wrappedValue = .detailOnly
+                }
+            }
             .sheet(item: $viewModel.importPresentation) { presentation in
-                SkillImportSheet(viewModel: viewModel, repositoryImport: presentation.repositoryRequest).appLocaleEnvironment()
+                SkillImportSheet(viewModel: viewModel, presentation: presentation).appLocaleEnvironment()
+            }
+            .sheet(item: $viewModel.assignmentPreview) { plan in
+                SkillAssignmentReviewSheet(plan: plan, viewModel: viewModel, isBusy: viewModel.isAssignmentBusy, cancel: {
+                    viewModel.assignmentPreview = nil
+                }, confirm: {
+                    Task { await viewModel.executeAssignment(plan) }
+                })
+                .appLocaleEnvironment()
             }
             .onAppear { viewModel.startLibrary() }
             .onChange(of: scenePhase) { _, phase in
@@ -80,5 +97,6 @@ struct SkillWorkspaceSceneRoot: View {
                 viewModel.stopLibrary()
                 windowReference.window?.level = .normal
             }
+            .ignoresSafeArea(.container, edges: .top)
     }
 }

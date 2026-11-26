@@ -171,6 +171,8 @@ struct SkillEvaluationReportDetail: View {
     @Environment(\.locale) private var locale
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @State private var expandedQuickChecks: Set<String> = ["harness"]
+    @State private var selectedCheckID: String?
+    @Namespace private var checkSelection
 
     private var report: SkillEvaluationRecord { cached.report }
 
@@ -185,11 +187,50 @@ struct SkillEvaluationReportDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             summary
-            ForEach(checks, id: \.id) { check in
-                if report.mode == .quick {
-                    quickSection(check)
-                } else {
-                    reportSection(check)
+            if let active = checks.first(where: { $0.id == selectedCheckID }) ?? checks.first {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 22) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            ForEach(Array(checks.enumerated()), id: \.element.id) { index, check in
+                                Button { selectedCheckID = check.id } label: {
+                                    HStack(alignment: .top, spacing: 10) {
+                                        Image(systemName: report.mode.panelSymbol)
+                                        VStack(alignment: .leading, spacing: 5) {
+                                            checkTitle(check.id).font(interfaceScale.font(.bodyEmphasis))
+                                            Text(SkillEvaluationPanelStatus(check.state).title)
+                                                .font(interfaceScale.font(.caption)).foregroundStyle(.secondary)
+                                        }
+                                        Spacer(minLength: 4)
+                                    }
+                                    .padding(12).listRowSurface(index: index, isSelected: check.id == active.id,
+                                                               selectionNamespace: checkSelection)
+                                }
+                                .buttonStyle(.plain).focusEffectDisabled()
+                                .accessibilityAddTraits(check.id == active.id ? .isSelected : [])
+                            }
+                        }
+                        .frame(width: 184)
+                        Divider()
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                checkTitle(active.id).font(interfaceScale.font(.panelTitle))
+                                Spacer(minLength: 8)
+                                SkillEvaluationStatusBadge(status: SkillEvaluationPanelStatus(active.state))
+                            }
+                            if let score = active.score {
+                                reportField(Text("skills.evaluation.report.score"), exactNumber("\(score)/100"))
+                            }
+                            evidence(active)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).nativeDetailTransition(value: active.id)
+                    }
+                    .frame(minWidth: 650, alignment: .topLeading)
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(checks, id: \.id) { check in
+                            if report.mode == .quick { quickSection(check) }
+                            else { reportSection(check) }
+                        }
+                    }
                 }
             }
             if report.mode == .similarity {

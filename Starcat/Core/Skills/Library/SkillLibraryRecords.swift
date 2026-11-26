@@ -92,7 +92,7 @@ enum SkillScanCoverage: String, Codable, Sendable {
 }
 
 enum SkillLibraryRootScope: String, Codable, Sendable {
-    case global, managed
+    case global, managed, external
 }
 
 /// 一个发现根可服务多个 Agent；共享根不是多份安装。
@@ -102,7 +102,7 @@ struct SkillLibraryRoot: SkillLibraryPersistedRecord, Equatable, Identifiable {
     let configuredPath: String
     var resolvedPath: String? = nil
     var agentIDs: [String]
-    let scope: SkillLibraryRootScope
+    var scope: SkillLibraryRootScope
     var coverage: SkillScanCoverage = .notScanned
     var diagnostic: String? = nil
     var lastSuccessAt: TimeInterval? = nil

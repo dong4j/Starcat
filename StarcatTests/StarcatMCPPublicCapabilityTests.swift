@@ -240,6 +240,25 @@ struct StarcatMCPPublicCapabilityTests {
         }
     }
 
+    @Test("部署、批量分配和外部条目导入仅在 Direct 提供，写操作默认预览")
+    func managedPlacementContract() throws {
+        let names = ["deploy_repo_skill", "set_skill_assignments", "import_discovered_skill", "rollback_skill"]
+        let direct = StarcatMCPPublicCatalog.specs(for: .direct)
+        let sandbox = StarcatMCPPublicCatalog.specs(for: .appStore)
+        for name in names {
+            let spec = try #require(direct.first { $0.name == name })
+            #expect(spec.permission == "write" && spec.task)
+            #expect(!sandbox.contains { $0.name == name })
+            let fields = try #require(spec.schema.objectValue?["properties"]?.objectValue)
+            #expect(fields["dry_run"]?.objectValue?["default"] == .bool(true))
+            #expect(fields["path"] == nil)
+        }
+        let spec = try #require(direct.first { $0.name == "set_skill_assignments" })
+        let input: Value = .object(["entry_ids": .array([.string(UUID().uuidString)]),
+            "target_ids": .array([.string("known")]), "action": .string("assign"), "mode": .string("copy")])
+        try StarcatMCPInputValidator.validate(input, schema: spec.schema)
+    }
+
     @Test("System One schema 兼容 Jev state，写权限默认 dry run")
     func systemOneSchema() throws {
         let spec = try #require(StarcatMCPPublicCatalog.specs.first { $0.name == "evaluate_system_one" })

@@ -30,6 +30,7 @@ struct SkillScanCandidate: Sendable {
     let kind: SkillLibraryLocationKind
     let metadata: SkillFrontmatter.Metadata?
     let diagnostic: String?
+    var state: SkillLibraryLocationState = .present
 }
 
 struct SkillRootScanResult: Sendable {
@@ -100,6 +101,19 @@ struct LocalSkillScanner: Sendable {
                 let attributes = try manager.attributesOfItem(atPath: node.url.path)
                 let kind = attributes[.type] as? FileAttributeType
                 let resolved = node.url.resolvingSymlinksInPath().standardizedFileURL
+                if node.depth > 0, kind == .typeSymbolicLink {
+                    var information = stat()
+                    if stat(node.url.path, &information) != 0, errno == ENOENT || errno == ENOTDIR {
+                        let value = try manager.destinationOfSymbolicLink(atPath: node.url.path)
+                        let target = URL(fileURLWithPath: value, relativeTo: node.url.deletingLastPathComponent())
+                        coverage = .partial
+                        candidates.append(SkillScanCandidate(
+                            lexicalPath: node.url.standardizedFileURL.path, resolvedPath: target.standardizedFileURL.path,
+                            kind: .symbolicLink, metadata: nil, diagnostic: nil, state: .missing
+                        ))
+                        continue
+                    }
+                }
                 if node.depth == 0 { resolvedRoot = resolved.path }
                 guard !node.ancestors.contains(resolved.path) else {
                     coverage = .partial

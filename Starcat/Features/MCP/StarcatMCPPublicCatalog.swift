@@ -93,7 +93,7 @@ enum StarcatMCPPublicCatalog {
     static let specs = specs(for: DistributionChannel.current)
 
     static func specs(for channel: DistributionChannel) -> [StarcatMCPPublicSpec] {
-        commonSpecs + (channel.isDirect ? skillEvaluationSpecs : [])
+        commonSpecs + (channel.isDirect ? skillEvaluationSpecs + skillDeploymentSpecs : [])
     }
 
     private static let skillEvaluationInput: [String: Value] = [
@@ -124,6 +124,24 @@ enum StarcatMCPPublicCatalog {
         .init(name: "get_skill_evaluation", summary: "Read cached Skill evaluation reports for library UUIDs or account repositories at an explicit commit. No scan, refresh, or model call.", properties: skillEvaluationInput, required: ["mode", "targets"]),
         .init(name: "export_skill_evaluation", summary: "Export matching cached Skill evaluation reports as JSON content; the caller owns output files.", properties: skillEvaluationInput, required: ["mode", "targets"]),
         .init(name: "start_skill_evaluation", summary: "Preview or start a static Skill evaluation, for one Skill or a batch. AI modes require configured models and consent to send selected data. Query or cancel through the existing task tools.", properties: skillEvaluationStartInput, required: ["mode", "targets"], permission: "write", network: "conditional_github_scanner_and_configured_ai", task: true)
+    ]
+
+    private static let skillDeploymentSpecs: [StarcatMCPPublicSpec] = [
+        .init(name: "rollback_skill", summary: "Preview or restore the previous saved version of a managed Skill on the App device. Preserves independent copies and protects local changes.", properties: preview.merging([
+            "id": string(), "replace_local_changes": boolean
+        ]) { _, new in new }, required: ["id"], permission: "write", task: true),
+        .init(name: "set_skill_assignments", summary: "Preview or apply assignments for selected local Skill UUIDs and registered Agent targets. Returns a result for every entry and target.", properties: preview.merging([
+            "entry_ids": .object(["type": .string("array"), "items": string(), "minItems": .int(1), "maxItems": .int(200)]),
+            "target_ids": .object(["type": .string("array"), "items": string(), "minItems": .int(1)]),
+            "action": string(SkillAssignmentAction.allCases.map(\.rawValue)),
+            "mode": string(SkillAssignmentMode.allCases.map(\.rawValue))
+        ]) { _, new in new }, required: ["entry_ids", "target_ids", "action"], permission: "write", task: true),
+        .init(name: "import_discovered_skill", summary: "Preview or import a discovered local Skill by library UUID. The original files and external links are preserved.", properties: preview.merging(["id": string()]) { _, new in new }, required: ["id"], permission: "write", task: true),
+        .init(name: "deploy_repo_skill", summary: "Preview or install a cached repository Skill at a fixed commit to an App Agent preset. Supports a managed link or an independent copy. Existing external equivalents are preserved.", properties: selector.merging(preview) { _, new in new }.merging([
+            "skill_id": string(), "commit_sha": string(),
+            "agent": string(RepoSkillTargetPreset.allCases.map(\.rawValue)),
+            "mode": string(SkillAssignmentMode.allCases.map(\.rawValue))
+        ]) { _, new in new }, required: ["skill_id", "commit_sha", "agent"], permission: "write", network: "github_if_missing_from_library", task: true)
     ]
 
     private static let commonSpecs: [StarcatMCPPublicSpec] = [

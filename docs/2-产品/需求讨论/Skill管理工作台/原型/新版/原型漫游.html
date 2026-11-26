@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Starcat · Skill 管理原型</title>
+<style>
+  :root{color-scheme:light dark;font:14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#e9edf0;color:#222a31}
+  *{box-sizing:border-box}body{margin:0}main{max-width:1840px;margin:auto;padding:20px 24px 12px}
+  header,footer{display:flex;align-items:center;gap:12px}header{margin:0 auto 18px;flex-wrap:wrap}
+  h1{font-size:17px;font-weight:650;margin:0 auto 0 0}select,button,input{font:inherit;color:inherit}
+  button,select{border:1px solid #c2c9cf;background:#fff;border-radius:7px;min-height:32px;padding:4px 10px;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}#stage{overflow:auto;display:flex;align-items:flex-start;justify-content:center;min-height:35vh}
+  #stage svg.board{display:block;width:100%;max-width:var(--board-width);height:auto;border-radius:10px;border:1px solid #c0c6ca;background:#fff}
+  #stage.actual{display:block}#stage.actual svg.board{width:var(--board-width);max-width:none}
+  [data-action]{cursor:pointer;outline:none}.focus{fill:none;stroke:none;pointer-events:none}
+  [data-action]:focus-visible>.focus{stroke:#428bea;stroke-width:2.6}
+  footer{max-width:1440px;margin:12px auto 0;color:#58646c;font-size:13px;justify-content:space-between}
+  dialog{width:min(440px,90vw);padding:22px;border:1px solid #bec8cc;border-radius:12px;box-shadow:0 14px 55px #15272e35;background:#fff;color:#222a31}
+  dialog::backdrop{background:#14212c40}dialog h2{margin:0 0 13px;font-size:19px}dialog form{margin:0}#dialogBody{display:grid;gap:8px}
+  #dialogBody button{text-align:left}#dialogBody input{margin-bottom:8px;padding:7px;border:1px solid #bbc3c9;border-radius:6px;min-width:0}
+  #dialogClose{margin-top:15px;float:right}#dialogBody p{margin:3px 0 7px;line-height:1.5}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  @media(prefers-color-scheme:dark){:root{background:#181c20;color:#edf1f4}button,select,dialog{background:#2d3338;color:#edf1f4;border-color:#46525a}footer{color:#b9c4cb}#stage svg.board{border-color:#38434a}}
+  @media(max-width:720px){main{padding:9px}header{gap:5px;margin-bottom:10px}h1{width:100%;margin:4px 0 6px}select{max-width:61vw}footer{align-items:flex-start;gap:10px}}
+</style>
+</head>
+<body><main>
+<header><h1>Starcat · Skill 管理原型</h1><label class="sr" for="scene">跳转到画板</label><select id="scene"></select>
+<button id="previous" aria-label="上一张画板">←</button><button id="next" aria-label="下一张画板">→</button>
+<button id="zoom">实际大小</button><button id="reset">重置示例</button></header>
+<div id="stage" tabindex="-1" aria-label="交互原型"></div>
+<footer><span id="description"></span><span>本地演示 · 安装仅更新此页</span></footer>
+<div id="announcer" class="sr" aria-live="polite"></div></main>
+<dialog id="choices"><form method="dialog"><h2 id="dialogTitle"></h2><div id="dialogBody"></div><button id="dialogClose" value="close">关闭</button></form></dialog>
+<script src="界面.js"></script><script src="工作台.js"></script><script src="商城.js"></script>
+<script src="操作.js"></script><script src="详情.js"></script><script src="场景.js"></script><script src="漫游.js"></script>
+</body></html>

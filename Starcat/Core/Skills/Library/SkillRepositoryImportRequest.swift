@@ -19,11 +19,13 @@ struct SkillRepositoryImportRequest: Identifiable, Sendable {
 enum SkillImportPresentation: Identifiable, Sendable {
     case manual
     case repository(SkillRepositoryImportRequest)
+    case discovered(UUID, URL, String?)
 
     var id: String {
         switch self {
         case .manual: "manual"
         case .repository(let request): request.id
+        case .discovered(let id, _, _): id.uuidString
         }
     }
 

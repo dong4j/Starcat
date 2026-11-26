@@ -143,7 +143,7 @@ struct SkillEvaluationPanel: View {
             Divider()
             footer
         }
-        .background(RepoSkillPanelStyle.panelColor(colorScheme))
+        .background(SkillWorkspaceSurface.bar)
         .task { service.refreshTool() }
         .task(id: query) {
             guard !Task.isCancelled else { return }
@@ -182,7 +182,7 @@ struct SkillEvaluationPanel: View {
     }
 
     private var canvas: Color {
-        colorScheme == .dark ? Color.fromHex6(0x1C1C1E) : Color(nsColor: .windowBackgroundColor)
+        SkillWorkspaceSurface.reading
     }
 
     private var header: some View {
@@ -220,8 +220,8 @@ struct SkillEvaluationPanel: View {
                 .accessibilityLabel(Text("skills.evaluation.dismiss"))
                 .keyboardShortcut(allowsEscapeShortcut && !canGoBack ? .cancelAction : nil)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 18)
     }
 
     private var overview: some View {
@@ -337,11 +337,13 @@ struct SkillEvaluationPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle("skills.evaluation.configuration.section")
             VStack(alignment: .leading, spacing: 12) {
-                selectionMenu("skills.evaluation.mode.title", selection: $mode) {
+                Picker("skills.evaluation.mode.title", selection: $mode) {
                     ForEach(SkillEvaluationMode.allCases, id: \.self) { option in
                         Label(option.panelTitle, systemImage: option.panelSymbol).tag(option)
                     }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
                 Text(configurationNote)
                     .font(interfaceScale.font(.caption))
                     .foregroundStyle(.secondary)
@@ -668,6 +670,8 @@ struct SkillEvaluationPanel: View {
             } else if let report = selectedReport {
                 Spacer()
                 Button("skills.evaluation.report.export") { export([report]) }
+                Button("common.close", action: close)
+                    .buttonStyle(.borderedProminent)
             } else {
                 if service.toolReady {
                     // 就绪后手选是次要操作。使用图标为窄窗的评估和取消按钮保留空间。

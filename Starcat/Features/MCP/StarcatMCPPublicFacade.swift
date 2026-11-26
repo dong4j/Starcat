@@ -103,6 +103,7 @@ final class StarcatMCPPublicFacade {
                 "secrets_included": .bool(false)
             ])
         case "list_ai_providers", "configure_ai_provider", "get_local_models", "install_local_model", "pause_local_model", "delete_local_model",
+             "list_skill_targets", "refresh_skills", "set_skill_assignment", "set_skill_assignments",
              "get_cache_statistics", "clear_cache", "list_managed_skills", "import_skill", "update_skill",
              "remove_skill", "check_skill_updates", "set_public_settings", "export_diagnostics", "read_export_chunk":
             return try await callLocalOperation(name: name, arguments: arguments, app: app)
@@ -330,6 +331,46 @@ final class StarcatMCPPublicFacade {
                     ])
                 })
             ]))
+        case "deploy_repo_skill":
+            let repo = try await resolve(arguments, app: app)
+            guard let preset = arguments["agent"]?.stringValue.flatMap(RepoSkillTargetPreset.init(rawValue:)),
+                  let skill = try await app.repoSkillStore.cachedScan(for: repo)?.skills.first(where: {
+                      $0.id == arguments["skill_id"]?.stringValue && $0.commitSHA == arguments["commit_sha"]?.stringValue
+                  }), skill.installationIssue == nil
+            else { throw StarcatMCPError.invalidArguments("A loaded Skill, its fixed commit and an Agent preset are required.") }
+            let library = try SkillWorkspaceSceneCoordinator.shared.library()
+            let deployment = library.repositoryDeployment
+            let destination = RepoSkillDestination(preset: preset, url: preset.defaultURL)
+            let target = try await deployment.target(for: destination)
+            let mode = arguments["mode"]?.stringValue.flatMap(SkillAssignmentMode.init(rawValue:)) ?? .link
+            let installer = RepoSkillInstaller(downloader: app.repoSkillStore.downloader(for: repo))
+            if dryRun {
+                let existing = try await deployment.check(skill, destination: destination, installer: installer).state
+                let state = switch existing {
+                case .installed, .matched: "covered"
+                case .conflict: "conflict"
+                case .missing: "available"
+                }
+                return preview(name, target: .object([
+                    "skill_id": .string(skill.id), "commit_sha": .string(skill.commitSHA),
+                    "target": try StarcatMCPJSON.value(target), "mode": .string(mode.rawValue), "state": .string(state)
+                ]))
+            }
+            return try tasks.start(kind: name) {
+                let deployed = try await deployment.install(
+                    .init(repo: repo, skill: skill), destination: destination, mode: mode, installer: installer
+                )
+                library.refresh()
+                guard deployed.result.isSuccess else {
+                    throw StarcatPublicCapabilityError(code: "SKILL_OPERATION_FAILED",
+                        message: deployed.result.message ?? deployed.result.status.rawValue)
+                }
+                let existing = try await deployment.check(skill, destination: destination, installer: installer).state
+                var payload = try StarcatMCPJSON.value(deployed.result).objectValue ?? [:]
+                payload["covered"] = .bool(existing == .matched || existing == .installed)
+                payload["target"] = try StarcatMCPJSON.value(target)
+                return .object(payload)
+            }
         case "export_repo_skill_file", "export_repo_skill":
             let repo = try await resolve(arguments, app: app)
             guard let skill = try await app.repoSkillStore.cachedScan(for: repo)?.skills.first(where: {

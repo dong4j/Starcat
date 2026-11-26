@@ -65,7 +65,7 @@ struct SkillAssignmentCoordinatorTests {
         #expect(try await fixture.base.store.snapshot().assignments.count == 1)
     }
 
-    @Test("外部同名目录或链接均不能由分配覆盖", arguments: [false, true])
+    @Test("外部同名入口保留，完全相同的内容计入覆盖", arguments: [false, true])
     func rejectsExternalTargets(link: Bool) async throws {
         let fixture = try await AssignmentFixture.make()
         defer { fixture.base.remove() }
@@ -75,8 +75,117 @@ struct SkillAssignmentCoordinatorTests {
             try FileManager.default.createDirectory(at: fixture.target, withIntermediateDirectories: true)
         }
         let service = try fixture.coordinator()
-        await #expect(throws: SkillOperationError.ownership) { try await fixture.prepare(service) }
+        if link {
+            let plan = try await fixture.prepare(service)
+            #expect(await service.execute(plan).status == .alreadySatisfied)
+            #expect(try await fixture.base.store.snapshot().assignments.isEmpty)
+        } else {
+            await #expect(throws: SkillOperationError.ownership) { try await fixture.prepare(service) }
+        }
         #expect(SkillFilePrimitives.exists(fixture.target))
+    }
+
+    @Test("转实体只替换所选链接，局部卸载保留另一目标及本体")
+    func materializesOneOfSeveralPlacements() async throws {
+        let fixture = try await AssignmentFixture.make()
+        defer { fixture.base.remove() }
+        let service = try fixture.coordinator()
+        for target in try await service.targets() {
+            let plan = try await service.prepare(entryID: fixture.entry.id, action: .assign, targetID: target.id)
+            #expect(await service.execute(plan).isSuccess)
+        }
+        let original = try #require(try await service.observations(entryID: fixture.entry.id).first)
+        let chosen = URL(fileURLWithPath: original.assignment.targetPath)
+        let conversion = try await service.prepare(entryID: fixture.entry.id, action: .materialize, assignmentID: original.id)
+        #expect(await service.execute(conversion).isSuccess)
+        #expect(!SkillFilePrimitives.isSymbolicLink(chosen))
+        #expect(try Data(contentsOf: chosen.appendingPathComponent("SKILL.md")) == Data(
+            contentsOf: fixture.content.appendingPathComponent("SKILL.md")
+        ))
+        let remaining = try await service.observations(entryID: fixture.entry.id)
+        #expect(remaining.first(where: { $0.id == original.id })?.state == .copied)
+        let other = try #require(remaining.first { $0.id != original.id })
+        #expect(other.state == .linked)
+        let uninstall = try await service.prepare(entryID: fixture.entry.id, action: .uninstall, assignmentID: other.id)
+        #expect(await service.execute(uninstall).isSuccess)
+        #expect(SkillFilePrimitives.exists(chosen))
+        #expect(SkillFilePrimitives.exists(fixture.content))
+        #expect(try await service.observations(entryID: fixture.entry.id).map(\.state) == [.copied])
+    }
+
+    @Test("安装实体副本后本地修改会拦住卸载")
+    func refusesRemovalOfEditedCopy() async throws {
+        let fixture = try await AssignmentFixture.make()
+        defer { fixture.base.remove() }
+        let service = try fixture.coordinator()
+        let target = try #require(try await service.targets().first)
+        let plan = try await service.prepare(entryID: fixture.entry.id, action: .assign, targetID: target.id, mode: .copy)
+        #expect(await service.execute(plan).isSuccess)
+        let assignment = try #require(try await service.observations(entryID: fixture.entry.id).first)
+        let manifest = URL(fileURLWithPath: assignment.assignment.targetPath).appendingPathComponent("SKILL.md")
+        try Data("local edit".utf8).write(to: manifest)
+        await #expect(throws: SkillOperationError.ownership) {
+            try await service.prepare(entryID: fixture.entry.id, action: .uninstall, assignmentID: assignment.id)
+        }
+        #expect(try String(contentsOf: manifest, encoding: .utf8) == "local edit")
+    }
+
+    @Test("本体丢失时按回执修复原链接，变化的原件不写入", arguments: [false, true])
+    func repairsMissingContent(sourceChanged: Bool) async throws {
+        let fixture = try await AssignmentFixture.make()
+        defer { fixture.base.remove() }
+        let service = try fixture.coordinator()
+        #expect(await service.execute(try await fixture.prepare(service)).isSuccess)
+        let assignment = try #require(try await fixture.base.store.snapshot().assignments.first)
+        try FileManager.default.removeItem(at: fixture.content)
+        if sourceChanged {
+            try Data("other".utf8).write(to: fixture.base.incoming.appendingPathComponent("assets/data.txt"))
+        }
+        #expect(try await service.observations(entryID: fixture.entry.id).first?.state == .missing)
+        let plan = try await service.prepare(entryID: fixture.entry.id, action: .resume, assignmentID: assignment.id)
+        #expect(plan.restoresMissingContent == true)
+        #expect(!SkillFilePrimitives.exists(fixture.content))
+        let result = await service.execute(plan)
+        #expect(result.isSuccess == !sourceChanged)
+        #expect(SkillFilePrimitives.exists(fixture.content) == !sourceChanged)
+        #expect(try SkillLinkIdentity.read(URL(fileURLWithPath: assignment.targetPath)) == assignment.linkIdentity)
+        if !sourceChanged {
+            #expect(try await service.observations(entryID: fixture.entry.id).first?.state == .linked)
+        }
+    }
+
+    @Test("转换确认后取消会清理暂存，保留原链接和回执")
+    func cancelsMaterializationBeforeExchange() async throws {
+        let fixture = try await AssignmentFixture.make()
+        defer { fixture.base.remove() }
+        let service = try fixture.coordinator()
+        #expect(await service.execute(try await fixture.prepare(service)).isSuccess)
+        let original = try #require(try await fixture.base.store.snapshot().assignments.first)
+        let cancellable = try fixture.coordinator { point in
+            if point == .beforeLink { withUnsafeCurrentTask { $0?.cancel() } }
+        }
+        let plan = try await cancellable.prepare(entryID: original.entryID, action: .materialize, assignmentID: original.id)
+        #expect(await Task { await cancellable.execute(plan) }.value.status == .cancelled)
+        #expect(try await fixture.base.store.snapshot().assignments == [original])
+        let folder = URL(fileURLWithPath: original.targetPath).deletingLastPathComponent()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["sample"])
+        #expect(try await service.observations(entryID: original.entryID).first?.state == .linked)
+    }
+
+    @Test("执行旧计划时也拒绝指入第三方资料库的 Agent 根")
+    func protectsExternalLibraries() async throws {
+        let fixture = try await AssignmentFixture.make()
+        defer { fixture.base.remove() }
+        let service = try fixture.coordinator()
+        let plan = try await fixture.prepare(service)
+        let agentRoot = URL(fileURLWithPath: plan.target.resolvedParent)
+        let external = fixture.home.appendingPathComponent(".cc-switch/skills")
+        try FileManager.default.createDirectory(at: external, withIntermediateDirectories: true)
+        try FileManager.default.removeItem(at: agentRoot)
+        try FileManager.default.createSymbolicLink(at: agentRoot, withDestinationURL: external)
+        #expect(try await !service.targets().contains { $0.resolvedParent == external.resolvingSymlinksInPath().path })
+        #expect(await service.execute(plan).status == .conflict)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: external.path).isEmpty)
     }
 
     @Test("同指向但被用户重新创建的链接不再属于原分配")
@@ -279,7 +388,7 @@ struct AssignmentFixture {
     ) throws -> SkillAssignmentCoordinator {
         try SkillAssignmentCoordinator(
             store: base.store, distributionGate: DistributionGate(channel: .direct),
-            home: home, environment: [:], detectedPresets: [.codex, .claudeCode], checkpoint: checkpoint
+            home: home, environment: [:], detectedPresets: [.codex, .claudeCode, .cline], checkpoint: checkpoint
         )
     }
 

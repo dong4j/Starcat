@@ -44,14 +44,16 @@ actor SkillRemovalCoordinator {
         guard try await SkillFilePrimitives.fingerprint(content(entry)) == receipt.fingerprint
         else { throw SkillOperationError.localChanges }
         var plans: [SkillAssignmentPlan] = []
-        for assignment in snapshot.assignments.filter({ $0.entryID == entryID }).sorted(by: { $0.id.uuidString < $1.id.uuidString }) {
+        let recorded = snapshot.assignments.filter { $0.entryID == entryID }.sorted { $0.id.uuidString < $1.id.uuidString }
+        for assignment in recorded where assignment.mode == .link {
             plans.append(try await assignments.prepare(entryID: entryID, action: .uninstall, assignmentID: assignment.id))
         }
         let plan = SkillRemovalPlan(
             entry: entry, receipt: receipt,
             fingerprint: try await fingerprint(store.paths.entryDirectory(entryID)),
             assignments: plans,
-            discoveredPaths: Array(Set(snapshot.locations.filter { $0.entryID == entryID }.map(\.lexicalPath))).sorted()
+            discoveredPaths: Array(Set(snapshot.locations.filter { $0.entryID == entryID }.map(\.lexicalPath))).sorted(),
+            preservedCopies: recorded.filter { $0.mode == .copy }
         )
         try await validate(plan, requireNoAssignments: false)
         return plan
@@ -174,7 +176,10 @@ actor SkillRemovalCoordinator {
               plan.receipt.revisionID == plan.entry.currentRevisionID
         else { throw SkillOperationError.planChanged }
         let current = snapshot.assignments.filter { $0.entryID == plan.entry.id }.sorted { $0.id.uuidString < $1.id.uuidString }
-        guard requireNoAssignments ? current.isEmpty : current == plan.assignments.compactMap(\.previous)
+        let copies = plan.preservedCopies ?? []
+        let links = current.filter { $0.mode == .link }
+        guard current.filter({ $0.mode == .copy }) == copies,
+              requireNoAssignments ? links.isEmpty : links == plan.assignments.compactMap(\.previous)
         else { throw SkillOperationError.planChanged }
         guard try await store.operations().allSatisfy({
             $0.entryID != plan.entry.id || $0.id == operationID || !["running", "needsRecovery"].contains($0.state)

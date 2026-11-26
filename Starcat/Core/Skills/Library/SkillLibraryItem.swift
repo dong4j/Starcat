@@ -14,12 +14,19 @@ enum SkillLibraryManagementKind: String, Codable, Sendable {
     case external
 }
 
+/// 另一个条目占用了该 Agent 的同名入口。匹配只影响覆盖，不授予该条目卸载权。
+enum SkillTargetContentMatch: Equatable, Sendable { case matching, conflicting }
+
 /// 一个物理位置可以被多个 Agent 共同读取，显示可见性证据而非“已加载”承诺。
 struct SkillLibraryLocationSummary: Identifiable, Equatable, Sendable {
     let path: String
     let agentNames: [String]
     var resolvedPath: String? = nil
     var state: SkillLibraryLocationState = .present
+    var kind: SkillLibraryLocationKind = .directory
+    var physicalEntry: String? = nil
+    var libraryName: String? = nil
+    var isManagedRoot = false
     var isShared: Bool { agentNames.count > 1 }
     var id: String { path }
 }
@@ -40,4 +47,14 @@ struct SkillLibraryItem: Identifiable, Equatable, Sendable {
     var updateState: SkillUpdateState = .neverChecked
     var updateMessage: String?
     var updateCheckedAt: TimeInterval?
+    var verifiedContentDigest: String?
+    var hasRollback = false
+    var otherTargets: [String: SkillTargetContentMatch] = [:]
+    var coveredAgents: [String] {
+        Set(locations.filter { $0.state == .present }.flatMap(\.agentNames)).sorted()
+    }
+
+    var externalLibraries: Set<String> {
+        Set(locations.filter { !$0.isManagedRoot }.compactMap(\.libraryName))
+    }
 }

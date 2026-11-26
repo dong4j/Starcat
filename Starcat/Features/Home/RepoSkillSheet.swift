@@ -14,6 +14,7 @@ struct RepoSkillSheet: View {
 
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.appearsActive) private var appearsActive
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @Environment(AppDependencies.self) private var dependencies
     @Environment(\.openWindow) private var openWindow
@@ -76,24 +77,35 @@ struct RepoSkillSheet: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .overlay(alignment: .trailing) {
-                    if isInspectorPresented && tab == .manifest {
-                        installationPanel
-                            // 浮层覆盖内容区全高，包含阅读工具栏，不改变正文或底栏的可用尺寸。
-                            .frame(width: min(420, geometry.size.width * 0.5), height: geometry.size.height)
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                    }
-                }
                 .clipped()
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isInspectorPresented)
             }
             if !isPreviewExpanded {
                 Divider()
-                footer
+                footer(inReview: false)
             }
         }
+        .disabled(isInspectorPresented)
+        .accessibilityHidden(isInspectorPresented)
+        .overlay {
+            if isInspectorPresented && tab == .manifest {
+                GeometryReader { geometry in
+                    ZStack {
+                        Color.black.opacity(0.25).ignoresSafeArea()
+                        installationPanel
+                            .frame(width: min(870, max(1, geometry.size.width - 32)),
+                                   height: min(680, max(1, geometry.size.height - 32)))
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .shadow(color: .black.opacity(0.18), radius: 24, y: 10)
+                            .accessibilityAddTraits(.isModal)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isInspectorPresented)
         .foregroundStyle(.primary)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(SkillWorkspaceSurface.reading)
         .task { await session.load() }
         .onChange(of: preview?.id, initial: true) { _, id in
             previewedFile = nil
@@ -103,8 +115,11 @@ struct RepoSkillSheet: View {
         .onChange(of: tab) { _, tab in
             if tab != .manifest { isInspectorPresented = false }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await session.refreshDestination() }
+        .onChange(of: isInspectorPresented) { _, presented in
+            if presented { session.selectPreviewIfNeeded() }
+        }
+        .onChange(of: appearsActive) { _, active in
+            if active { Task { await session.refreshDestination() } }
         }
         .onChange(of: session.skills.map(\.id)) { _, ids in
             if !ids.contains(previewID) { previewID = ids.first ?? "" }
@@ -132,46 +147,49 @@ struct RepoSkillSheet: View {
         }
     }
 
-    /// 浮层只持有展示状态；目录选择、冲突与进度仍由窗口会话持有，收起不会取消安装。
+    /// 预检居中覆盖仓库阅读区；目录与事务仍由同一会话持有，收起不会丢失进度。
     private var installationPanel: some View {
         VStack(spacing: 0) {
-            HStack {
-                Label("repo.skills.install.title", systemImage: "shippingbox")
-                    .font(interfaceScale.font(.bodyEmphasis, weight: .semibold))
-                Spacer(minLength: 8)
-                SheetCloseButton { isInspectorPresented = false }
-            }
-            .padding(12)
+            SkillReviewHeading(title: "repo.skills.install.title", subtitle: reviewSource) { isInspectorPresented = false }
             Divider()
             RepoSkillInspector(session: session)
-            // 放大阅读时窗口底栏隐藏，操作随浮层显示，仍可直接确认安装。
-            if isPreviewExpanded {
-                Divider()
-                footer
-            }
+            Divider()
+            footer(inReview: true)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
-        .overlay(alignment: .leading) {
-            // 浮层边界必须明确为竖线；无 Stack 约束的 Divider 会横穿面板中部。
-            Rectangle()
-                .fill(Color(nsColor: .separatorColor))
-                .frame(width: 1)
-                .allowsHitTesting(false)
+        .background(SkillWorkspaceSurface.reading)
+    }
+
+    /// 阅读对象与安装勾选可以不同，确认框描述本批真正选择的来源。
+    private var reviewSource: String {
+        guard session.activeSkillIDs.count == 1,
+              let skill = session.skills.first(where: { session.activeSkillIDs.contains($0.id) }) else {
+            return session.repo.fullName
         }
+        let directory = skill.directory.isEmpty ? skill.name : skill.directory
+        return "\(session.repo.fullName) · \(directory) · \(skill.commitSHA.prefix(8))"
     }
 
     private var header: some View {
         RepoWorkspaceHeader(target: RepoFileBrowserTarget(repo: session.repo)) {
             if DistributionChannel.current.isDirect, let preview {
-                Button {
-                    try? SkillWorkspaceSceneCoordinator.shared.openRepositoryImport(.init(repo: session.repo, skill: preview)) { sceneID in
-                        openWindow(id: sceneID)
+                if let entryID = session.libraryEntries[preview.id] {
+                    Button("skills.detail.tab.assignments") {
+                        try? SkillWorkspaceSceneCoordinator.shared.openPlacement(entryID) { sceneID in
+                            onClose()
+                            openWindow(id: sceneID)
+                        }
                     }
-                } label: {
-                    Label("skills.import.addToLibrary", systemImage: "plus")
+                } else {
+                    Button {
+                        try? SkillWorkspaceSceneCoordinator.shared.openRepositoryImport(.init(repo: session.repo, skill: preview)) { sceneID in
+                            openWindow(id: sceneID)
+                        }
+                    } label: {
+                        Label("skills.import.addToLibrary", systemImage: "plus")
+                    }
+                    .disabled(session.isInstalling || preview.installationIssue != nil)
+                    .buttonStyle(.bordered)
                 }
-                .disabled(session.isInstalling || preview.installationIssue != nil)
-                .buttonStyle(.bordered)
             }
             RepoSkillScanNotice(session: session)
             SyncIconButton(isRefreshing: session.isLoading, disabled: session.isInstalling,
@@ -182,7 +200,7 @@ struct RepoSkillSheet: View {
         }
     }
 
-    private var footer: some View {
+    private func footer(inReview: Bool) -> some View {
         HStack(spacing: 14) {
             HStack(spacing: 8) {
                 Label {
@@ -210,16 +228,19 @@ struct RepoSkillSheet: View {
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button(LocalizedStringKey(session.isInstalling ? "common.close" : "common.cancel"), action: onClose)
+            Button(LocalizedStringKey(session.isInstalling ? "common.close" : "common.cancel")) {
+                if inReview { isInspectorPresented = false }
+                else { onClose() }
+            }
                 .lineLimit(1)
                 .help(LocalizedStringKey(session.isInstalling ? "common.close" : "common.cancel"))
                 // Esc 优先由当前浮层处理，底栏只在没有浮层时注册关闭快捷键。
-                .keyboardShortcut(isInspectorPresented || previewedFile != nil || evaluationItem != nil ? nil : .cancelAction)
+                .keyboardShortcut(inReview || (!isInspectorPresented && previewedFile == nil && evaluationItem == nil) ? .cancelAction : nil)
 
             Button(LocalizedStringKey(primaryKey), action: primaryAction)
                 .lineLimit(1)
                 .help(LocalizedStringKey(primaryKey))
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(inReview || !isInspectorPresented ? .defaultAction : nil)
                 .disabled(primaryDisabled)
         }
         .buttonStyle(.automatic)
@@ -236,6 +257,7 @@ struct RepoSkillSheet: View {
         }
         if session.hasFailures { return ("exclamationmark.circle.fill", .red) }
         if session.phase == .cancelled { return ("stop.circle.fill", .orange) }
+        if session.phase == .finished, session.hasUnwrittenResults { return ("exclamationmark.circle.fill", .orange) }
         if session.phase == .finished { return ("checkmark.circle.fill", .green) }
         if session.hasDuplicateNames || session.scan?.complete == false {
             return ("exclamationmark.triangle.fill", .orange)
@@ -252,48 +274,56 @@ struct RepoSkillSheet: View {
         }
         if session.phase == .cancelled { return String.l10n("repo.skills.install.cancelled") }
         if session.phase == .finished {
+            if session.hasUnwrittenResults { return String.l10n("repo.skills.install.partialResult") }
             let status = session.isUninstalling ? "repo.skills.uninstall.succeeded"
                 : session.isExport ? "repo.skills.install.exported" : "repo.skills.install.installed"
             let notice = session.isExport ? "repo.skills.install.exportNotice" : "repo.skills.install.reloadHint"
             return [String.l10n(status), String.l10n(notice)].joined(separator: " · ")
         }
         let items = session.displayedQueue
-        let selected = Set(items.map { $0.skill.id })
-        let directories = Set(items.map { $0.destination.id })
         if session.hasDuplicateNames { return String.l10n("repo.skills.selection.duplicate") }
         if session.scan?.complete == false { return String.l10n("repo.skills.scan.incomplete") }
         return String(format: String.l10n("repo.skills.install.multiSummary"),
-                      selected.count, directories.count, items.reduce(0) { $0 + $1.skill.sizeKB })
+                      session.selectedIDs.count, session.selectedDestinations.count, items.reduce(0) { $0 + $1.skill.sizeKB })
     }
 
     private var primaryKey: String {
+        if !isInspectorPresented { return "repo.skills.install.preflight" }
         if session.isInstalling { return "repo.skills.install.cancel" }
+        if canFinish { return "repo.skills.install.done" }
         if session.isUninstalling && session.hasFailures { return "repo.skills.install.retry" }
         if session.isUninstalling && session.phase == .cancelled { return "repo.skills.install.resume" }
-        if !session.conflicts.isEmpty { return "repo.skills.install.resolve" }
+        if session.phase == .ready && !session.conflicts.isEmpty && session.readyItems.isEmpty { return "repo.skills.install.resolve" }
         if session.phase == .finished {
             if session.hasFailures { return "repo.skills.install.retry" }
-            if session.plannedItems.isEmpty { return "repo.skills.install.done" }
         }
         if session.isExport { return "repo.skills.install.export" }
         return session.phase == .cancelled ? "repo.skills.install.resume" : "repo.skills.install.start"
     }
 
     private var primaryDisabled: Bool {
-        if session.isInstalling || (session.phase == .finished && !session.hasFailures && session.plannedItems.isEmpty) { return false }
+        if !isInspectorPresented { return !session.canReview }
+        if session.isInstalling || canFinish { return false }
         return !session.canStart
+    }
+
+    private var canFinish: Bool {
+        if session.phase == .finished { return !session.hasFailures && !session.canStart }
+        return session.phase == .ready && !session.isCheckingDestination && !session.reviewItems.isEmpty
+            && session.reviewItems.allSatisfy { $0.status == .covered }
     }
 
     /// 主按钮按阶段分派，不能在正在运行或存在冲突时再创建一个安装批次。
     private func primaryAction() {
-        if session.isInstalling {
-            session.cancel()
-        } else if session.phase == .finished && !session.hasFailures && session.plannedItems.isEmpty {
-            onClose()
-        } else {
-            // 在文件页触发底栏安装时先回到正文，安装浮层只出现在 SKILL.md。
+        if !isInspectorPresented {
+            session.selectPreviewIfNeeded()
             tab = .manifest
             isInspectorPresented = true
+        } else if session.isInstalling {
+            session.cancel()
+        } else if canFinish {
+            onClose()
+        } else {
             session.start()
         }
     }

@@ -38,6 +38,7 @@ struct PreparedSkillImport: Sendable, Identifiable {
     let plan: SkillContentOperationPlan
     let temporaryRoot: URL?
     let authorizationID: String?
+    var allowsDistinctVersions = false
     var id: UUID { plan.id }
     var fileCount: Int { plan.fingerprint.members.filter { $0.kind == .file }.count }
 }
@@ -109,28 +110,69 @@ actor SkillImportService {
         )
     }
 
+    /// 公开调用只接收扫描得到的条目 ID。先核对入口仍指向原件，同一来源的相同版本可复用。
+    func prepareDiscovered(entryID: UUID) async throws -> PreparedSkillImport {
+        let snapshot = try await store.snapshot()
+        guard let entry = snapshot.entries.first(where: { $0.id == entryID && $0.managementKind == .external }),
+              let location = snapshot.locations.first(where: {
+                  $0.entryID == entryID && $0.scanState == .present
+                      && URL(fileURLWithPath: $0.lexicalPath).resolvingSymlinksInPath().standardizedFileURL.path == $0.resolvedPath
+              })
+        else { throw SkillOperationError.planChanged }
+        return try await makePreview(
+            directory: URL(fileURLWithPath: location.resolvedPath),
+            source: SkillLibrarySource(kind: .local, canonicalLocator: location.resolvedPath, subdirectory: ""),
+            trackingRef: nil, commit: nil, temporaryRoot: nil, authorizationID: nil,
+            expectedDirectory: entry.manifestName, allowsDistinctVersions: true
+        )
+    }
+
     /// 先冻结 commit，再按该树逐 blob 下载，不运行 git、hook 或仓库脚本。
-    func prepareGitHub(_ request: SkillGitHubImportRequest) async throws -> PreparedSkillImport {
+    func prepareGitHub(_ request: SkillGitHubImportRequest, allowsDistinctVersions: Bool = false) async throws -> PreparedSkillImport {
         let token = await tokenProvider.currentToken()
         let authorizationID = Self.authorizationID(token)
         let clients = makeClients(token)
         let selection = try await selection(request, api: clients.api)
         let snapshot = try await snapshot(selection, api: clients.api)
         try await validateAuthorization(authorizationID)
-        return try await download(snapshot, clients: clients, authorizationID: authorizationID)
+        return try await download(
+            snapshot, clients: clients, authorizationID: authorizationID, allowsDistinctVersions: allowsDistinctVersions
+        )
     }
 
     /// 仓库详情已展示某个 commit，入库必须使用该版本；来源分支仅用于后续更新发现。
-    func prepareRepositorySkill(_ request: SkillRepositoryImportRequest) async throws -> PreparedSkillImport {
+    func prepareRepositorySkill(
+        _ request: SkillRepositoryImportRequest, allowsDistinctVersions: Bool = false,
+        localCandidates: [URL] = [], verifier: RepoSkillInstaller? = nil
+    ) async throws -> PreparedSkillImport {
         let skill = request.skill
         let directory = skill.directory.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard request.repo.id == skill.repositoryID, skill.installationIssue == nil,
               skill.commitSHA.range(of: #"^[a-fA-F0-9]{40}$"#, options: .regularExpression) != nil,
-              skill.directory == directory || skill.directory == directory + "/"
+              skill.directory == directory || skill.directory == directory + "/",
+              directory.isEmpty || RepoFileTreeBuilder.isSafeRelativePath(directory)
         else { throw SkillImportError.source }
+        if let verifier {
+            for candidate in localCandidates {
+                try Task.checkCancellation()
+                guard !SkillFilePrimitives.exists(candidate.appendingPathComponent(".starcat-install.json")),
+                      (try? await verifier.matchesSource(skill, directory: candidate)) == true else { continue }
+                let prepared = try await makePreview(
+                    directory: candidate, source: SkillLibrarySource(kind: .github,
+                        canonicalLocator: "\(request.repo.owner)/\(request.repo.name)".lowercased(),
+                        subdirectory: directory, defaultRef: request.trackingRef),
+                    trackingRef: request.trackingRef, commit: skill.commitSHA, temporaryRoot: nil,
+                    authorizationID: Self.authorizationID(await tokenProvider.currentToken()),
+                    expectedDirectory: skill.name, allowsDistinctVersions: allowsDistinctVersions
+                )
+                guard prepared.plan.entry.manifestName == skill.name,
+                      try await verifier.matchesSource(skill, directory: candidate) else { throw SkillOperationError.planChanged }
+                return prepared
+            }
+        }
         let prepared = try await prepareGitHub(.init(
             repository: "\(request.repo.owner)/\(request.repo.name)", ref: skill.commitSHA, directory: directory
-        ))
+        ), allowsDistinctVersions: allowsDistinctVersions)
         do {
             guard prepared.plan.entry.manifestName == skill.name else { throw SkillOperationError.planChanged }
             var source = prepared.plan.source
@@ -144,7 +186,8 @@ actor SkillImportService {
                     incomingDirectory: prepared.plan.incomingDirectory, fingerprint: prepared.plan.fingerprint,
                     previousEntry: nil, previousReceipt: nil
                 ),
-                temporaryRoot: prepared.temporaryRoot, authorizationID: prepared.authorizationID
+                temporaryRoot: prepared.temporaryRoot, authorizationID: prepared.authorizationID,
+                allowsDistinctVersions: allowsDistinctVersions
             )
         } catch { discard(prepared); throw error }
     }
@@ -213,10 +256,21 @@ actor SkillImportService {
             let existingSource = snapshot.sources.first {
                 $0.kind == source.kind && $0.canonicalLocator == source.canonicalLocator && $0.subdirectory == source.subdirectory
             }
-            if preview.plan.previousEntry == nil, let existingSource, let existing = snapshot.entries.first(where: {
-                $0.sourceID == existingSource.id && $0.managementKind == .managed
+            if preview.plan.previousEntry == nil, let existingSource, let existing = snapshot.entries.first(where: { entry in
+                entry.sourceID == existingSource.id && entry.managementKind == .managed
+                    && (!preview.allowsDistinctVersions || snapshot.revisions.contains { revision in
+                        revision.id == entry.currentRevisionID && revision.contentDigest == preview.plan.fingerprint.digest
+                    })
             }) {
-                result = SkillOperationResult(id: preview.id, entryID: existing.id, status: .alreadySatisfied, message: nil)
+                let content = store.paths.entryDirectory(existing.id).appendingPathComponent("content")
+                    .appendingPathComponent(existing.manifestName)
+                if preview.allowsDistinctVersions,
+                   try await SkillFilePrimitives.fingerprint(content) != preview.plan.fingerprint {
+                    result = SkillOperationResult(id: preview.id, entryID: existing.id, status: .conflict,
+                                                  message: SkillOperationError.localChanges.localizedDescription)
+                } else {
+                    result = SkillOperationResult(id: preview.id, entryID: existing.id, status: .alreadySatisfied, message: nil)
+                }
             } else { result = await operations.execute(preview.plan) }
         } catch {
             let cancelled = error is CancellationError || (error as? SkillImportError) == .authChanged
@@ -242,7 +296,7 @@ actor SkillImportService {
     private func makePreview(
         directory: URL, source: SkillLibrarySource, trackingRef: String?, commit: String?,
         temporaryRoot: URL?, authorizationID: String?, expectedDirectory: String,
-        previous: SkillLibraryEntry? = nil
+        previous: SkillLibraryEntry? = nil, allowsDistinctVersions: Bool = false
     ) async throws -> PreparedSkillImport {
         let fingerprint = try await SkillFilePrimitives.fingerprint(directory)
         let bytes = try await Self.manifestBytes(directory)
@@ -255,7 +309,8 @@ actor SkillImportService {
         let existing = snapshot.sources.first {
             $0.kind == source.kind && $0.canonicalLocator == source.canonicalLocator && $0.subdirectory == source.subdirectory
         }
-        if previous == nil, let existing, snapshot.entries.contains(where: { $0.sourceID == existing.id && $0.managementKind == .managed }) {
+        if previous == nil, !allowsDistinctVersions,
+           let existing, snapshot.entries.contains(where: { $0.sourceID == existing.id && $0.managementKind == .managed }) {
             throw SkillImportError.existing
         }
         let source = existing ?? source
@@ -278,7 +333,8 @@ actor SkillImportService {
                 source: source, entry: entry, revision: revision, incomingDirectory: directory.path,
                 fingerprint: fingerprint, previousEntry: previous, previousReceipt: receipt
             ),
-            temporaryRoot: temporaryRoot, authorizationID: authorizationID
+            temporaryRoot: temporaryRoot, authorizationID: authorizationID,
+            allowsDistinctVersions: allowsDistinctVersions
         )
     }
 
@@ -365,7 +421,8 @@ actor SkillImportService {
 
     private func download(
         _ snapshot: SkillGitHubSnapshot, clients: SkillGitHubClients, authorizationID: String,
-        previous: SkillLibraryEntry? = nil, payloadCache: SkillImportPayloadCache? = nil
+        previous: SkillLibraryEntry? = nil, payloadCache: SkillImportPayloadCache? = nil,
+        allowsDistinctVersions: Bool = false
     ) async throws -> PreparedSkillImport {
         let manager = FileManager.default
         let root = manager.temporaryDirectory.appendingPathComponent("StarcatSkillImport-\(UUID().uuidString)")
@@ -413,7 +470,7 @@ actor SkillImportService {
                 ),
                 trackingRef: snapshot.selection.ref, commit: snapshot.commit, temporaryRoot: root,
                 authorizationID: authorizationID, expectedDirectory: previous?.manifestName ?? snapshot.selection.directory,
-                previous: previous
+                previous: previous, allowsDistinctVersions: allowsDistinctVersions
             )
         } catch {
             try? manager.removeItem(at: root)

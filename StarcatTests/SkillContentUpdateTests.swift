@@ -12,6 +12,15 @@ import Testing
 
 @Suite("Skill 安全更新与回退")
 struct SkillContentUpdateTests {
+    @Test("首次更新前回退返回明确空状态")
+    func rollbackWithoutHistory() async throws {
+        let fixture = try await ContentUpdateFixture.make()
+        defer { fixture.base.remove() }
+        await #expect(throws: SkillOperationError.rollbackUnavailable) {
+            try await fixture.service.prepareRollback(entryID: fixture.entryID)
+        }
+    }
+
     @Test("无变化仍复核当前内容，不接受过期的相同预览")
     func validatesUnchangedPreview() async throws {
         let fixture = try await ContentUpdateFixture.make()

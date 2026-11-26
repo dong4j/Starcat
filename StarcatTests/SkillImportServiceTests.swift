@@ -42,6 +42,30 @@ struct SkillImportServiceTests {
         #expect(try await fixture.store.snapshot().entries.count == 1)
     }
 
+    @Test("从发现条目导入保留原始来源，重复选中同一版本复用受管本体")
+    func importsDiscoveredIdentity() async throws {
+        let fixture = try SkillOperationFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.plan()
+        let scanner = try LocalSkillScanner(distributionGate: DistributionGate(channel: .direct))
+        let roots = [SkillLibraryRoot(configuredPath: fixture.incoming.deletingLastPathComponent().path, agentIDs: [], scope: .external)]
+        let scan = await scanner.scan(.init(generationID: await fixture.store.beginScan(), roots: roots))
+        #expect(try await fixture.store.apply(scan))
+        let discovered = try #require(try await fixture.store.snapshot().entries.first)
+        let imports = try makeService(fixture)
+        let first = await imports.execute(try await imports.prepareDiscovered(entryID: discovered.id))
+        let again = await imports.execute(try await imports.prepareDiscovered(entryID: discovered.id))
+        #expect(first.status == .succeeded && again.status == .alreadySatisfied && first.entryID == again.entryID)
+        #expect(try await fixture.store.snapshot().entries.count == 2)
+        #expect(!SkillFilePrimitives.isSymbolicLink(fixture.incoming))
+        let managed = fixture.store.paths.entryDirectory(try #require(first.entryID)).appendingPathComponent("content/sample")
+        let localEdit = managed.appendingPathComponent("assets/data.txt")
+        try Data("my edit".utf8).write(to: localEdit)
+        let changed = await imports.execute(try await imports.prepareDiscovered(entryID: discovered.id))
+        #expect(changed.status == .conflict)
+        #expect(try String(contentsOf: localEdit, encoding: .utf8) == "my edit")
+    }
+
     @Test("预览期间原目录改变则拒绝提交，原文保持可用")
     func rejectsSourceChanges() async throws {
         let fixture = try SkillOperationFixture()
@@ -84,6 +108,61 @@ struct SkillImportServiceTests {
         #expect(await service.execute(preview).status == .succeeded)
         #expect(!SkillFilePrimitives.exists(temporary))
         #expect(try await fixture.store.snapshot().entries.first?.trackingRef == "HEAD")
+    }
+
+    @Test("仓库安装优先复用第三方本地文件，跨提交同内容可离线补装和部分卸载", arguments: [false, true])
+    func deploysRepositoryThroughLibrary(hasLocalSource: Bool) async throws {
+        let fixture = try SkillOperationFixture()
+        defer { fixture.remove() }
+        let db = try InMemoryDatabaseManager()
+        try await db.insertRepoFixture(id: 1)
+        let repo = try #require(try await GRDBRepoRepository(database: db).findById(1))
+        let home = fixture.root.appendingPathComponent("home")
+        let downloader = ImportTestDownloader()
+        let imports = try makeService(fixture, downloader: downloader)
+        let assignments = try SkillAssignmentCoordinator(store: fixture.store, imports: imports,
+            distributionGate: DistributionGate(channel: .direct), home: home, environment: [:],
+            detectedPresets: [.codex, .claudeCode])
+        let externalRoot = home.appendingPathComponent(".cc-switch/skills")
+        let external = externalRoot.appendingPathComponent("sample")
+        if hasLocalSource {
+            for (path, data) in Self.contents {
+                let file = external.appendingPathComponent(path)
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: file)
+                try FileManager.default.setAttributes([.posixPermissions: path.hasSuffix(".sh") ? 0o755 : 0o644], ofItemAtPath: file.path)
+            }
+        }
+        let deployment = SkillRepositoryDeployment(store: fixture.store, imports: imports, assignments: assignments,
+            scanner: try LocalSkillScanner(distributionGate: DistributionGate(channel: .direct)),
+            externalRoots: [.init(configuredPath: externalRoot.path, agentIDs: [], scope: .external)])
+        let installer = RepoSkillInstaller(downloader: downloader)
+        func skill(_ commit: String) -> RepoSkill {
+            RepoSkill(repositoryID: repo.id, commitSHA: commit, directory: "", name: "sample", summary: "Sample",
+                manifest: "Sample", files: Self.files.map { .init(path: $0.path, sha: $0.sha, size: $0.size, mode: $0.mode) },
+                installationIssue: nil)
+        }
+        let codex = RepoSkillDestination(preset: .codex, url: home.appendingPathComponent(".agents/skills"))
+        let claude = RepoSkillDestination(preset: .claudeCode, url: home.appendingPathComponent(".claude/skills"))
+        let original = skill(Self.commit)
+        let first = try await deployment.install(.init(repo: repo, skill: original), destination: codex, mode: .link, installer: installer)
+        #expect(first.result.isSuccess)
+        let differentCommit = skill(String(repeating: "b", count: 40))
+        let second = try await deployment.install(.init(repo: repo, skill: differentCommit), destination: claude, mode: .copy, installer: installer)
+        #expect(second.result.isSuccess && second.entryID == first.entryID)
+        #expect(await downloader.downloadCount == (hasLocalSource ? 0 : Self.files.count))
+        if hasLocalSource {
+            #expect(!SkillFilePrimitives.isSymbolicLink(external))
+            #expect(try await installer.matchesSource(original, directory: external))
+        }
+        let snapshot = try await fixture.store.snapshot()
+        #expect(snapshot.entries.count == 1 && snapshot.assignments.count == 2)
+        #expect(try await installer.existing(differentCommit, destination: claude) == .matched)
+        #expect(try await installer.existing(original, destination: codex) == .matched)
+        let link = try #require(snapshot.assignments.first { $0.mode == .link })
+        #expect(try await deployment.uninstall(link).isSuccess)
+        #expect(try await installer.existing(original, destination: codex) == .missing)
+        #expect(try await installer.existing(differentCommit, destination: claude) == .matched)
     }
 
     @Test("slash 分支依证据拆分，歧义要求显式 ref")

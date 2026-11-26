@@ -50,6 +50,12 @@ struct SkillRemovalReviewSheet: View {
                             .listRowSurface(index: index)
                         }
                         Divider()
+                        if plan.preservedCopies?.isEmpty == false {
+                            Text("skills.removal.copyNotice").foregroundStyle(.secondary)
+                        }
+                        ForEach(plan.preservedCopies ?? []) { copy in
+                            Text(verbatim: copy.targetPath).font(.caption.monospaced())
+                        }
                         ForEach(plan.discoveredPaths, id: \.self) { path in
                             Text(verbatim: path).font(.caption.monospaced())
                         }

@@ -37,6 +37,73 @@ struct SkillBatchAssignmentTests {
         #expect(try await fixture.base.store.snapshot().assignments.count == 1)
     }
 
+    @Test("六个物理组合保留四项写入、一项已覆盖和一项外部冲突")
+    func mixedPhysicalTargetsProduceCompleteResults() async throws {
+        let fixture = try await AssignmentFixture.make()
+        defer { fixture.base.remove() }
+        let second = try await fixture.base.plan()
+        let reviewSource = fixture.base.root.appendingPathComponent("incoming/review")
+        try FileManager.default.copyItem(at: fixture.base.incoming, to: reviewSource)
+        let manifest = Data("---\nname: review\ndescription: Review fixture.\n---\n".utf8)
+        try manifest.write(to: reviewSource.appendingPathComponent("SKILL.md"))
+        var review = second.entry
+        review.manifestName = "review"
+        let fingerprint = try await SkillFilePrimitives.fingerprint(reviewSource)
+        let revision = SkillLibraryRevision(
+            entryID: review.id, contentDigest: fingerprint.digest, manifestDigest: SkillFilePrimitives.digest(manifest),
+            upstreamCommit: nil
+        )
+        let importPlan = SkillContentOperationPlan(
+            source: second.source, entry: review, revision: revision, incomingDirectory: reviewSource.path, fingerprint: fingerprint,
+            previousEntry: nil, previousReceipt: nil
+        )
+        #expect(try await fixture.base.coordinator().execute(importPlan).isSuccess)
+        let cursor = RepoSkillTargetPreset.cursor.agent.directoryURL(home: fixture.home, environment: [:])
+        try FileManager.default.createDirectory(at: cursor, withIntermediateDirectories: true)
+        let equivalent = cursor.appendingPathComponent("sample")
+        try FileManager.default.copyItem(at: fixture.content, to: equivalent)
+        let collision = cursor.appendingPathComponent("review")
+        try FileManager.default.copyItem(at: reviewSource, to: collision)
+        let attachment = collision.appendingPathComponent("assets/data.txt")
+        let modified = Data("foreign attachment".utf8)
+        try modified.write(to: attachment)
+        let assignments = try SkillAssignmentCoordinator(
+            store: fixture.base.store, distributionGate: .init(channel: .direct), home: fixture.home,
+            environment: [:], detectedPresets: [.codex, .claudeCode, .cursor]
+        )
+        let targets = try await assignments.targets()
+        #expect(targets.count == 3)
+        let service = try SkillBatchAssignmentService(assignments: assignments, distributionGate: .init(channel: .direct))
+        let rows = try await service.prepare(
+            entryIDs: [fixture.entry.id, review.id], action: .assign, targetIDs: Set(targets.map(\.id))
+        )
+        #expect(rows.count == 6 && rows.count(where: \.isReady) == 4)
+        #expect(rows.count { $0.result?.status == .alreadySatisfied } == 1)
+        #expect(rows.count { $0.result?.status == .conflict } == 1)
+        let results = await service.execute(rows)
+        #expect(results.count { $0.result?.status == .succeeded } == 4)
+        let received = try await fixture.base.store.snapshot().assignments
+        #expect(received.count == 4)
+        #expect(received.allSatisfy { SkillFilePrimitives.isSymbolicLink(URL(fileURLWithPath: $0.targetPath)) })
+        #expect(try Data(contentsOf: attachment) == modified)
+        #expect(!SkillFilePrimitives.isSymbolicLink(equivalent))
+    }
+
+    @Test("两个同名异内容条目竞争同一个空目标时不按列表顺序覆盖")
+    func rejectsAmbiguousSelections() async throws {
+        let fixture = try await AssignmentFixture.make()
+        defer { fixture.base.remove() }
+        let second = try await fixture.base.plan(text: "different")
+        #expect(try await fixture.base.coordinator().execute(second).isSuccess)
+        let assignments = try fixture.coordinator()
+        let service = try SkillBatchAssignmentService(assignments: assignments, distributionGate: DistributionGate(channel: .direct))
+        let target = try #require(try await assignments.targets().first)
+        let rows = try await service.prepare(entryIDs: [fixture.entry.id, second.entry.id], action: .assign, targetIDs: [target.id])
+        #expect(rows.count == 2 && rows.allSatisfy { $0.result?.status == .conflict })
+        #expect(await service.execute(rows).allSatisfy { $0.result?.status == .conflict })
+        #expect(try await fixture.base.store.snapshot().assignments.isEmpty)
+    }
+
     @Test("外部项和无分配项保留明确失败，不能丢出结果列表")
     func retainsBlockedRows() async throws {
         let fixture = try await AssignmentFixture.make()

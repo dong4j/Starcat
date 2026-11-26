@@ -42,13 +42,14 @@ struct MarkdownDocumentWebView: View {
 
     private struct Document {
         let id: String
+        let source: String
         let html: String
     }
 
     var body: some View {
         ZStack {
             if let document {
-                if failedID == document.id {
+                if failedID == document.id && document.source == markdown {
                     // 渲染进程失败仍保留原文可读，不重新请求内容或永久显示骨架。
                     ScrollView {
                         Text(verbatim: markdown)
@@ -58,6 +59,7 @@ struct MarkdownDocumentWebView: View {
                             .padding()
                     }
                 } else {
+                    let isReady = renderedID == document.id && document.source == markdown
                     ReadmeWebView(
                         htmlFragment: document.html, documentID: document.id, baseURL: baseURL,
                         onDocumentReady: { id in
@@ -70,10 +72,12 @@ struct MarkdownDocumentWebView: View {
                         allowsSameDocumentAnchors: true,
                         resourcePolicy: resourcePolicy
                     )
-                    .opacity(renderedID == document.id ? 1 : 0)
+                    .opacity(isReady ? 1 : 0)
+                    .allowsHitTesting(isReady)
+                    .accessibilityHidden(!isReady)
                 }
             }
-            if document == nil || (renderedID != document?.id && failedID != document?.id) {
+            if document?.source != markdown || (renderedID != document?.id && failedID != document?.id) {
                 ReadmeSkeletonView().transition(.opacity)
             }
         }
@@ -83,7 +87,7 @@ struct MarkdownDocumentWebView: View {
             let source = markdown
             let html = await Self.render(source)
             guard !Task.isCancelled else { return }
-            document = Document(id: UUID().uuidString, html: html)
+            document = Document(id: UUID().uuidString, source: source, html: html)
         }
     }
 

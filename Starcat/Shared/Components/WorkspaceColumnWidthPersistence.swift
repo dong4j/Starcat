@@ -25,6 +25,10 @@ final class WorkspaceColumnWidthPersistence {
 
     /// Inspector 收起后会重建内容，用最近的有效测量恢复本窗口内的拖动结果。
     /// 缓存本身不发布观察更新；测量与写盘都不会立即反向触发布局。
+    var leftColumnWidthForPresentation: CGFloat {
+        lastMeasuredLeftColumnWidth ?? initialLeftColumnWidth
+    }
+
     var rightColumnWidthForPresentation: CGFloat {
         lastMeasuredRightColumnWidth ?? initialRightColumnWidth
     }

@@ -14,7 +14,10 @@ enum RepoSkillWindowController {
 
     /// 每次打开绑定当前真实仓库；同一时刻只允许一个安装 sheet。
     static func present(repo: Repo, dependencies: AppDependencies, parent: NSWindow?) {
-        let session = RepoSkillSession(repo: repo, store: dependencies.repoSkillStore)
+        let session = RepoSkillSession(
+            repo: repo, store: dependencies.repoSkillStore,
+            libraryProvider: DistributionChannel.current.isDirect ? { try SkillWorkspaceSceneCoordinator.shared.library() } : nil
+        )
         RepoWorkspaceWindowController.present(
             identifier: "skills", title: String.l10n("repo.skills.preview.title"),
             parent: parent, dependencies: dependencies, onDismiss: { session.close() }

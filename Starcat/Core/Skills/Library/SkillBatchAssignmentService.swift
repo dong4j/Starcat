@@ -14,6 +14,7 @@ struct SkillAssignmentRequest: Sendable, Identifiable {
     let action: SkillAssignmentAction
     var targetID: String?
     var assignmentID: UUID?
+    var mode: SkillAssignmentMode? = nil
     var id: String {
         [entryID.uuidString, action.rawValue, targetID ?? "", assignmentID?.uuidString ?? ""].joined(separator: "\u{0}")
     }
@@ -48,16 +49,26 @@ actor SkillBatchAssignmentService {
 
     /// 每个已选条目都产生结果；没有分配或目标失效时不能悄悄遗漏该条目。
     func prepare(
-        entryIDs: [UUID], action: SkillAssignmentAction, targetIDs: Set<String>
+        entryIDs: [UUID], action: SkillAssignmentAction, targetIDs: Set<String>,
+        mode: SkillAssignmentMode? = nil
     ) async throws -> [SkillBatchAssignmentRow] {
         let snapshot = try await assignments.store.snapshot()
         let targets = try await assignments.targets()
         var requests: [SkillAssignmentRequest] = []
         for entryID in entryIDs {
-            if action == .assign, !targetIDs.isEmpty {
-                requests += targetIDs.sorted().map { SkillAssignmentRequest(entryID: entryID, action: action, targetID: $0) }
+            if !targetIDs.isEmpty {
+                requests += targetIDs.sorted().map { targetID in
+                    let existing = action == .assign ? nil : snapshot.assignments.first {
+                        $0.entryID == entryID && $0.target.id == targetID
+                    }
+                    return SkillAssignmentRequest(
+                        entryID: entryID, action: action, targetID: targetID, assignmentID: existing?.id, mode: mode
+                    )
+                }
             } else if action != .assign {
-                let existing = snapshot.assignments.filter { $0.entryID == entryID }.sorted { $0.targetPath < $1.targetPath }
+                let existing = snapshot.assignments.filter {
+                    $0.entryID == entryID
+                }.sorted { $0.targetPath < $1.targetPath }
                 requests += existing.map {
                     SkillAssignmentRequest(entryID: entryID, action: action, assignmentID: $0.id)
                 }
@@ -116,10 +127,15 @@ actor SkillBatchAssignmentService {
             )
             do {
                 try Task.checkCancellation()
-                row.plan = try await assignments.prepare(
+                let plan = try await assignments.prepare(
                     entryID: request.entryID, action: request.action,
-                    targetID: request.targetID, assignmentID: request.assignmentID
+                    targetID: request.targetID, assignmentID: request.assignmentID, mode: request.mode
                 )
+                if await assignments.alreadySatisfied(plan) {
+                    row.result = SkillOperationResult(
+                        id: plan.id, entryID: request.entryID, status: .alreadySatisfied, message: nil
+                    )
+                } else { row.plan = plan }
             } catch {
                 row.result = SkillOperationResult(
                     id: UUID(), entryID: request.entryID,
@@ -128,6 +144,19 @@ actor SkillBatchAssignmentService {
                 )
             }
             rows.append(row)
+        }
+        // 同一批次选择了同名异内容时，不能依赖行序决定哪份抢先占用空目标。
+        let placements = rows.indices.filter { rows[$0].isReady && rows[$0].request.action == .assign }
+        let groups = Dictionary(grouping: placements) { (rows[$0].target?.id ?? "") + "\u{0}" + rows[$0].name }
+        for group in groups.values where group.count > 1 {
+            guard let expected = rows[group[0]].plan?.fingerprint,
+                  group.dropFirst().contains(where: { rows[$0].plan?.fingerprint?.matchesContent(of: expected) != true })
+            else { continue }
+            for index in group {
+                rows[index].plan = nil
+                rows[index].result = .init(id: UUID(), entryID: rows[index].request.entryID, status: .conflict,
+                                           message: String.l10n("repo.skills.selection.duplicate"))
+            }
         }
         return rows
     }

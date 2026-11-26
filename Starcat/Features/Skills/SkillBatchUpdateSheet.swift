@@ -73,8 +73,14 @@ struct SkillBatchUpdateSheet: View {
                             }
                         }
                         ForEach(selected.assignments) { assignment in
-                            Text(verbatim: "\(assignment.target.names) · \(assignment.targetPath)")
-                                .font(.caption.monospaced()).foregroundStyle(.secondary)
+                            HStack {
+                                Text(verbatim: "\(assignment.target.names) · \(assignment.targetPath)")
+                                    .font(.caption.monospaced())
+                                Spacer(minLength: 8)
+                                Text(LocalizedStringKey(assignment.mode.titleKey))
+                                    .font(.caption)
+                            }
+                            .foregroundStyle(.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -3,6 +3,7 @@
 //
 
 import Foundation
+import MCP
 import Testing
 @testable import Starcat
 
@@ -10,6 +11,7 @@ import Testing
     @Test func filtersByLatestMatchingEvidenceAndKeepsAllSources() async throws {
         let fixture = try XProjectsFixtures()
         let file = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let api = XProjectsFixtureAPI(fixture: fixture)
         let repository = XProjectsRepository(api: api, file: file)
 
@@ -48,6 +50,7 @@ import Testing
         let fixture = try XProjectsFixtures()
         let api = XProjectsFixtureAPI(fixture: fixture)
         let file = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let first = XProjectsRepository(api: api, file: file, now: { Date(timeIntervalSince1970: 1) })
         let initial = try await first.refresh(force: true)
         _ = try await first.sources(repoID: 101, key: initial.metadata.key)
@@ -74,12 +77,102 @@ import Testing
         #expect(try await reopened.summary() == nil)
     }
 
+    /// Exercise the production registry, unique write switch and two actual Go client transports.
+    @MainActor @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: TagGraphTransportTests.binary.path)))
+    func realCLIAndMCPShareTheAppQuery() async throws {
+        let fixture = try XProjectsFixtures()
+        let api = XProjectsFixtureAPI(fixture: fixture)
+        let file = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let repository = XProjectsRepository(api: api, file: file)
+        let store = XProjectsStore(repository: repository)
+        let summary = try await store.refresh(force: true)
+        _ = try await repository.sources(repoID: 101, key: summary.metadata.key)
+        let database = try InMemoryDatabaseManager()
+        let reads = StarcatMCPPublicFacade(database: database, signedInUserID: { nil },
+                                           xProjects: StarcatMCPXProjectsOperations(store: store))
+        let names: Set<String> = ["starcat.get_x_projects_catalog", "starcat.list_x_projects", "starcat.get_x_project_sources",
+                                  "starcat.refresh_x_projects_catalog"]
+        let runtime = try await StarcatMCPRuntimeTests.makeRuntime(allowedToolNames: names, allowWrites: false,
+                                                                   database: database, publicCapabilities: reads)
+        let token = UUID().uuidString
+        let server = StarcatMCPLoopbackHTTPServer(port: 0, runtime: runtime) { request in
+            request.path == "/mcp" && request.header("Authorization") == "Bearer \(token)" ? nil : .unauthorized
+        }
+        let port = try await server.startAndWaitUntilReady()
+        defer { server.stop(); Task { await runtime.shutdown() } }
+        let appRows = try #require(try await repository.page(query: XProjectsQuery(authorID: "801", language: "JavaScript"))).rows
+        for stdio in [false, true] {
+            let catalog = try await TagGraphTransportTests.call("get_x_projects_catalog", [:], stdio: stdio, port: port, token: token)
+            let catalogToken = try #require(catalog["data"]?.objectValue?["catalog_token"]?.stringValue)
+            var ids: [Int64] = []
+            for offset in 0...1 {
+                let page = try await TagGraphTransportTests.call("list_x_projects", [
+                    "catalog_token": catalogToken, "author_id": "801", "language": "JavaScript", "limit": 1, "offset": offset
+                ], stdio: stdio, port: port, token: token)
+                #expect(page["network_used"] == .bool(false))
+                #expect(page["matched_total"] == .int(2))
+                #expect(page["next_offset"] == (offset == 0 ? .int(1) : .null))
+                let row = try #require(page["items"]?.arrayValue?.first?.objectValue)
+                #expect(row["matched_post_id"] == .string(appRows[offset].postID))
+                ids.append(Int64(try #require(row["repo_id"]?.intValue)))
+            }
+            #expect(ids == appRows.map(\.id))
+            let sources = try await TagGraphTransportTests.call("get_x_project_sources", ["repo_id": 101, "catalog_token": catalogToken],
+                                                                 stdio: stdio, port: port, token: token)
+            #expect(sources["sources"]?.arrayValue?.count == 3)
+        }
+        _ = await runtime.handle(StarcatMCPRuntimeTests.request(id: 1, method: "initialize", params: StarcatMCPRuntimeTests.initializeParams()))
+        _ = await runtime.handle(StarcatMCPRuntimeTests.notification(method: "notifications/initialized"))
+        let denied = try await TagGraphPublicReadTests.call("refresh_x_projects_catalog", ["dry_run": false], on: runtime)
+        #expect(denied["code"] == .string("WRITE_DISABLED") || denied["error"]?.objectValue?["code"] == .string("WRITE_DISABLED"))
+        #expect(await api.catalogCalls == 1)
+        #expect(await api.sourceCalls == 1)
+    }
+
+    /// A cache miss and a write preview stay local even when the user allows writes.
+    @MainActor @Test func publicPreviewAndRevisionPinning() async throws {
+        let api = XProjectsFixtureAPI(fixture: try XProjectsFixtures())
+        let file = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let store = XProjectsStore(repository: XProjectsRepository(api: api, file: file))
+        let database = try InMemoryDatabaseManager()
+        let facade = StarcatMCPPublicFacade(database: database, signedInUserID: { nil },
+                                           xProjects: StarcatMCPXProjectsOperations(store: store))
+        let runtime = try await StarcatMCPRuntimeTests.makeRuntime(allowWrites: true, database: database, publicCapabilities: facade)
+        defer { Task { await runtime.shutdown() } }
+        _ = await runtime.handle(StarcatMCPRuntimeTests.request(id: 1, method: "initialize", params: StarcatMCPRuntimeTests.initializeParams()))
+        _ = await runtime.handle(StarcatMCPRuntimeTests.notification(method: "notifications/initialized"))
+
+        let uncached = try await TagGraphPublicReadTests.call("list_x_projects", [:], on: runtime)
+        #expect(uncached["cache_hit"] == .bool(false) && uncached["total"] == .null)
+        let preview = try await TagGraphPublicReadTests.call("refresh_x_projects_catalog", [:], on: runtime)
+        #expect(preview["dry_run"] == .bool(true) && preview["applied"] == .bool(false))
+        #expect(await api.catalogCalls == 0)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+
+        let applied = try await TagGraphPublicReadTests.call("refresh_x_projects_catalog", ["dry_run": false], on: runtime)
+        #expect(applied["applied"] == .bool(true))
+        let oldToken = try #require(applied["data"]?.objectValue?["catalog_token"]?.stringValue)
+        let sources = try await TagGraphPublicReadTests.call("get_x_project_sources", ["repo_id": 101], on: runtime)
+        #expect(sources["cache_hit"] == .bool(false) && sources["sources"] == .null)
+        #expect(await api.sourceCalls == 0)
+
+        await api.setMode(.empty)
+        _ = try await TagGraphPublicReadTests.call("refresh_x_projects_catalog", ["dry_run": false], on: runtime)
+        let stale = try await TagGraphPublicReadTests.call("list_x_projects", ["catalog_token": oldToken, "offset": 1], on: runtime)
+        #expect(stale["code"] == .string("X_PROJECTS_REVISION_CHANGED"))
+        let empty = try await TagGraphPublicReadTests.call("list_x_projects", [:], on: runtime)
+        #expect(empty["cache_hit"] == .bool(true) && empty["total"] == .int(0))
+        #expect(await api.catalogCalls == 2)
+    }
+
     private func temporaryCache() -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("starcat-x-projects-\(UUID())/cache.sqlite")
     }
 }
 
-private struct XProjectsFixtures: Sendable {
+struct XProjectsFixtures: Sendable {
     let catalog: XProjectsCatalog
     let sources: XProjectsSourcesPayload
 
@@ -94,13 +187,14 @@ private struct XProjectsFixtures: Sendable {
     }
 }
 
-private actor XProjectsFixtureAPI: XProjectsAPI {
+actor XProjectsFixtureAPI: XProjectsAPI {
     enum Mode { case sample, notModified, offline, empty }
     let fixture: XProjectsFixtures
     var mode = Mode.sample
     var provider = "fixture"
     var lastETag: String?
     var sourceCalls = 0
+    var catalogCalls = 0
 
     init(fixture: XProjectsFixtures) { self.fixture = fixture }
 
@@ -109,6 +203,7 @@ private actor XProjectsFixtureAPI: XProjectsAPI {
     func xProjectsProviderIdentity() -> String { provider }
     func fetchXProjectsCatalog(providerID: String, ifNoneMatch: String?) async throws -> XProjectsHTTPResult<XProjectsCatalog> {
         lastETag = ifNoneMatch
+        catalogCalls += 1
         switch mode {
         case .sample:
             return XProjectsHTTPResult(payload: fixture.catalog, etag: "fixture-v1")

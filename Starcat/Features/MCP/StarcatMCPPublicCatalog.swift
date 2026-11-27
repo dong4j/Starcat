@@ -168,6 +168,16 @@ enum StarcatMCPPublicCatalog {
             "period": string(["daily", "weekly", "monthly"]), "language": string()
         ]) { _, new in new }),
         .init(name: "list_discovery", summary: "Read cached Discovery repositories; never fetch missing data.", properties: pagination.merging(["query": string()]) { _, new in new }),
+        .init(name: "get_x_projects_catalog", summary: "Read the local X Projects catalog revision, counts and filters without networking.", properties: [:]),
+        .init(name: "list_x_projects", summary: "Read a local X Projects page by author ID, primary language and query. Pass the previous catalog_token for later pages.", properties: [
+            "author_id": string(), "language": string(), "query": string(), "catalog_token": string(),
+            "limit": integer(1, ListPaginationPolicy.repoCardPageSize), "offset": integer(0, Int.max)
+        ]),
+        .init(name: "get_x_project_sources", summary: "Read all cached original-post sources for a repository; a cache miss never fetches.", properties: [
+            "repo_id": integer(1, Int.max), "catalog_token": string()
+        ], required: ["repo_id"]),
+        .init(name: "refresh_x_projects_catalog", summary: "Preview, or explicitly revalidate and update the App's X Projects cache using Discovery; never triggers X collection.",
+              properties: preview, permission: "write", network: "discovery"),
         .init(name: "list_weekly", summary: "Read cached Weekly repositories and source provenance.", properties: pagination.merging(["query": string(), "language": string()]) { _, new in new }),
         .init(name: "list_awesome_sources", summary: "Read Awesome sources, availability and subscription state.", properties: pagination),
         .init(name: "list_awesome_repos", summary: "Read cached Awesome repositories and source evidence.", properties: pagination.merging(["source_id": string()]) { _, new in new }),

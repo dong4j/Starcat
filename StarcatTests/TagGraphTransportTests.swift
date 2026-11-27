@@ -52,7 +52,7 @@ struct TagGraphTransportTests {
     }
 
     /// 将 stdin 送到子进程，在主线程外排空 stdout，使 NWListener 能继续处理来自 CLI 的回环请求。
-    private static func call(_ name: String, _ arguments: [String: Any], stdio: Bool, port: Int, token: String) async throws -> [String: Value] {
+    static func call(_ name: String, _ arguments: [String: Any], stdio: Bool, port: Int, token: String) async throws -> [String: Value] {
         let name = "starcat." + name
         let input: Data
         if stdio {

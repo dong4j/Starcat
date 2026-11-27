@@ -24,21 +24,23 @@ final class StarcatMCPPublicFacade {
 
     private let database: any DatabaseManaging
     private let signedInUserID: () -> Int64?
+    private let xProjects: StarcatMCPXProjectsOperations?
 
     /// 标签查询只依赖当前身份和数据库，隔离库可以经过相同的账户校验与读取路径。
     /// 隔离库场景不传 tasks，使用独立任务存储；let 属性只能在 designated init 初始化。
     init(database: any DatabaseManaging, signedInUserID: @escaping () -> Int64?,
-         tasks: StarcatMCPTaskStore = StarcatMCPTaskStore()) {
+         tasks: StarcatMCPTaskStore = StarcatMCPTaskStore(), xProjects: StarcatMCPXProjectsOperations? = nil) {
         self.database = database
         self.signedInUserID = signedInUserID
         self.tasks = tasks
+        self.xProjects = xProjects
     }
 
     convenience init(dependencies: AppDependencies, facade: StarcatMCPFacade) {
         // 界面启动的评估与公共调用共享任务身份及切号屏障。
         self.init(database: dependencies.database,
                   signedInUserID: { [weak dependencies] in dependencies?.authSession.state.user?.id },
-                  tasks: dependencies.publicMCPTasks)
+                  tasks: dependencies.publicMCPTasks, xProjects: StarcatMCPXProjectsOperations(store: dependencies.xProjectsStore))
         self.dependencies = dependencies
         self.facade = facade
     }
@@ -77,6 +79,12 @@ final class StarcatMCPPublicFacade {
         switch name {
         case "get_tag_graph", "list_repos_by_tags":
             return try await tagGraphRead(name, arguments: arguments)
+        case "get_x_projects_catalog", "list_x_projects", "get_x_project_sources", "refresh_x_projects_catalog":
+            guard let xProjects else { throw StarcatMCPError.unsupported("X Projects is unavailable.") }
+            if name == "refresh_x_projects_catalog", let dependencies {
+                try StarcatMCPAccess.requireWrite(dependencies.settings)
+            }
+            return try await xProjects.call(name, arguments: arguments)
         default: break
         }
         guard let app = dependencies else { throw StarcatMCPError.unsupported("App services are unavailable.") }

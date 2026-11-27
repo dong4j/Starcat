@@ -80,6 +80,10 @@ final class StarcatMCPPublicFacade {
         default: break
         }
         guard let app = dependencies else { throw StarcatMCPError.unsupported("App services are unavailable.") }
+        if let spec = StarcatMCPPublicCatalog.gistSpecs.first(where: { $0.name == name }) {
+            return try await StarcatMCPGistOperations(service: app.gistService, settings: app.settings, tasks: tasks)
+                .call(spec, arguments: arguments)
+        }
         if StarcatMCPPublicCatalog.specs.first(where: { $0.name == name })?.permission == "write" {
             try StarcatMCPAccess.requireWrite(app.settings)
         }

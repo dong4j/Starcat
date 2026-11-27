@@ -7,7 +7,6 @@ import argparse
 import hashlib
 import json
 import os
-import signal
 import sys
 from urllib.parse import parse_qs, urlparse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -125,8 +124,6 @@ def main() -> int:
         FixtureHandler.sources[repo_id] = body
 
     server = ThreadingHTTPServer((arguments.host, arguments.port), FixtureHandler)
-    signal.signal(signal.SIGTERM, lambda *_: server.shutdown())
-    signal.signal(signal.SIGINT, lambda *_: server.shutdown())
     print(
         f"X fixture listening on http://{arguments.host}:{arguments.port}; "
         f"API key={arguments.api_key}; Discovery custom URL=http://{arguments.host}:{arguments.port}",
@@ -135,6 +132,9 @@ def main() -> int:
     print(f"Catalog ETag W/{hashlib.sha256(FixtureHandler.catalog).hexdigest()}", flush=True)
     try:
         server.serve_forever()
+    except KeyboardInterrupt:
+        # shutdown() 等待 serve_forever() 结束，不能在同一个线程的信号回调里调用。
+        pass
     finally:
         server.server_close()
     return 0

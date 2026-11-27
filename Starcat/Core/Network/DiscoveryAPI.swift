@@ -150,10 +150,12 @@ actor DiscoveryAPI {
     }
 
     /// URL 与凭证只参与摘要，不将 API Key 写入文件名、日志或公共来源快照。
-    func linuxDoProviderIdentity() -> String {
+    private func publicCatalogProviderIdentity() -> String {
         SHA256.hash(data: Data((baseURL.absoluteString + "\n" + (apiKey ?? "")).utf8))
             .map { String(format: "%02x", $0) }.joined()
     }
+
+    func linuxDoProviderIdentity() -> String { publicCatalogProviderIdentity() }
 
     /// Linux.do 由仓储显式处理条件请求，绕过 URLCache 以区分 200 与 304。
     /// actor 在 await 处可重入：切换服务后，旧请求不得以新 provider 身份发布。
@@ -297,5 +299,46 @@ actor DiscoveryAPI {
     private func appendQueryItem(_ items: inout [URLQueryItem], name: String, value: String?) {
         guard let value, !value.isEmpty else { return }
         items.append(URLQueryItem(name: name, value: value))
+    }
+}
+
+extension DiscoveryAPI: XProjectsAPI {
+    func xProjectsProviderIdentity() -> String { publicCatalogProviderIdentity() }
+
+    func fetchXProjectsCatalog(providerID: String, ifNoneMatch: String?) async throws -> XProjectsHTTPResult<XProjectsCatalog> {
+        try await fetchXProjects(.catalog, providerID: providerID, ifNoneMatch: ifNoneMatch)
+    }
+
+    func fetchXProjectsSources(
+        repoID: Int64, revision: Int64, providerID: String, ifNoneMatch: String?
+    ) async throws -> XProjectsHTTPResult<XProjectsSourcesPayload> {
+        try await fetchXProjects(.sources(repoID: repoID, revision: revision), providerID: providerID, ifNoneMatch: ifNoneMatch)
+    }
+
+    /// Discovery settings may change while URLSession is suspended. Do not publish that response under a new provider.
+    private func fetchXProjects<Value: Decodable & Sendable>(
+        _ resource: XProjectsResource, providerID: String, ifNoneMatch: String?
+    ) async throws -> XProjectsHTTPResult<Value> {
+        guard providerID == xProjectsProviderIdentity() else { throw CancellationError() }
+        let endpoint = AppEndpoints.appendPath(resource.path, to: baseURL)
+        guard var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else {
+            throw StarcatEnvelopeNetworkError.invalidURL
+        }
+        if !resource.queryItems.isEmpty { components.queryItems = resource.queryItems }
+        guard let url = components.url else { throw StarcatEnvelopeNetworkError.invalidURL }
+        let (data, response) = try await performRequest(url: url, ignoresCache: true, ifNoneMatch: ifNoneMatch)
+        try Task.checkCancellation()
+        guard providerID == xProjectsProviderIdentity() else { throw CancellationError() }
+        let http = try requireHTTPResponse(response)
+        let etag = http.value(forHTTPHeaderField: "ETag")
+        if http.statusCode == 304 {
+            guard let ifNoneMatch else { throw XProjectsCacheError.missingCachedBody }
+            return XProjectsHTTPResult(payload: nil, etag: etag ?? ifNoneMatch)
+        }
+        if http.statusCode == 409, case .sources = resource { throw XProjectsCacheError.revisionChanged }
+        guard data.count <= XProjectsContract.maximumBodyBytes else { throw XProjectsCacheError.invalidSnapshot }
+        let envelope = try decodeEnvelope(Value.self, data: data, response: response)
+        guard http.statusCode == 200, envelope.schemaVersion == 1 else { throw XProjectsCacheError.invalidSnapshot }
+        return XProjectsHTTPResult(payload: envelope.data, etag: etag)
     }
 }

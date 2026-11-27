@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "data": {
+    "complete": true,
+    "revision": 1,
+    "generated_at": "2026-11-27T04:00:00Z",
+    "repo_id": 102,
+    "sources": [
+      {
+        "repo_id": 102, "post_id": "9007199254741020", "author_id": "801",
+        "published_at": "2026-11-26T08:20:00Z", "author_handle": "northcode",
+        "url": "https://x.com/northcode/status/9007199254741020",
+        "link_kind": "repository", "verified_at": "2026-11-27T04:00:00Z"
+      }
+    ]
+  }
+}

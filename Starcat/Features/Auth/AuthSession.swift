@@ -179,6 +179,25 @@ final class AuthSession {
     /// - 属性本身 `nil`（测试夹具未装配）→ 行为退回原有的无条件切换。
     var activeDatabaseUserID: (@MainActor () -> Int64?)?
 
+    /// Gist 补权只替换当前账号的凭据。观察此代次可重新探测能力，且不触发切库或全量同步。
+    private(set) var gistCredentialRevision = 0
+
+    func currentGistCredential() -> GistCredential? {
+        guard !isAuthenticating, let user = state.user,
+              let token = try? keychain.loadGithubToken(), !token.isEmpty
+        else { return nil }
+        return GistCredential(accountID: user.id, token: token)
+    }
+
+    /// 候选令牌已用专属请求确认身份及权限后才替换，失败或取消时现有会话仍可用。
+    func replaceGistCredential(_ token: String, expected: GistCredential, identity: GistIdentity) throws {
+        guard currentGistCredential() == expected, identity.id == expected.accountID else {
+            throw GistError.accountChanged
+        }
+        try keychain.storeGithubToken(token)
+        gistCredentialRevision &+= 1
+    }
+
     /// 当前进行中的 Device Flow 轮询 Task，便于取消。
     private var pollingTask: Task<Void, Never>?
 

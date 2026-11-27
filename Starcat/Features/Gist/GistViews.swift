@@ -58,6 +58,12 @@ struct GistCollectionView: View {
             if let issue = model.listError, issue != .notSignedIn {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(issue.title).font(scale.font(.caption)).foregroundStyle(.secondary)
+                    if model.matchesList, let refreshedAt = model.refreshedAt {
+                        Text(String(format: String.l10n("activity.lastRefreshedFormat"), locale: locale,
+                                    RelativeTimeText.pastEvent(refreshedAt, locale: locale)))
+                            .font(scale.font(.captionSmall))
+                            .foregroundStyle(.secondary)
+                    }
                     if issue.requiresAuthorization {
                         GistAuthorizationActions()
                     } else {
@@ -218,10 +224,6 @@ struct GistCollectionView: View {
     private var empty: some View {
         ContentUnavailableView {
             Label(emptyTitle, systemImage: "chevron.left.forwardslash.chevron.right")
-        } description: {
-            if let refreshedAt = model.refreshedAt, model.listError != nil {
-                Text(refreshedAt, format: .relative(presentation: .named).locale(locale))
-            }
         } actions: {
             if !isSignedIn {
                 Button("action.login") { dependencies.authSession.requestLoginSheet() }

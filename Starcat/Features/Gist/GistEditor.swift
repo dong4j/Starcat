@@ -428,6 +428,7 @@ private struct GistEditorView: View {
                 }
             } else if editor.isNew && !editor.isPublic {
                 Label("gist.visibility.hint", systemImage: "info.circle").lineLimit(2)
+                if editor.hasChanges { Text("gist.editor.unsaved").lineLimit(1) }
             } else {
                 Text(fileCount)
                 if editor.hasChanges { Text("gist.editor.unsaved").lineLimit(1) }

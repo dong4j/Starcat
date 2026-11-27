@@ -240,6 +240,34 @@ actor GitHubAPIClient {
         return try await perform(request)
     }
 
+    /// Gist 路径和 GitHub 错误正文可能包含 Secret ID 或文件名。此入口复用
+    /// GitHub 请求构造和会话，固定凭据，并绕开会记录 URL 的通用诊断。
+    func gistRequest(
+        method: String = "GET", path: String, query: [URLQueryItem] = [],
+        body: Data? = nil, token: String
+    ) async throws -> (Data, HTTPURLResponse) {
+        var request = try buildRequest(
+            method: method, path: path, queryItems: query, accept: "application/vnd.github+json", body: body
+        )
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.httpShouldHandleCookies = false
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        do {
+            let (data, response) = try await session.data(for: request, delegate: GistNoRedirect())
+            guard let response = response as? HTTPURLResponse else { throw GistError.invalidResponse }
+            return (data, response)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch let error as GistError {
+            throw error
+        } catch {
+            throw GistError.network
+        }
+    }
+
     /// 发起 GraphQL POST 请求（HOM-PROFILE 2026-06-05 引入）。
     ///
     /// 设计动机：GitHub 贡献草坪数据只能通过 GraphQL `contributionsCollection.contributionCalendar`

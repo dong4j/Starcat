@@ -37,7 +37,6 @@ struct XProjectsView: View {
             MiddleListPresentation(showsSkeleton: showsSkeleton, rowCount: 10) { result }
         }
         .task(id: store.providerID) {
-            guard !store.refreshing else { return }
             _ = try? await store.refresh(force: false)
         }
         .task(id: request) {

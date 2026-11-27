@@ -141,6 +141,9 @@ struct GistServiceTests {
         #expect(workspace.listKey == listKey && workspace.matchesList)
         #expect(workspace.loadedFirstPage && workspace.rows.map(\.id) == [Self.firstID, Self.otherID])
         #expect(workspace.selectedID == Self.firstID)
+        let detailKey = workspace.detailKey
+        workspace.selectListItem(Self.firstID)
+        #expect(workspace.detailKey == detailKey && workspace.fileText == "fixture raw\n")
         #expect(workspace.canEdit(document))
         #expect(!workspace.canEdit(Self.document(id: Self.firstID, truncated: true)))
         workspace.query = "fixture raw"

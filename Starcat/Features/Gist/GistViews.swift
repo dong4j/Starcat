@@ -168,15 +168,11 @@ struct GistCollectionView: View {
         ScrollView {
             LazyVStack(spacing: 4) {
                 ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, document in
-                    Button { model.select(document.id) } label: {
-                        RepoRowSurface(isSelected: model.selectedID == document.id, selectionNamespace: selection,
-                                       rowIndex: index) {
-                            row(document)
-                        }
-                    }
+                    Button { model.selectListItem(document.id) } label: { row(document) }
                     .buttonStyle(.plain)
                     .focusEffectDisabled()
                     .accessibilityAddTraits(model.selectedID == document.id ? .isSelected : [])
+                    .listRowReveal(index: index, snapshotID: key.collection.hashValue)
                     .automaticListPagination(appearingIndex: index)
                 }
                 if let error = model.appendError {
@@ -197,10 +193,11 @@ struct GistCollectionView: View {
     private func row(_ document: GistDocument) -> some View {
         let first = document.fileNames.first
         let language = first.flatMap { document.files[$0]?.language }
-        return HStack(spacing: 12) {
+        let accent = GistFileIcon.cardAccent(fileName: first ?? "", language: language)
+        let content = HStack(spacing: 12) {
             GistFileIcon(fileName: first ?? "", size: 23)
                 .frame(width: scale.scaled(40), height: scale.scaled(40))
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
+                .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     Text(verbatim: document.title)
@@ -233,6 +230,10 @@ struct GistCollectionView: View {
                 .lineLimit(1)
                 .clipped()
             }
+        }
+        return RepoRowSurface(isSelected: model.selectedID == document.id, accentColor: accent,
+                              selectionNamespace: selection) {
+            content
         }
     }
 
@@ -278,32 +279,87 @@ struct GistDetailView: View {
     @Environment(AppDependencies.self) private var dependencies
     @Environment(\.locale) private var locale
     @Environment(\.starcatInterfaceScale) private var scale
+    @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var window = WorkspaceSceneWindowReference()
     @State private var pendingDelete: GistDocument?
+    @State private var presented: Presentation?
+    @State private var isContentVisible = false
+    @State private var departure: UUID?
+    @State private var readyMarkdown: String?
+    @State private var fileRevealRevision = 0
+
+    /// 标题、文件栏和正文一起交接，离场期间不再从变化中的选择读取展示值。
+    private struct Presentation: Equatable {
+        let file: GistWorkspace.FileKey
+        let fileText: String?
+        let fileError: GistError?
+        let waitsForFile: Bool
+        let detailError: GistError?
+        let mutationError: GistError?
+        let isStarred: Bool?
+        let lastReadAt: Date?
+
+        var document: GistDocument? { file.document }
+
+        var waitsForContent: Bool {
+            if document == nil { return file.detail.id != nil && detailError == nil }
+            return waitsForFile && fileText == nil
+        }
+
+        var markdown: String? {
+            guard let name = file.name, let fileText,
+                  document?.files[name]?.language == "Markdown"
+                    || ["md", "markdown"].contains((name as NSString).pathExtension.lowercased())
+            else { return nil }
+            return fileText
+        }
+    }
+
+    private var currentPresentation: Presentation {
+        let file = model.fileKey
+        let fileResolved = model.resolvedFile == file
+        return Presentation(
+            file: file, fileText: fileResolved ? model.fileText : nil, fileError: model.fileError,
+            waitsForFile: file.name != nil && (!fileResolved || model.isDownloading),
+            detailError: model.detailError, mutationError: model.mutationError,
+            isStarred: model.isStarred, lastReadAt: model.lastReadAt
+        )
+    }
+
+    private var contentAnimation: Animation {
+        .easeOut(duration: reduceMotion ? 0.06 : 0.12)
+    }
 
     var body: some View {
         let key = model.detailKey
-        let file = model.fileKey
-        Group {
-            if let document = model.document {
-                detail(document, file: file)
-            } else if let error = model.detailError {
-                ContentUnavailableView {
-                    Label(error.title, systemImage: "exclamationmark.circle")
-                } actions: {
-                    if error.requiresAuthorization { GistAuthorizationActions() }
-                    Button("action.retry", action: model.retryDetail)
+        let incoming = currentPresentation
+        let isChangingAccount = model.service.isChangingAccount
+        let canInteract = isContentVisible && presented?.file.detail.id == key.id
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                if let presented, presented.file.detail.scope == key.scope, !isChangingAccount {
+                    content(presented)
                 }
-            } else if key.id != nil {
-                ReadmeSkeletonView()
-            } else {
-                ContentUnavailableView("gist.detail.select", systemImage: "doc.text")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .opacity(isContentVisible ? 1 : 0)
+            .blur(radius: reduceMotion || isContentVisible ? 0 : 10)
+            .disabled(!canInteract)
+            .allowsHitTesting(canInteract)
+            .accessibilityHidden(!canInteract)
+
+            if departure == nil, !isContentVisible, key.id != nil, !isChangingAccount {
+                detailSkeleton
+                    .transition(.opacity)
+                    .zIndex(1)
             }
         }
-        .stableDetailTransition(value: key)
+        .clipped()
         .background(WorkspaceSceneWindowReader(reference: window, minimumContentSize: nil))
         .task(id: key) { await model.loadDetail(key) }
-        .task(id: file) { await model.loadFile(file) }
+        .task(id: incoming.file) { await model.loadFile(incoming.file) }
+        .onChange(of: incoming, initial: true) { _, snapshot in updatePresentation(snapshot) }
+        .onChange(of: isChangingAccount) { _, _ in updatePresentation(currentPresentation) }
         .onChange(of: dependencies.authSession.gistCredentialRevision) { _, _ in model.retryDetail() }
         .onChange(of: model.service.scopeRevision) { _, _ in pendingDelete = nil }
         .alert("gist.delete.title", isPresented: Binding(
@@ -319,11 +375,78 @@ struct GistDetailView: View {
         }
     }
 
-    private func detail(_ document: GistDocument, file: GistWorkspace.FileKey) -> some View {
+    /// 选中后照常读取详情。只在旧页退场完成后换展示快照，连续点击由完成回调读取最后一项。
+    private func updatePresentation(_ incoming: Presentation) {
+        if model.service.isChangingAccount || (presented != nil && presented?.file.detail.scope != incoming.file.detail.scope) {
+            departure = nil
+            presented = nil
+            readyMarkdown = nil
+            isContentVisible = false
+        }
+        guard !model.service.isChangingAccount, departure == nil else { return }
+
+        if isContentVisible, let previousID = presented?.file.detail.id, previousID != incoming.file.detail.id {
+            let animationID = UUID()
+            departure = animationID
+            withAnimation(contentAnimation, completionCriteria: .removed) {
+                isContentVisible = false
+            } completion: {
+                guard departure == animationID else { return }
+                departure = nil
+                updatePresentation(currentPresentation)
+            }
+            return
+        }
+
+        if presented?.file.detail.id == nil, incoming.file.detail.id != nil {
+            isContentVisible = false
+        }
+
+        // 保持阅读器挂载直到目标正文可交接。同一份已渲染 Markdown 可以继续用它的就绪状态。
+        guard isContentVisible || !incoming.waitsForContent else { return }
+        if incoming.waitsForFile, incoming.file.name == presented?.file.name, presented?.fileText != nil { return }
+        if presented?.markdown != incoming.markdown { readyMarkdown = nil }
+        presented = incoming
+        if !isContentVisible, incoming.markdown == nil || readyMarkdown == incoming.markdown {
+            withAnimation(contentAnimation) { isContentVisible = true }
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ snapshot: Presentation) -> some View {
+        if let document = snapshot.document {
+            detail(document, snapshot: snapshot)
+        } else if let error = snapshot.detailError {
+            ContentUnavailableView {
+                Label(error.title, systemImage: "exclamationmark.circle")
+            } actions: {
+                if error.requiresAuthorization { GistAuthorizationActions() }
+                Button("action.retry", action: model.retryDetail)
+            }
+        } else {
+            ContentUnavailableView("gist.detail.select", systemImage: "doc.text")
+        }
+    }
+
+    private var detailSkeleton: some View {
         VStack(spacing: 0) {
-            header(document)
+            ListLoadingSkeleton(rowCount: 1, rowHeight: 94, showsIcon: false)
+                .padding(.horizontal, 6)
             Divider()
-            if let error = model.mutationError ?? model.detailError {
+            ListLoadingSkeleton(rowCount: 1, rowHeight: 43)
+                .padding(.horizontal, 6)
+            Divider()
+            ReadmeSkeletonView()
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func detail(_ document: GistDocument, snapshot: Presentation) -> some View {
+        VStack(spacing: 0) {
+            header(document, isStarred: snapshot.isStarred)
+            Divider()
+            if let error = snapshot.mutationError ?? snapshot.detailError {
                 HStack {
                     Text(error.title).foregroundStyle(.secondary).lineLimit(2)
                     if error.requiresAuthorization { GistAuthorizationActions() }
@@ -334,15 +457,15 @@ struct GistDetailView: View {
                 .padding(10)
                 Divider()
             }
-            files(document, key: file)
+            files(document, snapshot: snapshot)
             Divider()
             if document.truncated == true {
                 Text("gist.error.incomplete").font(scale.font(.caption)).foregroundStyle(.secondary).padding(8)
             }
-            reader(document, key: file)
+            reader(document, snapshot: snapshot)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .stableDetailTransition(value: file.name)
-            if let readAt = model.lastReadAt {
+                .stableDetailTransition(value: fileRevealRevision)
+            if let readAt = snapshot.lastReadAt {
                 Divider()
                 HStack {
                     Label {
@@ -358,7 +481,7 @@ struct GistDetailView: View {
         }
     }
 
-    private func header(_ document: GistDocument) -> some View {
+    private func header(_ document: GistDocument, isStarred: Bool?) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 5) {
@@ -372,7 +495,7 @@ struct GistDetailView: View {
                     .font(scale.font(.caption)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 6)
-                actions(document)
+                actions(document, isStarred: isStarred)
             }
             HStack(spacing: 14) {
                 if document.truncated != true {
@@ -392,7 +515,7 @@ struct GistDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func actions(_ document: GistDocument) -> some View {
+    private func actions(_ document: GistDocument, isStarred: Bool?) -> some View {
         HStack(spacing: 6) {
             if model.service.owns(document) {
                 Button {
@@ -408,11 +531,11 @@ struct GistDetailView: View {
                 .help(Text("common.delete"))
                 .disabled(!model.canWrite || model.isWorking)
             } else {
-                let starred = model.isStarred == true
+                let starred = isStarred == true
                 Button { Task { await model.toggleStar(document) } } label: {
                     Label(starred ? "gist.star.remove" : "gist.star.add", systemImage: starred ? "star.fill" : "star")
                 }
-                .disabled(!model.canWrite || model.isWorking || model.isStarred == nil)
+                .disabled(!model.canWrite || model.isWorking || isStarred == nil)
             }
             if let url = document.url {
                 Link(destination: url) { Label("GitHub", systemImage: "arrow.up.right.square") }
@@ -423,24 +546,28 @@ struct GistDetailView: View {
         .labelStyle(.titleAndIcon)
     }
 
-    private func files(_ document: GistDocument, key: GistWorkspace.FileKey) -> some View {
+    private func files(_ document: GistDocument, snapshot: Presentation) -> some View {
         HStack(spacing: 6) {
             ScrollView(.horizontal) {
                 HStack(spacing: 4) {
                     ForEach(document.fileNames, id: \.self) { name in
-                        Button { model.chooseFile(name) } label: {
+                        Button {
+                            guard name != model.selectedFileName else { return }
+                            fileRevealRevision &+= 1
+                            model.chooseFile(name)
+                        } label: {
                             HStack(spacing: 5) {
                                 GistFileIcon(fileName: name, size: 13)
                                 Text(verbatim: name).lineLimit(1)
                             }
                         }
-                        .tint(model.selectedFileName == name ? Color.accentColor : nil)
-                        .accessibilityAddTraits(model.selectedFileName == name ? .isSelected : [])
+                        .tint(snapshot.file.name == name ? Color.accentColor : nil)
+                        .accessibilityAddTraits(snapshot.file.name == name ? .isSelected : [])
                     }
                 }
             }
             .scrollIndicators(.never)
-            if model.resolvedFile == key, let text = model.fileText {
+            if let text = snapshot.fileText {
                 CopyFeedbackButton(performCopy: {
                     NSPasteboard.general.clearContents()
                     return NSPasteboard.general.setString(text, forType: .string)
@@ -449,7 +576,7 @@ struct GistDetailView: View {
                         .foregroundStyle(copied ? Color.green : Color.secondary)
                         .accessibilityLabel(Text("gist.file.copy"))
                 }
-                .id(key.name)
+                .id("\(document.id)/\(snapshot.file.name ?? "")")
             }
         }
         .buttonStyle(.bordered)
@@ -459,10 +586,18 @@ struct GistDetailView: View {
     }
 
     @ViewBuilder
-    private func reader(_ document: GistDocument, key: GistWorkspace.FileKey) -> some View {
-        if model.resolvedFile == key, let text = model.fileText, let name = key.name {
-            if document.files[name]?.language == "Markdown" || ["md", "markdown"].contains((name as NSString).pathExtension.lowercased()) {
-                MarkdownDocumentWebView(markdown: text, resourcePolicy: .localTextOnly)
+    private func reader(_ document: GistDocument, snapshot: Presentation) -> some View {
+        let key = snapshot.file
+        if let text = snapshot.fileText, let name = key.name {
+            if let markdown = snapshot.markdown {
+                MarkdownDocumentWebView(
+                    markdown: markdown, resourcePolicy: .localTextOnly, presentsLoadingState: isContentVisible
+                ) { readySource in
+                    guard snapshot.file.detail.scope == model.service.scopeRevision,
+                          presented?.file == snapshot.file, presented?.markdown == readySource else { return }
+                    readyMarkdown = readySource
+                    updatePresentation(currentPresentation)
+                }
             } else {
                 let size = MarkdownTypography.bodyFontSize(scale: scale, adjustment: dependencies.settings.readmeFontSizeAdjustment)
                 RepoFileSourcePreview(
@@ -470,14 +605,14 @@ struct GistDetailView: View {
                     syntax: GistFileSyntax.resolve(fileName: name, language: document.files[name]?.language, text: text),
                     showsLineNumbers: false
                 )
-                    .id(name)
+                    .id("\(document.id)/\(name)")
                     .padding(8)
             }
-        } else if key.name != nil && (model.isDownloading || model.resolvedFile != key) {
+        } else if snapshot.waitsForFile {
             ReadmeSkeletonView()
         } else {
             ContentUnavailableView {
-                Label(model.fileError?.title ?? "gist.file.unloaded", systemImage: "doc.text")
+                Label(snapshot.fileError?.title ?? "gist.file.unloaded", systemImage: "doc.text")
             } actions: {
                 if let name = key.name, document.files[name]?.supportsText == true {
                     Button("gist.file.load") { Task { await model.loadFile(key, fetch: true) } }
@@ -492,14 +627,27 @@ struct GistDetailView: View {
 struct GistVisibilityLabel: View {
     let isPublic: Bool
     var isPill = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.starcatInterfaceScale) private var scale
 
     var body: some View {
         let key = isPublic ? "gist.visibility.public" : "gist.visibility.secret"
         let symbol = isPublic ? "globe" : "lock"
+        let label = Label(LocalizedStringKey(key), systemImage: symbol).lineLimit(1)
         if isPill {
-            MetaBadge(systemImage: symbol, text: String.l10n(key), tint: .secondary)
+            let tint = Color(nsColor: isPublic ? .systemGreen : .systemOrange)
+            label
+                .font(scale.font(.captionSmall))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(tint.opacity(colorScheme == .dark ? 0.20 : 0.12), in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(tint.opacity(colorScheme == .dark ? 0.36 : 0.24), lineWidth: 1)
+                }
+                .fixedSize(horizontal: true, vertical: false)
         } else {
-            Label(LocalizedStringKey(key), systemImage: symbol).lineLimit(1)
+            label
         }
     }
 }

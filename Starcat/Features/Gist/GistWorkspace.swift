@@ -217,6 +217,15 @@ final class GistWorkspace {
         if !isLinkPreview { select(nil) }
     }
 
+    /// 同一行已在阅读时只切回集合语义，避免清正文、重跑请求及入场。
+    func selectListItem(_ id: String) {
+        if selectedID == id {
+            isLinkPreview = false
+        } else {
+            select(id)
+        }
+    }
+
     func select(_ id: String?) {
         selectionRevision &+= 1
         detailToRevalidate = nil

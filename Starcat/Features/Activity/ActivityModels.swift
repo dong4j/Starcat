@@ -102,7 +102,7 @@ enum ActivityCategory: String, CaseIterable, Identifiable, Sendable {
         case .suggestion:   return .ai
         case .undoStar:     return .undoStar
         case .notification: return .notifications
-        case .gist:         return .codeContext
+        case .gist:         return .notes
         }
     }
 

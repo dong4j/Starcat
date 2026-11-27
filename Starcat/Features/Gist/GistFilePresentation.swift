@@ -6,16 +6,37 @@ import SwiftUI
 
 /// 卡片和文件栏用同一份后缀映射；配置文件有独立图标，未知类型显示通用文件。
 struct GistFileIcon: View {
+    private static let configurationSuffixes: Set<String> = ["conf", "ini", "cfg"]
+    private static let fileLanguageOverrides = [
+        "jsx": "JavaScript", "tsx": "TypeScript", "html": "HTML", "css": "CSS",
+        "vue": "Vue", "sql": "SQL", "bat": "Batchfile", "cmd": "Batchfile", "ps1": "PowerShell",
+        "cpp": "C++", "hpp": "C++", "cc": "C++", "toml": "TOML", "xml": "XML",
+    ]
+
     let fileName: String
     let size: CGFloat
 
     var body: some View {
         let suffix = (fileName as NSString).pathExtension.lowercased()
-        if ["conf", "ini", "cfg"].contains(suffix) {
+        if Self.configurationSuffixes.contains(suffix) {
             RepoFileIcon(source: .system("slider.horizontal.3"), size: size)
         } else {
             RepoFileIcon(name: fileName, size: size)
         }
+    }
+
+    /// 卡片和图标取同一份首文件。缺少 GitHub 语言元数据时，从现有文件图标映射判断类型。
+    static func cardAccent(fileName: String, language: String?) -> Color {
+        let suffix = (fileName as NSString).pathExtension.lowercased()
+        if configurationSuffixes.contains(suffix) { return Color(nsColor: .systemIndigo) }
+
+        let reportedLanguage = language.flatMap {
+            ["", "text", "plain text"].contains($0.lowercased()) ? nil : $0
+        }
+        let fileLanguage = reportedLanguage ?? fileLanguageOverrides[suffix]
+            ?? RepoFileTypeIcon.technologyAssets[suffix].flatMap(LinguistLanguageCatalog.canonicalName(for:))
+        guard let fileLanguage else { return .secondary }
+        return LanguageColor.color(for: fileLanguage, fallback: LanguageIconResolver.color(for: fileLanguage))
     }
 }
 

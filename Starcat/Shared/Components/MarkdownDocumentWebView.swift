@@ -34,6 +34,9 @@ struct MarkdownDocumentWebView: View {
     let markdown: String
     var baseURL: URL? = nil
     var resourcePolicy: ReadmeResourcePolicy = .repository
+    /// 外层负责整页交接时可以接管骨架和入场，正文仍按自身文档身份等待 WebKit。
+    var presentsLoadingState = true
+    var onContentReady: ((String) -> Void)? = nil
 
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var document: Document?
@@ -44,6 +47,12 @@ struct MarkdownDocumentWebView: View {
         let id: String
         let source: String
         let html: String
+    }
+
+    private var readyDocumentID: String? {
+        guard let document, document.source == markdown,
+              renderedID == document.id || failedID == document.id else { return nil }
+        return document.id
     }
 
     var body: some View {
@@ -64,7 +73,9 @@ struct MarkdownDocumentWebView: View {
                         htmlFragment: document.html, documentID: document.id, baseURL: baseURL,
                         onDocumentReady: { id in
                             guard id == self.document?.id else { return }
-                            withAnimation(.easeOut(duration: reduceMotion ? 0.06 : 0.12)) { renderedID = id }
+                            withAnimation(presentsLoadingState ? .easeOut(duration: reduceMotion ? 0.06 : 0.12) : nil) {
+                                renderedID = id
+                            }
                         },
                         onDocumentFailed: { id in
                             if id == self.document?.id { failedID = id }
@@ -77,12 +88,16 @@ struct MarkdownDocumentWebView: View {
                     .accessibilityHidden(!isReady)
                 }
             }
-            if document?.source != markdown || (renderedID != document?.id && failedID != document?.id) {
+            if presentsLoadingState, readyDocumentID == nil {
                 ReadmeSkeletonView().transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
+        .onChange(of: readyDocumentID, initial: true) { _, readyID in
+            guard let readyID, readyID == document?.id else { return }
+            onContentReady?(markdown)
+        }
         .task(id: markdown) {
             let source = markdown
             let html = await Self.render(source)

@@ -126,9 +126,8 @@ struct KnowledgeProfileFactsTests {
         #expect(try await notes.find(repoId: 1)?.content == "third")
     }
 
-    @Test("自然年样例与洞察同源，历史包括已取消的仓库，分类冻结，分享只出计数")
-    func annualFixture() async throws {
-        let database = try InMemoryDatabaseManager(userId: 42)
+    /// 内存画像和真正落盘的年度报告都使用同一组写入，避免两套 fixture 各自证明自己的数字。
+    static func seedAnnualFixture(in database: any DatabaseManaging) async throws {
         try await database.insertRepoFixture(id: 1)
         try await database.insertRepoFixture(id: 2, name: "private-project")
         let ledger = GRDBUserRepoActivityRepository(database: database)
@@ -158,6 +157,12 @@ struct KnowledgeProfileFactsTests {
                 INSERT INTO starred_repos(repo_id,user_id,starred_at) VALUES(1,42,'2025-07-01T00:00:00Z');
                 """)
         }
+    }
+
+    @Test("自然年样例与洞察同源，历史包括已取消的仓库，分类冻结，分享只出计数")
+    func annualFixture() async throws {
+        let database = try InMemoryDatabaseManager(userId: 42)
+        try await Self.seedAnnualFixture(in: database)
         let provider = KnowledgeProfileFactsProvider(database: database)
         let zone = try #require(TimeZone(identifier: "Asia/Shanghai"))
         let cutoff = try date("2026-01-01T00:00:00Z")

@@ -181,6 +181,8 @@ final class AppDependencies {
     let knowledgeBaseMetadataSnapshotCache = KnowledgeBaseMetadataSnapshotCache()
     /// 洞察中栏与详情栏共用的实时 SQLite 快照 Provider。
     let myInsightsSnapshotProvider: any MyInsightsSnapshotProviding
+    /// 账号年报读取和主动生成共享同一服务，快照随用户库保存。
+    let annualReports: AnnualReportService
     /// 仓库洞察远端数据集的 SQLite SWR 缓存。
     let repositoryInsightsCache: any RepositoryInsightsCaching
     /// 仓库 Star 历史的本地优先合并仓库；公开远端与本机精确点在此统一。
@@ -963,6 +965,9 @@ final class AppDependencies {
 
         let api = GitHubAPIClient()
         self.apiClient = api
+        self.annualReports = AnnualReportService(database: db) { accountID, range in
+            try await api.annualContributions(accountID: accountID, range: range)
+        }
 
         let oauth: any GithubOAuthServiceProtocol
         if Self.useMockOAuth {
@@ -2127,6 +2132,7 @@ final class AppDependencies {
     func switchUserDatabase(to userId: Int64?) async throws {
         let previousUserId = database.currentUserId
         if previousUserId != userId {
+            await annualReports.resetForAccountChange()
             await repoShareTaskStore.resetForAccountChange()
             await repoSkillStore.resetForAccountChange()
             await RepoFileTreeSessionCache.shared.reset()

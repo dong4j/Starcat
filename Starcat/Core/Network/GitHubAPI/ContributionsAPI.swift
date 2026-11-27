@@ -53,74 +53,91 @@ extension GitHubAPIClient {
     /// - Returns: 贡献草坪结构（含总数 + 53 周快照）。
     /// - Throws: `NetworkError`；token 失效 → 401 → 触发集中式登出回调。
     func contributionCalendar(login: String) async throws -> ContributionCalendarPayload {
-        // 注意：GraphQL schema 中 `weekday` 是 0=Sunday ~ 6=Saturday，与系统 Calendar 不同。
-        // UI 渲染时把第一行（weekday=0）放在最上面，与 GitHub 主页布局一致。
-        let query = """
-        query($login: String!) {
-          user(login: $login) {
-            contributionsCollection {
-              totalCommitContributions
-              totalIssueContributions
-              totalPullRequestContributions
-              totalPullRequestReviewContributions
-              totalRepositoryContributions
-              contributionCalendar {
-                totalContributions
-                weeks {
-                  contributionDays {
-                    date
-                    contributionCount
-                    contributionLevel
-                    weekday
-                  }
-                }
-              }
-            }
-          }
-        }
-        """
-
-        // 用 Decodable 嵌套 struct 而非 [String: Any] 字典：自动校验字段名，
-        // 字段缺失时立刻报 decodingError，比 runtime 取 dict 安全得多。
         struct Response: Decodable {
             let user: UserNode?
-            struct UserNode: Decodable {
-                let contributionsCollection: CollectionNode
-                struct CollectionNode: Decodable {
-                    let totalCommitContributions: Int
-                    let totalIssueContributions: Int
-                    let totalPullRequestContributions: Int
-                    let totalPullRequestReviewContributions: Int
-                    let totalRepositoryContributions: Int
-                    let contributionCalendar: CalendarNode
-
-                    struct CalendarNode: Decodable {
-                        let totalContributions: Int
-                        let weeks: [ContributionWeek]
-                    }
-                }
-            }
+            struct UserNode: Decodable { let contributionsCollection: ContributionCollectionDTO }
         }
-
         let resp = try await graphql(
-            query: query,
-            variables: ["login": login],
-            as: Response.self
+            query: """
+            query($login: String!) {
+              user(login: $login) { contributionsCollection { \(Self.calendarFields) } }
+            }
+            """, variables: ["login": login], as: Response.self
         )
         guard let collection = resp.user?.contributionsCollection else {
             throw NetworkError.notFound
         }
-        return ContributionCalendarPayload(
-            totalContributions: collection.contributionCalendar.totalContributions,
-            weeks: collection.contributionCalendar.weeks,
-            activityStats: ContributionActivityStats(
-                commits: collection.totalCommitContributions,
-                issues: collection.totalIssueContributions,
-                pullRequests: collection.totalPullRequestContributions,
-                reviews: collection.totalPullRequestReviewContributions,
-                repositories: collection.totalRepositoryContributions
-            )
+        return collection.calendar
+    }
+
+    /// 年报属于当前账号。核对 viewer 的数值 ID 后才允许把返回的贡献写进该账号的报告。
+    func annualContributions(accountID: Int64, range: ClosedRange<Date>) async throws -> AnnualGitHubContributions {
+        struct Response: Decodable {
+            let viewer: Viewer
+            struct Viewer: Decodable {
+                let databaseId: Int64
+                let contributionsCollection: ContributionCollectionDTO
+            }
+        }
+        let response = try await graphql(
+            query: """
+            query($from: DateTime!, $to: DateTime!) {
+              viewer {
+                databaseId
+                contributionsCollection(from: $from, to: $to) {
+                  startedAt endedAt restrictedContributionsCount
+                  \(Self.calendarFields)
+                }
+              }
+            }
+            """,
+            variables: ["from": range.lowerBound.ISO8601Format(), "to": range.upperBound.ISO8601Format()],
+            as: Response.self,
+            classifyErrors: { errors in
+                if errors.contains(where: { $0.type == "RATE_LIMITED" }) { return AnnualContributionFailure.rateLimited }
+                if errors.contains(where: { $0.type == "FORBIDDEN" }) { return AnnualContributionFailure.accessDenied }
+                return nil
+            }
         )
+        guard response.viewer.databaseId == accountID else { throw KnowledgeProfileFactsProvider.QueryError.accountChanged }
+        let collection = response.viewer.contributionsCollection
+        guard let started = collection.startedAt.flatMap({ try? Date.ISO8601FormatStyle().parse($0) }),
+              let ended = collection.endedAt.flatMap({ try? Date.ISO8601FormatStyle().parse($0) }),
+              started <= ended, range.contains(started), range.contains(ended),
+              let restricted = collection.restrictedContributionsCount else { throw NetworkError.invalidResponse }
+        return AnnualGitHubContributions(
+            requested: range, returned: started...ended, restrictedCount: restricted, calendar: collection.calendar
+        )
+    }
+
+    /// 侧栏沿用 GitHub 默认窗口，年报显式指定窗口。两者读取相同的日期标签与五类计数。
+    private static let calendarFields = """
+    totalCommitContributions totalIssueContributions totalPullRequestContributions
+    totalPullRequestReviewContributions totalRepositoryContributions
+    contributionCalendar {
+      totalContributions
+      weeks { contributionDays { date contributionCount contributionLevel weekday } }
+    }
+    """
+
+    private struct ContributionCollectionDTO: Decodable {
+        let totalCommitContributions, totalIssueContributions, totalPullRequestContributions: Int
+        let totalPullRequestReviewContributions, totalRepositoryContributions: Int
+        let startedAt, endedAt: String?
+        let restrictedContributionsCount: Int?
+        let contributionCalendar: CalendarNode
+
+        struct CalendarNode: Decodable {
+            let totalContributions: Int
+            let weeks: [ContributionWeek]
+        }
+
+        var calendar: ContributionCalendarPayload {
+            .init(totalContributions: contributionCalendar.totalContributions, weeks: contributionCalendar.weeks,
+                  activityStats: .init(commits: totalCommitContributions, issues: totalIssueContributions,
+                                       pullRequests: totalPullRequestContributions, reviews: totalPullRequestReviewContributions,
+                                       repositories: totalRepositoryContributions))
+        }
     }
 
     static let contributionActivityBatchSize = 14

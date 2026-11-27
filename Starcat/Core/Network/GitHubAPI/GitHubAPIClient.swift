@@ -263,7 +263,8 @@ actor GitHubAPIClient {
         query: String,
         variables: [String: Any] = [:],
         as type: T.Type = T.self,
-        allowPartialData: Bool = false
+        allowPartialData: Bool = false,
+        classifyErrors: (@Sendable ([GraphQLError]) -> (any Error)?)? = nil
     ) async throws -> T {
         // GraphQL 请求体格式：{ "query": "...", "variables": {...} }。
         // 用 JSONSerialization 而不是 Encodable，因为 variables 是异构字典（值类型混合）。
@@ -303,6 +304,7 @@ actor GitHubAPIClient {
                 fields: ["errorCount": .integer(errs.count), "allowPartial": .boolean(allowPartialData)]))
             // fork compare 允许带着 warning 继续解 data；mutation 仍把 errors 当失败。
             if !allowPartialData {
+                if let error = classifyErrors?(errs) { throw error }
                 throw NetworkError.clientError(statusCode: 400, message: combined)
             }
         }
@@ -735,4 +737,6 @@ private struct GraphQLErrorEnvelope: Decodable {
 
 struct GraphQLError: Decodable {
     let message: String
+    /// 即使 HTTP 为 200，GitHub 仍可通过此字段区分限流与权限不足。
+    let type: String?
 }

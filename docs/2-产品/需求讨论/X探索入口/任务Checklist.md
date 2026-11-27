@@ -32,6 +32,7 @@
   -only-testing:StarcatTests/StarcatMCPPublicCapabilityTests -only-testing:StarcatTests/ReadmeWebViewTests"
   ```
 
+- 自审修复 `ae714450` 移除了初始化期间跳过复查的界面守卫，网络请求仍由仓储按服务去重。以同一份源码运行上述各套件和 `TagGraphTransportTests`，61 项、8 个 Suite 通过，日志为 `build/x-projects-coordinator-tests.log`。
 - 大目录 fixture 为 2,000 仓库、4,000 条证据，首批解码并交付 20 张卡片的 DTO，继续读取第 21–40 条并保留当前选择。进入本地查询至列表模型赋值两次分别为 6.50 ms、6.44 ms。实机首次可见帧、快速滚底和 README 就绪时间待测。
 - Discovery `9ec9418` 使用 Go 1.26.11 运行 `go test ./internal/xprojects ./internal/handler ./server`、`go test -race ./...`、`go vet ./...`、`go build ./...`，全部通过。测试上游为本机回环。日志 `build/x-projects-discovery.log`。
 - 聚合在本机 `go.work` 装配下运行 `go test ./cmd/server ./internal/gateway`，两个包通过。`go list -m -f '{{.Path}} {{.Dir}}'` 确认 Discovery 实际来自隔离 clone。日志 `build/x-projects-gateway.log`。

@@ -1699,6 +1699,7 @@ struct SidebarView: View {
         Section {
             activityCategoryRow(.notification)
             activityCategoryRow(.undoStar)
+            activityCategoryRow(.gist)
 
             if activityCategoriesExpanded {
                 ForEach(activityLeafCategories) { category in
@@ -1744,7 +1745,7 @@ struct SidebarView: View {
     /// `.all` 只隐藏入口，不删除聚合逻辑；时间线作为 Activity 的默认常驻入口。
     private var activityLeafCategories: [ActivityCategory] {
         ActivityCategory.allCases.filter {
-            $0 != .all && $0 != .notification && $0 != .undoStar
+            $0 != .all && $0 != .notification && $0 != .undoStar && $0 != .gist
         }
     }
 
@@ -1791,6 +1792,7 @@ struct SidebarView: View {
 
     /// Activity 行右侧数量。nil 表示对应数据源尚未加载，sidebar 保持空白。
     private func activityCategoryCount(for category: ActivityCategory) -> Int? {
+        if category == .gist { return dependencies.gistWorkspace.ownedCount }
         return dependencies.activityCategoryCountService.count(for: category)
     }
 

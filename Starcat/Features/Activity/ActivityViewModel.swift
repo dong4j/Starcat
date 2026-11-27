@@ -724,7 +724,7 @@ final class ActivityViewModel {
             if events != nil { snapshot.recordLoaded([.following]) }
             if announcements != nil { snapshot.recordLoaded([.announcement]) }
             await publishPrimeSnapshot(snapshot)
-        case .notification:
+        case .notification, .gist:
             // 时间线有自己的 SQLite 数据路径，不进 Activity 旧聚合 allItems。
             return
         }

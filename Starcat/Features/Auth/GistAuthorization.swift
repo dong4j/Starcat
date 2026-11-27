@@ -57,10 +57,9 @@ final class GistAuthorization {
 
     func cancel() {
         finish()
+        error = nil
         webSession.cancel()
     }
-
-    func clearError() { error = nil }
 
     private func begin() -> UUID? {
         guard attempt == nil else { return nil }
@@ -153,9 +152,10 @@ final class GistAuthorization {
 
     private func fail(_ error: any Error, attempt: UUID) {
         guard self.attempt == attempt else { return }
-        let cancelled = error is CancellationError
-            || (error as? WebAuthenticationSessionError) == .cancelled
-            || { if case GithubOAuthError.userDeclined = error { return true }; return false }()
+        let declined: Bool
+        if case GithubOAuthError.userDeclined = error { declined = true }
+        else { declined = false }
+        let cancelled = error is CancellationError || (error as? WebAuthenticationSessionError) == .cancelled || declined
         finish()
         self.error = cancelled ? nil : (error as? GistError ?? .rejected)
     }

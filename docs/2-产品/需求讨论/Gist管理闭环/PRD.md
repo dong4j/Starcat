@@ -51,4 +51,4 @@ Gist 管理在 Starcat 主窗口完成。左栏保留活动导航，中栏提供
 | G-A5 | 滚动翻页、快速选行、A→B→A 切换账号及离线重启后，列表、详情和已缓存正文仍属于当前账号和选择。明暗主题、键盘、减少动态效果走查通过。 |
 | G-A6 | 以公共接口完成 list/detail/search、一次显式刷新和 CRUD/Star 循环。验证关闭本地写入时远端写动作被拒绝，拒绝后 GitHub 状态可回读。 |
 
-Secret 是 GitHub 的可见性选项，持有链接的人可以访问。创建 Sheet 和详情应使用同一术语。见[GitHub Gist 可见性](https://docs.github.com/en/get-started/writing-on-github/editing-and-sharing-content-with-gists/creating-gists)。
+Secret 是 GitHub 的可见性选项，持有链接的人可以访问。Starcat 在创建时提供 Secret 和公开两种选项，编辑时展示已有可见性，遵循更新 Gist 的 REST 字段范围。GitHub 网站另有将 Secret Gist 转为公开的操作。[GitHub Gist 可见性](https://docs.github.com/en/get-started/writing-on-github/editing-and-sharing-content-with-gists/creating-gists) · [Gist REST 更新接口](https://docs.github.com/en/rest/gists/gists#update-a-gist)

@@ -59,6 +59,11 @@ enum StarcatMCPPublicCatalog {
         "offset": .object(["type": .string("integer"), "minimum": .int(0), "default": .int(0)])
     ]
     static let preview: [String: Value] = ["dry_run": .object(["type": .string("boolean"), "default": .bool(true)])]
+    private static let annualKey = ["year": integer(1, 9999), "time_zone": string()]
+    private static let annualSelection = annualKey.merging(["metrics": .object([
+        "type": .string("array"), "maxItems": .int(3),
+        "items": string(AnnualReportPublicSummary.Metric.allCases.map(\.rawValue))
+    ])]) { _, new in new }
     static let ids: Value = .object([
         "type": .string("array"), "items": integer(1, Int.max), "minItems": .int(1), "maxItems": .int(30)
     ])
@@ -130,11 +135,14 @@ enum StarcatMCPPublicCatalog {
         .init(name: "list_annual_reports", summary: "List saved years and time zones for the current account, without generating or fetching.", properties: pagination),
         .init(name: "get_annual_report", summary: "Read a saved personal annual report. Summary includes history coverage. Days, events and repositories are paged; a cache miss stays offline.", properties: pagination.merging([
             "year": integer(1, 9999), "time_zone": string(),
-            "section": string(["summary", "days", "months", "quarters", "events", "repositories"])
+            "section": string(["summary", "days", "months", "quarters", "events", "repositories", "interpretation"])
         ]) { _, new in new }, required: ["year", "time_zone"]),
         .init(name: "generate_annual_report", summary: "Preview or generate a local personal report using GitHub and the current account's dated activity. Poll the task, then read the saved report.", properties: preview.merging([
             "year": integer(1, 9999), "time_zone": string()
         ]) { _, new in new }, required: ["year", "time_zone"], permission: "write", network: "github", task: true),
+        .init(name: "get_public_annual_report", summary: "Preview only the selected public totals and coverage from a saved report, including an empty selection.", properties: annualSelection, required: ["year", "time_zone"]),
+        .init(name: "interpret_annual_report", summary: "Preview or request AI observations for a saved report using only aggregate evidence. Execution requires consent. Read the interpretation section after completion.", properties: annualKey.merging(preview) { _, new in new }.merging(["consent": boolean]) { _, new in new }, required: ["year", "time_zone"], permission: "write", network: "configured_ai", task: true),
+        .init(name: "export_public_annual_report", summary: "Preview or render the selected public cover as PNG or JSON. Read the resulting artifact with read_export_chunk.", properties: annualSelection.merging(preview) { _, new in new }.merging(["format": string(["png", "json"])]) { _, new in new }, required: ["year", "time_zone", "format"], permission: "write", task: true),
         .init(name: "get_public_settings", summary: "Read non-secret integration settings and channel information.", properties: [:]),
         .init(name: "get_repo_health", summary: "Read the cached health snapshot without refreshing or fetching.", properties: selector),
         .init(name: "get_repo_security", summary: "Read the cached OpenSSF snapshot without fetching.", properties: selector),

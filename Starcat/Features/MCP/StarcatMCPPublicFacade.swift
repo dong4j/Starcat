@@ -90,7 +90,8 @@ final class StarcatMCPPublicFacade {
         let offset = arguments["offset"]?.intValue ?? 0
         let dryRun = arguments["dry_run"]?.boolValue ?? true
         switch name {
-        case "list_annual_reports", "get_annual_report", "generate_annual_report":
+        case "list_annual_reports", "get_annual_report", "generate_annual_report", "get_public_annual_report",
+             "interpret_annual_report", "export_public_annual_report":
             return try await annualReportOperation(name, arguments: arguments, service: app.annualReports)
         case "get_public_settings":
             return .object([
@@ -715,6 +716,46 @@ final class StarcatMCPPublicFacade {
         let saved = try await service.saved(key)
         try checkSession()
         guard let saved else { return cached(nil) }
+        if name == "get_public_annual_report" || name == "export_public_annual_report" {
+            let metrics = Set(arguments["metrics"]?.arrayValue?.compactMap {
+                $0.stringValue.flatMap(AnnualReportPublicSummary.Metric.init(rawValue:))
+            } ?? AnnualReportPublicSummary.Metric.allCases)
+            let summary = AnnualReportPublicSummary(report: saved, metrics: metrics)
+            let publicValue = try StarcatMCPJSON.value(summary)
+            if name == "get_public_annual_report" { return cached(publicValue) }
+            if arguments["dry_run"]?.boolValue != false { return preview(name, target: publicValue) }
+            guard let format = arguments["format"]?.stringValue, ["png", "json"].contains(format) else {
+                throw StarcatMCPError.invalidArguments("Choose png or json.")
+            }
+            pruneDiagnosticExports()
+            let locale = LocaleStore.shared.selection.effectiveLocale
+            return try tasks.start(kind: name) {
+                try checkSession()
+                let bytes = try format == "png" ? AnnualReportCover.png(summary, locale: locale) : JSONEncoder().encode(summary)
+                try Task.checkCancellation()
+                let id = UUID().uuidString.lowercased()
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("starcat-annual-\(id).\(format)")
+                try bytes.write(to: url, options: .atomic)
+                self.diagnosticExports[id] = (url, Date())
+                return .object(["artifact_id": .string(id), "filename": .string("Starcat-\(year).\(format)"),
+                                "bytes": .int(bytes.count), "retention_seconds": .int(3600)])
+            }
+        }
+        if name == "interpret_annual_report" {
+            let input = AnnualReportInterpretation.Input(saved)
+            if arguments["dry_run"]?.boolValue != false { return preview(name, target: try StarcatMCPJSON.value(input)) }
+            guard arguments["consent"]?.boolValue == true else {
+                throw StarcatMCPError.invalidArguments("Explicit consent is required to send aggregate facts to the configured model.")
+            }
+            guard let client = dependencies?.repoAIInsightService else { throw StarcatMCPError.unsupported("AI service unavailable.") }
+            let language = LocaleStore.shared.selection.effectiveLocale.identifier(.bcp47)
+            return try tasks.start(kind: name) {
+                _ = try await service.interpret(key, generatedAt: saved.generatedAt, locale: language) {
+                    try await client.generateAnnualReportInterpretation($0, locale: language)
+                }
+                return .object(["year": .int(year), "time_zone": .string(zone.identifier)])
+            }
+        }
         let facts = saved.knowledge
         func evidencePage<Item>(_ rows: [Item], transform: (Item) throws -> Value) rethrows -> Value {
             let slice = try rows.dropFirst(offset).prefix(limit + 1).map(transform)
@@ -723,6 +764,9 @@ final class StarcatMCPPublicFacade {
             return .object(page)
         }
         switch arguments["section"]?.stringValue ?? "summary" {
+        case "interpretation":
+            return cached(.object(["facts": try StarcatMCPJSON.value(AnnualReportInterpretation.Input(saved)),
+                                   "interpretation": try saved.interpretation.map(StarcatMCPJSON.value) ?? .null]))
         case "repositories": return try evidencePage(facts.repositories, transform: StarcatMCPJSON.value)
         case "events": return try evidencePage(facts.events, transform: StarcatMCPJSON.value)
         case "days":

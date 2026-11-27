@@ -116,7 +116,7 @@ struct AnnualReportTests {
     func publicCoverAndArtifacts() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let (_, report, _) = try await readingFixture(root)
+        let (service, report, database) = try await readingFixture(root)
         let selected = AnnualReportPublicSummary(report: report, metrics: [.starActions])
         let object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(selected)) as? [String: Any])
         #expect(Set(object.keys) == ["year","starActions","starCoverage"] && object["starActions"] as? Int == 3)
@@ -131,6 +131,25 @@ struct AnnualReportTests {
         #expect(props[kCGImagePropertyGPSDictionary as String] == nil)
         #expect(props[kCGImagePropertyIPTCDictionary as String] == nil)
         for secret in ["private-project", "local AI", "secret body"] { #expect(!props.description.contains(secret)) }
+        let facade = StarcatMCPPublicFacade(database: database, signedInUserID: { 42 })
+        defer { for item in facade.diagnosticExports.values { try? FileManager.default.removeItem(at: item.url) } }
+        let args: [String: Value] = ["year": .int(2025), "time_zone": .string("Asia/Shanghai"), "metrics": .array([.string("starActions")])]
+        let preview = try await facade.annualReportOperation("get_public_annual_report", arguments: args, service: service)
+        #expect(preview.objectValue?["data"]?.objectValue?["starActions"]?.intValue == 3)
+        #expect(preview.objectValue?["data"]?.objectValue?["reposWithWriting"] == nil)
+        let input = try await facade.annualReportOperation("interpret_annual_report", arguments: args, service: service)
+        #expect(input.objectValue?["dry_run"]?.boolValue == true)
+        await #expect(throws: StarcatMCPError.self) {
+            _ = try await facade.annualReportOperation("interpret_annual_report",
+                arguments: args.merging(["dry_run": .bool(false)]) { _, new in new }, service: service)
+        }
+        let job = try await facade.annualReportOperation("export_public_annual_report", arguments:
+            args.merging(["dry_run": .bool(false), "format": .string("json")]) { _, new in new }, service: service)
+        let id = try #require(job.objectValue?["task_id"]?.stringValue)
+        for _ in 0..<500 where facade.tasks.isActive(id: id) { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(try facade.tasks.status(id: id).objectValue?["state"]?.stringValue == "succeeded")
+        let file = try #require(facade.diagnosticExports.values.first?.url)
+        #expect(try JSONDecoder().decode(AnnualReportPublicSummary.self, from: Data(contentsOf: file)) == selected)
     }
 
     @Test("上海和 UTC 复用同份重复收藏样例，季度主题及有日期的行动可以追溯")

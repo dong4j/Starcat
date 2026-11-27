@@ -29,16 +29,16 @@ class FixtureHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path == "/healthz":
-            self.send_json({"status": "ok"}, encode=False)
+            self.send_json({"status": "ok"})
             return
         if self.path == "/api/v1/ping":
-            self.send_json({"status": "ok", "version": "fixture"}, encode=False)
+            self.send_json({"schema_version": 1, "data": {"status": "ok", "version": "fixture"}})
             return
         if not self._authorized():
-            self.send_json({"error": {"code": "UNAUTHORIZED", "message": "Invalid API key"}}, status=401, encode=False)
+            self.send_error(401, "UNAUTHORIZED", "Invalid API key")
             return
         if self.path == "/api/v1/discovery/x-projects/bulk":
-            self.send_json(self.catalog, raw=True)
+            self.send_body(self.catalog)
             return
         prefix = "/api/v1/discovery/x-projects/repos/"
         path = urlparse(self.path).path
@@ -49,29 +49,26 @@ class FixtureHandler(BaseHTTPRequestHandler):
                 revision = int(self._query("revision", required=True) or "0")
             except ValueError:
                 self.send_json(
-                    {"error": {"code": "INVALID_ARGUMENTS", "message": "Repository ID and revision must be positive"}},
+                    {"schema_version": 1, "error": {"code": "INVALID_ARGUMENTS", "message": "Repository ID and revision must be positive"}},
                     status=400,
-                    encode=False,
                 )
                 return
             if revision != 1:
                 self.send_json(
-                    {"error": {"code": "X_PROJECTS_REVISION_CHANGED", "message": "Reload the catalog"}},
+                    {"schema_version": 1, "error": {"code": "X_PROJECTS_REVISION_CHANGED", "message": "Reload the catalog"}},
                     status=409,
-                    encode=False,
                 )
                 return
             body = self.sources.get(repo_id)
             if body is None:
                 self.send_json(
-                    {"error": {"code": "X_PROJECTS_NOT_FOUND", "message": "Repository is not in this catalog"}},
+                    {"schema_version": 1, "error": {"code": "X_PROJECTS_NOT_FOUND", "message": "Repository is not in this catalog"}},
                     status=404,
-                    encode=False,
                 )
                 return
-            self.send_json(body, raw=True)
+            self.send_body(body)
             return
-        self.send_json({"error": {"code": "NOT_FOUND", "message": "Unknown endpoint"}}, status=404, encode=False)
+        self.send_json({"schema_version": 1, "error": {"code": "NOT_FOUND", "message": "Unknown endpoint"}}, status=404)
 
     def _authorized(self) -> bool:
         header = self.headers.get("Authorization", "")
@@ -84,14 +81,15 @@ class FixtureHandler(BaseHTTPRequestHandler):
             return values[0]
         return None if required else ""
 
-    def send_json(
-        self, value: Any | bytes, status: int = 200, encode: bool = True, raw: bool = False
-    ) -> None:
-        body = value if isinstance(value, bytes) else json.dumps(value).encode("utf-8")
-        if not raw:
-            body = json.dumps({"schema_version": 1, "data": value}).encode("utf-8")
+    def send_json(self, value: Any, status: int = 200) -> None:
+        self.send_body(json.dumps(value).encode("utf-8"), status=status)
+
+    def send_error(self, status: int, code: str, message: str) -> None:
+        self.send_json({"schema_version": 1, "error": {"code": code, "message": message}}, status=status)
+
+    def send_body(self, body: bytes, status: int = 200) -> None:
         etag = "W/\"" + hashlib.sha256(body).hexdigest() + "\""
-        if self.headers.get("If-None-Match", "").strip() in {"*", etag}:
+        if status == 200 and self.headers.get("If-None-Match", "").strip() in {"*", etag}:
             self.send_response(304)
             self.send_header("ETag", etag)
             self.end_headers()

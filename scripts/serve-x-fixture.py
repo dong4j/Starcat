@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
 import json
 import os
@@ -76,7 +75,8 @@ class FixtureHandler(BaseHTTPRequestHandler):
 
     def _authorized(self) -> bool:
         header = self.headers.get("Authorization", "")
-        return header == "Bearer starcat-local-fixture" or "starcat-local-fixture" in self.api_keys
+        token = header.removeprefix("Bearer ").strip()
+        return token in self.api_keys
 
     def _query(self, name: str, *, required: bool = False) -> str | None:
         values = parse_qs(urlparse(self.path).query).get(name, [])

@@ -142,6 +142,43 @@ enum DatabaseMigrations {
         registerV27(into: &migrator)
         registerV28(into: &migrator)
         registerV29(into: &migrator)
+        registerV30(into: &migrator)
+    }
+
+    /// 集合、详情元数据和可读取正文各自存放。多个集合可引用同一个 Gist，
+    /// 并在确认远端删除时与正文一起从当前账号数据库清理。
+    private static func registerV30(into migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("v30-gist-cache") { db in
+            try db.execute(sql: """
+                CREATE TABLE gist_documents (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    is_public INTEGER NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    search_text TEXT NOT NULL,
+                    summary BLOB NOT NULL,
+                    detail BLOB,
+                    fetched_at REAL
+                );
+                CREATE TABLE gist_memberships (
+                    collection TEXT NOT NULL,
+                    gist_id TEXT NOT NULL REFERENCES gist_documents(id) ON DELETE CASCADE,
+                    sync_id TEXT,
+                    PRIMARY KEY (collection, gist_id)
+                );
+                CREATE TABLE gist_file_texts (
+                    gist_id TEXT NOT NULL REFERENCES gist_documents(id) ON DELETE CASCADE,
+                    name TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    search_text TEXT NOT NULL,
+                    PRIMARY KEY (gist_id, name)
+                );
+                CREATE TABLE gist_collection_state (
+                    collection TEXT PRIMARY KEY NOT NULL,
+                    refreshed_at REAL,
+                    complete INTEGER NOT NULL
+                );
+                """)
+        }
     }
 
     /// GitHub can assign an old path to a different ID. Keep both records and all

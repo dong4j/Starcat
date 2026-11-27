@@ -7,6 +7,7 @@
 
 import Foundation
 import GRDB
+import MCP
 import Testing
 @testable import Starcat
 
@@ -110,6 +111,38 @@ struct AnnualReportTests {
         try #require(daylight.count == 4)
         #expect(daylight[2].window.start == (try instant("2024-03-01T05:00:00Z")))
         #expect(daylight[2].window.end == (try instant("2024-04-01T04:00:00Z")))
+    }
+
+    @MainActor
+    @Test("公共入口预览不生成，执行后同一报告可分页读回")
+    func publicReadAndGenerate() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let database = try DatabaseManager(userId: 42, basePathOverride: root)
+        try await KnowledgeProfileFactsTests.seedAnnualFixture(in: database)
+        let service = connected(database)
+        let tasks = StarcatMCPTaskStore()
+        let facade = StarcatMCPPublicFacade(database: database, signedInUserID: { 42 }, tasks: tasks)
+        let query: [String: Value] = ["year": .int(2025), "time_zone": .string("Asia/Shanghai")]
+        let preview = try await facade.annualReportOperation("generate_annual_report", arguments: query, service: service)
+        #expect(preview.objectValue?["dry_run"]?.boolValue == true)
+        let miss = try await facade.annualReportOperation("get_annual_report", arguments: query, service: service)
+        #expect(miss.objectValue?["cache_hit"]?.boolValue == false)
+        let job = try await facade.annualReportOperation("generate_annual_report",
+            arguments: query.merging(["dry_run": .bool(false)]) { _, new in new }, service: service)
+        let id = try #require(job.objectValue?["task_id"]?.stringValue)
+        for _ in 0..<500 where tasks.isActive(id: id) { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(try tasks.status(id: id).objectValue?["state"]?.stringValue == "succeeded")
+        let result = try await facade.annualReportOperation("get_annual_report", arguments: query, service: service)
+        let data = try #require(result.objectValue?["data"]?.objectValue)
+        #expect(data["counts"]?.objectValue?["starActions"]?.intValue == 3)
+        #expect(data["github"]?.objectValue?["total"]?.intValue == 0)
+        let page = try await facade.annualReportOperation("get_annual_report",
+            arguments: query.merging(["section": .string("events"), "limit": .int(1)]) { _, new in new }, service: service)
+        #expect(page.objectValue?["items"]?.arrayValue?.count == 1 && page.objectValue?["next_offset"]?.intValue == 1)
+        let specs = StarcatMCPPublicCatalog.specs
+        #expect(specs.first { $0.name == "get_annual_report" }?.permission == "read")
+        #expect(specs.first { $0.name == "generate_annual_report" }?.permission == "write")
     }
 
     @Test("切换账号后迟到的响应不能生成文件，重新登录原账号也不会复活旧请求")

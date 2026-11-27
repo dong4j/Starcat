@@ -127,6 +127,14 @@ enum StarcatMCPPublicCatalog {
     ]
 
     private static let commonSpecs: [StarcatMCPPublicSpec] = [
+        .init(name: "list_annual_reports", summary: "List saved years and time zones for the current account, without generating or fetching.", properties: pagination),
+        .init(name: "get_annual_report", summary: "Read a saved personal annual report. Summary includes history coverage. Days, events and repositories are paged; a cache miss stays offline.", properties: pagination.merging([
+            "year": integer(1, 9999), "time_zone": string(),
+            "section": string(["summary", "days", "months", "quarters", "events", "repositories"])
+        ]) { _, new in new }, required: ["year", "time_zone"]),
+        .init(name: "generate_annual_report", summary: "Preview or generate a local personal report using GitHub and the current account's dated activity. Poll the task, then read the saved report.", properties: preview.merging([
+            "year": integer(1, 9999), "time_zone": string()
+        ]) { _, new in new }, required: ["year", "time_zone"], permission: "write", network: "github", task: true),
         .init(name: "get_public_settings", summary: "Read non-secret integration settings and channel information.", properties: [:]),
         .init(name: "get_repo_health", summary: "Read the cached health snapshot without refreshing or fetching.", properties: selector),
         .init(name: "get_repo_security", summary: "Read the cached OpenSSF snapshot without fetching.", properties: selector),

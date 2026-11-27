@@ -90,6 +90,8 @@ final class StarcatMCPPublicFacade {
         let offset = arguments["offset"]?.intValue ?? 0
         let dryRun = arguments["dry_run"]?.boolValue ?? true
         switch name {
+        case "list_annual_reports", "get_annual_report", "generate_annual_report":
+            return try await annualReportOperation(name, arguments: arguments, service: app.annualReports)
         case "get_public_settings":
             return .object([
                 "channel": .string(DistributionChannel.current.rawValue),
@@ -668,6 +670,99 @@ final class StarcatMCPPublicFacade {
             "has_more": .bool(hasMore), "next_offset": hasMore ? .int(offset + limit) : .null,
             "network_used": .bool(false)
         ])
+    }
+
+    /// 三个入口共用正式报告文件。写权限由 `call` 检查，任务结果只返回状态，仓库和日格按页读。
+    func annualReportOperation(_ name: String, arguments: [String: Value], service: AnnualReportService) async throws -> Value {
+        guard let userID = signedInUserID() else {
+            throw StarcatPublicCapabilityError(code: "AUTH_REQUIRED", message: "Sign in to Starcat first.")
+        }
+        func checkSession() throws {
+            try requireReadySession()
+            guard database.currentUserId == userID, signedInUserID() == userID else {
+                throw StarcatPublicCapabilityError(code: "SESSION_CHANGING", message: "The account database changed.")
+            }
+        }
+        try checkSession()
+        let limit = arguments["limit"]?.intValue ?? 20
+        let offset = arguments["offset"]?.intValue ?? 0
+        if name == "list_annual_reports" {
+            let keys = try await service.savedKeys(accountID: userID)
+            try checkSession()
+            return pageValues(keys.map { .object(["year": .int($0.year), "time_zone": .string($0.timeZone.identifier)]) },
+                              limit: limit, offset: offset)
+        }
+        guard let year = arguments["year"]?.intValue, (1...9999).contains(year),
+              let zone = arguments["time_zone"]?.stringValue.flatMap(TimeZone.init(identifier:)) else {
+            throw StarcatMCPError.invalidArguments("Specify a valid calendar year and time_zone.")
+        }
+        let key = AnnualReportSnapshot.Key(accountID: userID, year: year, timeZone: zone)
+        if name == "generate_annual_report" {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            guard year <= calendar.component(.year, from: Date()) else {
+                throw StarcatMCPError.invalidArguments("The report year has not started in this time zone.")
+            }
+            let target: Value = .object(["year": .int(year), "time_zone": .string(zone.identifier)])
+            if arguments["dry_run"]?.boolValue != false { return preview(name, target: target) }
+            return try tasks.start(kind: name) {
+                let result = try await service.generate(key)
+                return .object(["target": target, "generated_at": .string(result.report.generatedAt.ISO8601Format()),
+                                "classified_at": .string(result.report.knowledge.classifiedAt.ISO8601Format()),
+                                "retained_because": result.retainedBecause.map { .string($0.rawValue) } ?? .null])
+            }
+        }
+        let saved = try await service.saved(key)
+        try checkSession()
+        guard let saved else { return cached(nil) }
+        let facts = saved.knowledge
+        func evidencePage<Item>(_ rows: [Item], transform: (Item) throws -> Value) rethrows -> Value {
+            let slice = try rows.dropFirst(offset).prefix(limit + 1).map(transform)
+            var page = pageValues(slice, limit: limit, offset: offset, alreadyOffset: true).objectValue ?? [:]
+            page["cache_hit"] = .bool(true)
+            return .object(page)
+        }
+        switch arguments["section"]?.stringValue ?? "summary" {
+        case "repositories": return try evidencePage(facts.repositories, transform: StarcatMCPJSON.value)
+        case "events": return try evidencePage(facts.events, transform: StarcatMCPJSON.value)
+        case "days":
+            switch saved.github {
+            case let .available(source):
+                return evidencePage(source.calendar.days) { .object(["date": .string($0.date), "count": .int($0.contributionCount),
+                                                                      "level": .string($0.contributionLevel.rawValue)]) }
+            case let .unavailable(reason):
+                var page = pageValues([], limit: limit, offset: offset).objectValue ?? [:]
+                page["cache_hit"] = .bool(true)
+                page["unavailable_reason"] = .string(reason.rawValue)
+                return .object(page)
+            }
+        case "months", "quarters":
+            let periods = saved.periods(arguments["section"]?.stringValue == "months" ? .month : .quarter)
+            return try evidencePage(periods) { period in
+                .object(["start": .string(period.window.start.ISO8601Format()), "end_exclusive": .string(period.window.end.ISO8601Format()),
+                         "counts": try StarcatMCPJSON.value(period.shareCounts)])
+            }
+        case "summary":
+            let github: Value
+            switch saved.github {
+            case let .available(source):
+                github = .object(["state": .string("available"), "total": .int(source.calendar.totalContributions),
+                                  "activity": try StarcatMCPJSON.value(source.calendar.activityStats), "restricted": .int(source.restrictedCount),
+                                  "window_coverage": .string(source.requested == source.returned ? "complete" : "partial"),
+                                  "requested_from": .string(source.requested.lowerBound.ISO8601Format()), "requested_to": .string(source.requested.upperBound.ISO8601Format()),
+                                  "returned_from": .string(source.returned.lowerBound.ISO8601Format()), "returned_to": .string(source.returned.upperBound.ISO8601Format())])
+            case let .unavailable(reason):
+                github = .object(["state": .string("unavailable"), "reason": .string(reason.rawValue)])
+            }
+            return cached(.object(["year": .int(year), "time_zone": .string(zone.identifier), "rules_version": .int(facts.rulesVersion),
+                                   "generated_at": .string(saved.generatedAt.ISO8601Format()),
+                                   "format_version": .int(saved.formatVersion), "start": .string(facts.window.start.ISO8601Format()),
+                                   "end_exclusive": .string(facts.window.end.ISO8601Format()),
+                                   "cutoff": .string(facts.cutoff.ISO8601Format()), "classified_at": .string(facts.classifiedAt.ISO8601Format()),
+                                   "local_collection_started_at": .string(facts.localCollectionStartedAt.ISO8601Format()),
+                                   "counts": try StarcatMCPJSON.value(facts.shareCounts), "github": github]))
+        default: throw StarcatMCPError.invalidArguments("Unknown annual report section.")
+        }
     }
 
     /// 一次调用固定读取一个账户的数据库。分页边界以全量计数为准，最后一页没有游标。

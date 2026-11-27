@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "data": {
+    "complete": true,
+    "revision": 1,
+    "generated_at": "2026-11-27T04:00:00Z",
+    "total": 3,
+    "accounts": [
+      { "id": "801", "handle": "northcode" },
+      { "id": "802", "handle": "riverbuild" },
+      { "id": "803", "handle": "devstrand" }
+    ],
+    "repositories": [
+      {
+        "repo_id": 101, "full_name": "yuhuan-dev/antigravity-usage-monitor",
+        "owner": "yuhuan-dev", "name": "antigravity-usage-monitor",
+        "description": "Antigravity usage monitor", "language": "JavaScript",
+        "default_branch": "main", "stars": 245, "forks": 31, "watchers": 245, "open_issues": 3,
+        "topics": ["usage"], "platforms": [], "is_archived": false, "is_fork": false,
+        "release_download_count": 0, "reasons": [], "signals": [], "categories": [], "category_ranks": {}
+      },
+      {
+        "repo_id": 102, "full_name": "liutianba-X/antigravity-wallpaper",
+        "owner": "liutianba-X", "name": "antigravity-wallpaper",
+        "description": "Antigravity wallpaper", "language": "JavaScript",
+        "default_branch": "main", "stars": 128, "forks": 12, "watchers": 128, "open_issues": 1,
+        "topics": ["wallpaper"], "platforms": [], "is_archived": false, "is_fork": false,
+        "release_download_count": 0, "reasons": [], "signals": [], "categories": [], "category_ranks": {}
+      },
+      {
+        "repo_id": 103, "full_name": "example/widget",
+        "owner": "example", "name": "widget",
+        "description": "Fixture widget", "language": "TypeScript",
+        "default_branch": "main", "stars": 37, "forks": 5, "watchers": 37, "open_issues": 0,
+        "topics": [], "platforms": [], "is_archived": false, "is_fork": false,
+        "release_download_count": 0, "reasons": [], "signals": [], "categories": [], "category_ranks": {}
+      }
+    ],
+    "evidence_index": [
+      { "repo_id": 101, "post_id": "9007199254741021", "author_id": "802", "published_at": "2026-11-26T10:40:00Z" },
+      { "repo_id": 101, "post_id": "9007199254741017", "author_id": "801", "published_at": "2026-11-25T01:10:00Z" },
+      { "repo_id": 101, "post_id": "9007199254741014", "author_id": "803", "published_at": "2026-11-24T09:30:00Z" },
+      { "repo_id": 102, "post_id": "9007199254741020", "author_id": "801", "published_at": "2026-11-26T08:20:00Z" },
+      { "repo_id": 103, "post_id": "9007199254741019", "author_id": "803", "published_at": "2026-11-26T04:00:00Z" }
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "data": {
+    "complete": true,
+    "revision": 1,
+    "generated_at": "2026-11-27T04:00:00Z",
+    "repo_id": 101,
+    "sources": [
+      {
+        "repo_id": 101, "post_id": "9007199254741021", "author_id": "802",
+        "published_at": "2026-11-26T10:40:00Z", "author_handle": "riverbuild",
+        "url": "https://x.com/riverbuild/status/9007199254741021",
+        "link_kind": "repository", "verified_at": "2026-11-27T04:00:00Z"
+      },
+      {
+        "repo_id": 101, "post_id": "9007199254741017", "author_id": "801",
+        "published_at": "2026-11-25T01:10:00Z", "author_handle": "northcode",
+        "url": "https://x.com/northcode/status/9007199254741017",
+        "link_kind": "readme", "verified_at": "2026-11-27T04:00:00Z"
+      },
+      {
+        "repo_id": 101, "post_id": "9007199254741014", "author_id": "803",
+        "published_at": "2026-11-24T09:30:00Z", "author_handle": "devstrand",
+        "url": "https://x.com/devstrand/status/9007199254741014",
+        "link_kind": "release", "verified_at": "2026-11-27T04:00:00Z"
+      }
+    ]
+  }
+}

@@ -292,6 +292,7 @@ struct RepoDetailViewData {
 
     /// 宿主已负责请求完整资料时，详情头只消费结果，避免重复调用 GitHub。
     let loadsMissingSubscriberCount: Bool
+    let xProjectsSource: XProjectsDetailContext?
 
     init(
         hero: RepoDetailHero,
@@ -299,7 +300,8 @@ struct RepoDetailViewData {
         translation: ReadmeTranslationContext? = nil,
         backendHint: StarcatRepoCardDTO? = nil,
         headerSourceBadge: RepoDetailHeaderSourceBadge? = nil,
-        loadsMissingSubscriberCount: Bool = true
+        loadsMissingSubscriberCount: Bool = true,
+        xProjectsSource: XProjectsDetailContext? = nil
     ) {
         self.hero = hero
         self.trailingActions = trailingActions
@@ -307,6 +309,7 @@ struct RepoDetailViewData {
         self.backendHint = backendHint
         self.headerSourceBadge = headerSourceBadge
         self.loadsMissingSubscriberCount = loadsMissingSubscriberCount
+        self.xProjectsSource = xProjectsSource
     }
 }
 

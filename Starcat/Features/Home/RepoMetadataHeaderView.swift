@@ -72,6 +72,7 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
     /// 入口是否显示与工作台状态仍由 Scaffold 决定，Hero 只负责胶囊排列。
     let openIssuesCount: Int?
     let onIssuesTapped: (() -> Void)?
+    let xProjectsSource: XProjectsDetailContext?
     private let trailingActions: TrailingActions
 
     /// OpenSSF 与 Repo Health 都放在 `full_name` 同行。
@@ -100,6 +101,7 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
         loadsMissingSubscriberCount: Bool = true,
         openIssuesCount: Int? = nil,
         onIssuesTapped: (() -> Void)? = nil,
+        xProjectsSource: XProjectsDetailContext? = nil,
         onStarTapped: @escaping () async throws -> Void,
         @ViewBuilder trailingActions: () -> TrailingActions
     ) {
@@ -114,6 +116,7 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
         self.loadsMissingSubscriberCount = loadsMissingSubscriberCount
         self.openIssuesCount = openIssuesCount
         self.onIssuesTapped = onIssuesTapped
+        self.xProjectsSource = xProjectsSource
         self.onStarTapped = onStarTapped
         self.trailingActions = trailingActions()
     }
@@ -246,6 +249,10 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
     private var sourceAndFeatureBadges: some View {
         HStack(spacing: 10) {
             LinuxDoSourceBadge(repoID: repo.id, interactive: true, source: linuxDoBadgeSource)
+            if let xProjectsSource, xProjectsSource.repoID == repo.id {
+                XProjectsSourceBadge(context: xProjectsSource)
+                    .id(xProjectsSource)
+            }
             if let onIssuesTapped {
                 RepoIssuesEntryButton(openIssuesCount: openIssuesCount, action: onIssuesTapped)
                     // 切仓库或账号时从 0 重新入场；同仓库计数更新保持当前动画状态。

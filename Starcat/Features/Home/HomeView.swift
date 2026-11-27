@@ -192,6 +192,7 @@ struct HomeView: View {
     @State private var selectedDiscoveryRepoID: Int64?
     /// Discovery API 当前选中的完整 repo 数据，驱动右侧详情。
     @State private var selectedDiscoveryRepo: DiscoveryRepoDTO?
+    @State private var xProjectsListModel = XProjectsListModel()
 
     /// Explore Weekly 左侧语言筛选。nil 表示 `All Languages`,传入 WeeklyContentView 时转为空字符串。
     @State private var selectedWeeklyLanguage: String?
@@ -1557,6 +1558,7 @@ struct HomeView: View {
             selectedDiscoveryPlatform: $selectedDiscoveryPlatform,
             selectedDiscoveryRepoID: $selectedDiscoveryRepoID,
             selectedDiscoveryRepo: $selectedDiscoveryRepo,
+            xProjectsListModel: xProjectsListModel,
             selectedWeeklyLanguage: $selectedWeeklyLanguage,
             selectedActivityCategory: $selectedActivityCategory,
             selectedActivityItem: $selectedActivityItem,
@@ -1633,7 +1635,15 @@ struct HomeView: View {
         } else if selectedSidebarPage == .trending, selectedExploreMode == .awesome {
             AwesomeDetailView(store: dependencies.awesomeStore)
         } else if selectedSidebarPage == .trending, selectedExploreMode != .trending {
-            DiscoveryDetailView(item: selectedDiscoveryRepo)
+            let isXProjects = selectedExploreMode == .xProjects
+            let xContext = xProjectsListModel.detailContext
+            let currentXContext = xContext.flatMap {
+                $0.key.providerID == dependencies.xProjectsStore.providerID ? $0 : nil
+            }
+            DiscoveryDetailView(
+                item: isXProjects ? (currentXContext == nil ? nil : xProjectsListModel.selected?.repository) : selectedDiscoveryRepo,
+                xProjectsSource: isXProjects ? currentXContext : nil
+            )
                 .environment(\.linuxDoDetailBadgeSource,
                              selectedExploreMode == .discover && dependencies.linuxDoStore.selectedSource == .linuxDo
                                 ? .catalog : .verifiedMembership)
@@ -2983,7 +2993,7 @@ struct HomeView: View {
             )
         case .weekly:
             selectedWeeklyLanguage = settings.listPreferenceValue(for: ListPreferenceKey.weeklyLanguage, login: login)
-        case .recommendations, .discover, .awesome:
+        case .recommendations, .discover, .xProjects, .awesome:
             break
         }
     }

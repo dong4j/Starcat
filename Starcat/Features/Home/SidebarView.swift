@@ -265,6 +265,9 @@ struct SidebarView: View {
         .task {
             await dependencies.linuxDoStore.restoreCatalog()
         }
+        .task {
+            await dependencies.xProjectsStore.restore()
+        }
         .task(id: "\(isShowingLinuxDoCatalog):\(dependencies.linuxDoStore.providerID)") {
             guard !isShowingLinuxDoCatalog else { return }
             // 跨分类来源标识需要低频校验。进入 Linux.do 时，中栏和侧栏只依赖目录。
@@ -954,6 +957,8 @@ struct SidebarView: View {
             return .mode(selectedExploreMode)
         case .trending:
             return .trendingLanguage(selectedTrendingLanguage)
+        case .xProjects:
+            return .mode(.xProjects)
         case .weekly:
             return .weeklyLanguage(selectedWeeklyLanguage)
         case .awesome:
@@ -1365,7 +1370,13 @@ struct SidebarView: View {
             selection: .mode(mode),
             count: exploreModeCount(mode)
         ) {
-            exploreSidebarBusinessIcon(mode.businessIcon, color: mode.sidebarIconColor)
+            if mode == .xProjects {
+                XProjectsMark(pointSize: 16 * interfaceScale.multiplier)
+                    .foregroundStyle(.primary)
+                    .frame(width: 16, height: 16)
+            } else {
+                exploreSidebarBusinessIcon(mode.businessIcon, color: mode.sidebarIconColor)
+            }
         } title: {
             Text(mode.titleKey)
                 .lineLimit(1)
@@ -1380,6 +1391,8 @@ struct SidebarView: View {
             return dependencies.trendingLanguageStore.sidebarTotalCount
         case .discover, .popular, .newReleases:
             return dependencies.exploreCatalogStore.total(for: mode)
+        case .xProjects:
+            return dependencies.xProjectsStore.summary?.metadata.total
         case .weekly:
             return dependencies.weeklySelectionService.total
         case .awesome:
@@ -1404,6 +1417,8 @@ struct SidebarView: View {
                 exploreLanguageSidebarContent
             case .trending:
                 trendingSidebarContent
+            case .xProjects:
+                EmptyView()
             case .weekly:
                 weeklyLanguageSidebarContent
             case .awesome:

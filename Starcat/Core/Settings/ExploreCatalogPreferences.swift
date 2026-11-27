@@ -12,7 +12,7 @@ import Foundation
 struct ExploreCatalogPreferences: Codable, Equatable, Sendable {
     /// `linuxDo` 是 UI 分组；内部路由仍复用 discover 的 LinuxDo source。
     /// `dailyRadar` 是文章工作区，不映射到任何仓库 ExploreMode。
-    static let groupIDs = ["dailyRadar", "discover", "trending", "popular", "newReleases", "weekly", "linuxDo", "awesome"]
+    static let groupIDs = ["dailyRadar", "discover", "trending", "popular", "newReleases", "xProjects", "weekly", "linuxDo", "awesome"]
 
     var hiddenModes: Set<String> = []
     var hiddenDiscoverTopics: Set<String> = []

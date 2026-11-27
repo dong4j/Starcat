@@ -113,6 +113,8 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
     let metrics: RepoListNavigationMetrics
     let exploreCatalogStore: ExploreCatalogStore
     let linuxDoStore: LinuxDoStore
+    let xProjectsStore: XProjectsStore
+    let xProjectsListModel: XProjectsListModel
     let trendingLanguageStore: TrendingLanguageStore
     let weeklyLanguageStore: WeeklyLanguageStore
     let weeklySelectionService: WeeklySelectionService
@@ -128,7 +130,7 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
         content
             .navigationSubtitle(countText)
             .background {
-                if selectedPage == .trending, !countText.isEmpty {
+                if selectedPage == .trending, selectedExploreMode != .xProjects, !countText.isEmpty {
                     TitlebarSubtitleAccessoryAttacher(subtitle: countText) {
                         ExploreModeInfoButton(
                             mode: selectedExploreMode,
@@ -189,6 +191,14 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
     }
 
     private var exploreRepoCountSubtitle: String {
+        if selectedExploreMode == .xProjects {
+            guard let total = xProjectsStore.summary?.metadata.total else { return "" }
+            guard let request = xProjectsListModel.request, request.query == xProjectsListModel.query,
+                  request.key == xProjectsStore.summary?.metadata.key else { return repoCountSubtitle(total) }
+            let matched = xProjectsListModel.matchedTotal
+            return matched == total && !xProjectsListModel.hasActiveFilters ? repoCountSubtitle(total)
+                : String(format: String.l10n("list.filteredRepoCountFormat"), locale: locale, matched, total)
+        }
         if selectedExploreMode == .recommendations {
             // 历史有自己的反馈/关键词筛选，不继承其它探索页面的许可证筛选状态。
             let current = recommendationHistoryModel.filtered.count
@@ -263,6 +273,8 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
                 mode: selectedExploreMode
             ) ?? metrics.trendingRepoCount
             return (current, total)
+        case .xProjects:
+            return (xProjectsListModel.matchedTotal, xProjectsStore.summary?.metadata.total)
         case .trending:
             let aggregates = trendingLanguageStore.displayList
             let aggregateTotal = aggregates.reduce(0) { $0 + $1.count }
@@ -506,6 +518,7 @@ struct RepoListView: View {
     @Binding var selectedDiscoveryPlatform: String?
     @Binding var selectedDiscoveryRepoID: Int64?
     @Binding var selectedDiscoveryRepo: DiscoveryRepoDTO?
+    var xProjectsListModel: XProjectsListModel = XProjectsListModel()
     @Binding var selectedWeeklyLanguage: String?
     /// Activity 页当前分类。
     @Binding var selectedActivityCategory: ActivityCategory
@@ -791,6 +804,8 @@ struct RepoListView: View {
                 metrics: navigationMetrics,
                 exploreCatalogStore: dependencies.exploreCatalogStore,
                 linuxDoStore: dependencies.linuxDoStore,
+                xProjectsStore: dependencies.xProjectsStore,
+                xProjectsListModel: xProjectsListModel,
                 trendingLanguageStore: dependencies.trendingLanguageStore,
                 weeklyLanguageStore: dependencies.weeklyLanguageStore,
                 weeklySelectionService: dependencies.weeklySelectionService,
@@ -1087,7 +1102,11 @@ struct RepoListView: View {
         let registry = dependencies.starredRegistry
 
         let trailing: AnyView? = {
-            let selectionView: AnyView? = selectedDiscoveryRepo.map { repo in
+            let selected = selectedExploreMode == .xProjects
+                ? (xProjectsListModel.detailContext?.key.providerID == dependencies.xProjectsStore.providerID
+                   ? xProjectsListModel.selected?.repository : nil)
+                : selectedDiscoveryRepo
+            let selectionView: AnyView? = selected.map { repo in
                 let isStarred = registry.contains(ghRepoId: repo.repoID)
                 let actionRepo = repo.toEphemeralRepo(isStarred: isStarred)
                 let selection = ToolbarRepoSelection.from(
@@ -1106,7 +1125,7 @@ struct RepoListView: View {
         }()
 
         return PageToolbarSpec(
-            leadingPrimary: AnyView(globalFilterMenu()),
+            leadingPrimary: selectedExploreMode == .xProjects ? nil : AnyView(globalFilterMenu()),
             trailingPrimary: trailing,
             searchField: AnyView(globalSearchButton)
         )
@@ -1509,6 +1528,7 @@ struct RepoListView: View {
                     githubAPIClient: githubAPIClient,
                     discoveryViewModel: discoveryViewModel,
                     linuxDoListModel: linuxDoListModel,
+                    xProjectsListModel: xProjectsListModel,
                     recommendationHistoryModel: recommendationHistoryModel,
                     onShowDailyRecommendations: onShowDailyRecommendations,
                     trendingViewModel: $trendingViewModel,
@@ -2459,6 +2479,13 @@ struct RepoListView: View {
     }
 
     private var exploreNavigationTitle: Text {
+        if selectedExploreMode == .xProjects {
+            let prefix = [String.l10n("nav.trending"), selectedExploreMode.localizedTitle].joined(separator: Self.navigationBreadcrumbSeparator)
+            let author = dependencies.xProjectsStore.summary?.accounts.first { $0.id == xProjectsListModel.query.authorID }?.handle
+            let filters = [author.map { "@\($0)" }, xProjectsListModel.query.language].compactMap { $0 }
+            return filters.isEmpty ? Text(verbatim: prefix)
+                : highlightedNavigationTitle(prefix: prefix, thirdLevelTitle: filters.joined(separator: " · "))
+        }
         if selectedExploreMode == .recommendations {
             let dateTitle = recommendationHistoryModel.dateScope.title(locale: locale)
             let scopeTitle = recommendationHistoryModel.filter == .all ? dateTitle

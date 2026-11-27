@@ -902,6 +902,7 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
                     // 工作台加载后优先使用不含 PR 的精确计数，尚未加载时沿用本地元数据。
                     openIssuesCount: repoIssuesVM?.openCount ?? repo.openIssuesCount,
                     onIssuesTapped: issuesEntryAction,
+                    xProjectsSource: viewData.xProjectsSource,
                     onStarTapped: handleStarTapped
                 ) {
                     trailingActionsView

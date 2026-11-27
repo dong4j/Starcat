@@ -153,6 +153,8 @@ struct UnifiedRepoRow: View {
     /// 持续单选列表共享背景滑动；未提供 namespace 时保留各行独立选中。
     let selectionNamespace: Namespace.ID?
     let linuxDoBadgeSource: LinuxDoBadgeSource
+    let xProjectsEvidence: XProjectsRow?
+    @Environment(\.locale) private var locale
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.starcatReduceMotion) private var reduceMotion
@@ -180,7 +182,8 @@ struct UnifiedRepoRow: View {
         hasNote: Bool = false,
         trailingReservedWidth: CGFloat = 0,
         selectionNamespace: Namespace.ID? = nil,
-        linuxDoBadgeSource: LinuxDoBadgeSource = .verifiedMembership
+        linuxDoBadgeSource: LinuxDoBadgeSource = .verifiedMembership,
+        xProjectsEvidence: XProjectsRow? = nil
     ) {
         self.card = card
         self.isSelected = isSelected
@@ -194,6 +197,7 @@ struct UnifiedRepoRow: View {
         self.trailingReservedWidth = trailingReservedWidth
         self.selectionNamespace = selectionNamespace
         self.linuxDoBadgeSource = linuxDoBadgeSource
+        self.xProjectsEvidence = xProjectsEvidence
     }
 
     var body: some View {
@@ -412,6 +416,17 @@ struct UnifiedRepoRow: View {
             }
             sceneBadgeChip
             LinuxDoSourceBadge(repoID: card.ghRepoId, source: linuxDoBadgeSource)
+            if let evidence = xProjectsEvidence {
+                HStack(spacing: 4) {
+                    XProjectsMark(pointSize: 10 * interfaceScale.multiplier)
+                    let stamp = evidence.publishedAt.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(locale))
+                    Text(verbatim: "@\(evidence.authorHandle) · \(stamp)")
+                        .truncationMode(.middle)
+                }
+                .font(interfaceScale.font(.captionSmall))
+                .foregroundStyle(.secondary)
+                .help(Text(verbatim: "@\(evidence.authorHandle) · \(evidence.publishedAt.formatted(.dateTime.locale(locale)))"))
+            }
             if showReadStatusBadge,
                card.isStarred,
                let readStatus = card.readStatus,

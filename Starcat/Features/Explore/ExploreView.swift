@@ -18,6 +18,7 @@ struct ExploreView: View {
     /// 由 Repo List 窗口会话持有，跨 Manage / Explore / Activity 切换不销毁。
     let discoveryViewModel: ExploreDiscoveryViewModel
     let linuxDoListModel: LinuxDoListModel
+    let xProjectsListModel: XProjectsListModel
     let recommendationHistoryModel: RecommendationHistoryListModel
     let onShowDailyRecommendations: () -> Void
     @Binding var trendingViewModel: TrendingViewModel?
@@ -53,6 +54,8 @@ struct ExploreView: View {
                 trendingContent
             case .weekly:
                 weeklyContent
+            case .xProjects:
+                XProjectsView(model: xProjectsListModel)
             case .awesome:
                 awesomeContent
             case .discover, .popular, .newReleases:
@@ -78,7 +81,7 @@ struct ExploreView: View {
             switch mode {
             case .trending:
                 clearDiscoverySelection()
-            case .recommendations, .weekly:
+            case .recommendations, .xProjects, .weekly:
                 clearTrendingSelection()
                 clearDiscoverySelection()
             case .awesome:
@@ -599,7 +602,7 @@ private struct ExploreDiscoveryListView: View {
             return discoverySignalMetadata(for: repo)
         case .newReleases:
             return releaseFooterMetadata(for: repo)
-        case .recommendations, .trending, .weekly, .awesome:
+        case .recommendations, .trending, .xProjects, .weekly, .awesome:
             return nil
         }
     }

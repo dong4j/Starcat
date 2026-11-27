@@ -284,6 +284,7 @@ final class AppDependencies {
 
     /// 与用户 Stars、普通 Discovery 和 Awesome 目录隔离的 Linux.do 公共来源缓存。
     let linuxDoStore: LinuxDoStore
+    let xProjectsStore: XProjectsStore
 
     /// Awesome 精选目录、账户订阅、自定义来源和来源证据的本地优先仓储。
     /// 与普通 Discovery bulk 分开，避免用户按需订阅的长清单进入全量探索缓存。
@@ -1635,6 +1636,7 @@ final class AppDependencies {
         let discoveryRepo = DiscoveryRepository(api: discoveryAPIInstance, database: db)
         self.discoveryRepository = discoveryRepo
         self.linuxDoStore = LinuxDoStore(repository: LinuxDoRepository(api: discoveryAPIInstance))
+        self.xProjectsStore = XProjectsStore(repository: XProjectsRepository(api: discoveryAPIInstance))
         self.exploreCatalogStore = ExploreCatalogStore(repository: discoveryRepo)
         let awesomeRepository = AwesomeRepository(api: discoveryAPIInstance, database: db)
         self.awesomeRepository = awesomeRepository
@@ -2344,6 +2346,7 @@ final class AppDependencies {
         case .discovery:
             await discoveryAPI.updateBaseURL(target)
             await linuxDoStore.providerDidChange()
+            await xProjectsStore.providerDidChange()
         case .history: await starHistoryAPI.updateBaseURL(target)
         }
 
@@ -2405,6 +2408,7 @@ final class AppDependencies {
         case .discovery:
             await discoveryAPI.updateAPIKey(resolved)
             await linuxDoStore.providerDidChange()
+            await xProjectsStore.providerDidChange()
         case .history: await starHistoryAPI.updateAPIKey(resolved)
         }
 

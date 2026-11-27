@@ -19,6 +19,7 @@ enum ExploreMode: String, CaseIterable, Identifiable, Hashable, Sendable {
     case trending
     case popular
     case newReleases
+    case xProjects
     case weekly
     case awesome
 
@@ -31,6 +32,7 @@ enum ExploreMode: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .trending: return "explore.mode.trending"
         case .popular: return "explore.mode.popular"
         case .newReleases: return "explore.mode.newReleases"
+        case .xProjects: return "explore.mode.xProjects"
         case .weekly: return "explore.mode.weekly"
         case .awesome: return "explore.mode.awesome"
         }
@@ -43,6 +45,7 @@ enum ExploreMode: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .trending: return String.l10n("explore.mode.trending")
         case .popular: return String.l10n("explore.mode.popular")
         case .newReleases: return String.l10n("explore.mode.newReleases")
+        case .xProjects: return String.l10n("explore.mode.xProjects")
         case .weekly: return String.l10n("explore.mode.weekly")
         case .awesome: return String.l10n("explore.mode.awesome")
         }
@@ -55,6 +58,7 @@ enum ExploreMode: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .trending: return .trending
         case .popular: return .popular
         case .newReleases: return .releases
+        case .xProjects: return .atSign
         case .weekly: return .weekly
         case .awesome: return .curatedCollection
         }
@@ -71,6 +75,7 @@ enum ExploreMode: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .trending:    return .blue
         case .popular:     return .orange
         case .newReleases: return .cyan
+        case .xProjects:    return .primary
         case .weekly:      return .green
         case .awesome:     return .pink
         }
@@ -83,7 +88,7 @@ enum ExploreMode: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .discover, .popular, .newReleases:
             return true
-        case .recommendations, .trending, .weekly, .awesome:
+        case .recommendations, .trending, .xProjects, .weekly, .awesome:
             return false
         }
     }
@@ -97,6 +102,7 @@ enum ExploreMode: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .trending: return nil
         case .popular: return .popular
         case .newReleases: return .newReleases
+        case .xProjects: return nil
         case .weekly: return nil
         case .awesome: return nil
         }
@@ -170,6 +176,8 @@ struct ExploreNavigationPresentation: Equatable {
                 thirdLevelTitle: language.localizedDisplayName,
                 isFiltered: !language.rawValue.isEmpty
             )
+        case .xProjects:
+            return ExploreNavigationPresentation(thirdLevelTitle: String.l10n("general.all"), isFiltered: false)
         case .awesome:
             return ExploreNavigationPresentation(
                 thirdLevelTitle: awesomeSourceName ?? String.l10n("awesome.sidebar.all"),
@@ -310,7 +318,7 @@ enum ExploreSortOption: String, CaseIterable, Identifiable, Hashable, Sendable {
             return commonOptions(defaultOption: .popular)
         case .newReleases:
             return commonOptions(defaultOption: .release)
-        case .recommendations, .trending, .weekly, .awesome:
+        case .recommendations, .trending, .xProjects, .weekly, .awesome:
             return []
         }
     }

@@ -198634,6 +198634,204 @@
         }
       }
     },
+    "explore.mode.xProjects" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "X Projects" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "X 项目" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "X 專案" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "X プロジェクト" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "X 프로젝트" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "X-Projekte" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Projets X" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Proyectos de X" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Projetos do X" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Progetti su X" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Проекты из X" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Projecten op X" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Projekty z X" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Проєкти з X" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "X Projeleri" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Dự án trên X" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Proyek dari X" } }
+      }
+    },
+    "xProjects.filter.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Filters" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "筛选" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "篩選" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "絞り込み" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "필터" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Filter" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Filtres" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Filtros" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Filtros" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Filtri" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Фильтры" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Filters" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Filtry" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Фільтри" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Filtreler" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Bộ lọc" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Filter" } }
+      }
+    },
+    "xProjects.filter.account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Recommending account" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "推荐账号" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "推薦帳號" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "紹介アカウント" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "추천 계정" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Empfehlendes Konto" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Compte de recommandation" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Cuenta que recomienda" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Conta que recomendou" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Account che consiglia" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Аккаунт автора" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Aanbevelend account" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Konto polecające" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Обліковий запис автора" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Öneren hesap" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Tài khoản đề xuất" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Akun pemberi rekomendasi" } }
+      }
+    },
+    "xProjects.catalog.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No projects yet" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "暂无项目" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "暫無專案" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "プロジェクトはまだありません" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "아직 프로젝트가 없습니다" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Noch keine Projekte" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Aucun projet pour le moment" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Aún no hay proyectos" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Ainda não há projetos" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Nessun progetto al momento" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Проектов пока нет" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Nog geen projecten" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Brak projektów" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Проєктів поки немає" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Henüz proje yok" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Chưa có dự án" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Belum ada proyek" } }
+      }
+    },
+    "xProjects.catalog.unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Could not load the X catalog. No saved copy is available." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "无法读取 X 目录，暂无可用缓存。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "無法讀取 X 目錄，暫無可用快取。" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "X のカタログを読み込めません。保存済みのデータもありません。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "X 목록을 불러오지 못했습니다. 저장된 목록이 없습니다." } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Der X-Katalog konnte nicht geladen werden. Es gibt keine gespeicherte Kopie." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Impossible de charger le catalogue X. Aucune copie n’est enregistrée." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "No se pudo cargar el catálogo de X. No hay ninguna copia guardada." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Não foi possível carregar o catálogo do X. Não há uma cópia salva." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Impossibile caricare il catalogo X. Non è disponibile una copia salvata." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Не удалось загрузить каталог X. Сохранённой копии нет." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "De X-catalogus kon niet worden geladen. Er is geen opgeslagen kopie." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Nie udało się wczytać katalogu X. Nie ma zapisanej kopii." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Не вдалося завантажити каталог X. Збереженої копії немає." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "X kataloğu yüklenemedi. Kayıtlı bir kopya yok." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Không tải được danh mục X. Không có bản đã lưu." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Katalog X tidak dapat dimuat. Tidak ada salinan tersimpan." } }
+      }
+    },
+    "xProjects.catalog.loaded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Loaded: %1$lld / %2$lld" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "已载入 %1$lld / %2$lld" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "已載入 %1$lld / %2$lld" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "読み込み済み：%1$lld / %2$lld" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "불러옴: %1$lld / %2$lld" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Geladen: %1$lld / %2$lld" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Chargés : %1$lld / %2$lld" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Cargados: %1$lld / %2$lld" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Carregados: %1$lld / %2$lld" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Caricati: %1$lld / %2$lld" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Загружено: %1$lld из %2$lld" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Geladen: %1$lld / %2$lld" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wczytano: %1$lld z %2$lld" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Завантажено: %1$lld із %2$lld" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Yüklenen: %1$lld / %2$lld" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Đã tải: %1$lld / %2$lld" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Dimuat: %1$lld / %2$lld" } }
+      }
+    },
+    "xProjects.sources.count" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Posts: %lld" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld 条原帖" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld 則原文" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "元のポスト %lld 件" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "원본 게시물 %lld개" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Beiträge: %lld" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Posts : %lld" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Publicaciones: %lld" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Postagens: %lld" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Post: %lld" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Публикаций: %lld" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Berichten: %lld" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wpisy: %lld" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Дописи: %lld" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Gönderi: %lld" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Bài đăng: %lld" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Postingan: %lld" } }
+      }
+    },
+    "xProjects.sources.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Original posts" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "原帖" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "原始貼文" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "元のポスト" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "원본 게시물" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Originalbeiträge" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Posts d’origine" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Publicaciones originales" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Postagens originais" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Post originali" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Оригинальные публикации" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Oorspronkelijke berichten" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Oryginalne wpisy" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Оригінальні дописи" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Orijinal gönderiler" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Bài đăng gốc" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Postingan asli" } }
+      }
+    },
+    "xProjects.sources.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open post" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "打开原帖" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "開啟原文" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ポストを開く" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "게시물 열기" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Beitrag öffnen" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Ouvrir le post" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Abrir publicación" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Abrir postagem" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Apri post" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Открыть публикацию" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Bericht openen" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Otwórz wpis" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Відкрити допис" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Gönderiyi aç" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Mở bài đăng" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Buka postingan" } }
+      }
+    },
     "explore.mode.weekly" : {
       "extractionState" : "stale",
       "localizations" : {

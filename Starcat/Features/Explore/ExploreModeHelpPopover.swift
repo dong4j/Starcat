@@ -55,6 +55,8 @@ extension ExploreMode {
             ]
         case .recommendations:
             return ["recommendations.history.emptyDescription"]
+        case .xProjects:
+            return []
         case .awesome:
             return [
                 "explore.help.awesome.rule.subscription",

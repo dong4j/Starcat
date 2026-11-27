@@ -18,11 +18,14 @@ struct DiscoveryDetailView: View {
     let item: DiscoveryRepoDTO?
     let supplementalHeader: AnyView?
     let requiresCompleteMetadata: Bool
+    let xProjectsSource: XProjectsDetailContext?
 
-    init(item: DiscoveryRepoDTO?, supplementalHeader: AnyView? = nil, requiresCompleteMetadata: Bool = false) {
+    init(item: DiscoveryRepoDTO?, supplementalHeader: AnyView? = nil, requiresCompleteMetadata: Bool = false,
+         xProjectsSource: XProjectsDetailContext? = nil) {
         self.item = item
         self.supplementalHeader = supplementalHeader
         self.requiresCompleteMetadata = requiresCompleteMetadata
+        self.xProjectsSource = xProjectsSource
     }
 
     var body: some View {
@@ -30,7 +33,7 @@ struct DiscoveryDetailView: View {
             if let item {
                 DiscoveryScaffoldShell(
                     item: item, supplementalHeader: supplementalHeader,
-                    requiresCompleteMetadata: requiresCompleteMetadata
+                    requiresCompleteMetadata: requiresCompleteMetadata, xProjectsSource: xProjectsSource
                 )
                     // 元数据更新交给 task(id: item)，保持 Scaffold 与 README WebView 身份。
                     .detailContentTransition()
@@ -48,6 +51,7 @@ private struct DiscoveryScaffoldShell: View {
     let item: DiscoveryRepoDTO
     let supplementalHeader: AnyView?
     let requiresCompleteMetadata: Bool
+    let xProjectsSource: XProjectsDetailContext?
 
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AuthSession.self) private var authSession
@@ -58,6 +62,7 @@ private struct DiscoveryScaffoldShell: View {
     @State private var readmeVM: ReadmeViewModel?
     /// 来源说明和仓库使用同一份展示快照，旧页退场时不能提前换成下一仓库的证据。
     @State private var displayedSupplementalHeader: AnyView?
+    @State private var displayedXProjectsSource: XProjectsDetailContext?
     @State private var isContentVisible = false
 
     private struct MetadataLoadKey: Equatable {
@@ -132,7 +137,8 @@ private struct DiscoveryScaffoldShell: View {
                 trailingActions: trailingActions(for: repo),
                 translation: repo.id != 0 ? ReadmeTranslationContext(fullName: repo.fullName) : nil,
                 backendHint: nil,
-                loadsMissingSubscriberCount: !requiresCompleteMetadata
+                loadsMissingSubscriberCount: !requiresCompleteMetadata,
+                xProjectsSource: repo.id == item.repoID ? xProjectsSource : displayedXProjectsSource
             ),
             starHelpKey: repo.isStarred ? "repo.unstar" : "repo.star",
             onStarTapped: { cleanupScope in
@@ -199,6 +205,7 @@ private struct DiscoveryScaffoldShell: View {
             registry: dependencies.starredRegistry
         )
         displayedSupplementalHeader = supplementalHeader
+        displayedXProjectsSource = xProjectsSource
         loadReadmeIfNeeded()
         // 新页先展示元信息与真实加载状态，README 自身仍等当前文档 ready 才交出骨架。
         // 同仓刷新不重播；A → B → A 打断退场时也要恢复仍保留的 A。

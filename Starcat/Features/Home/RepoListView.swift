@@ -1155,8 +1155,8 @@ struct RepoListView: View {
     /// Activity 页面 toolbar spec；Undo Star 的多选入口由其中栏顶栏承载。
     @MainActor
     private func makeActivityToolbarSpec() -> PageToolbarSpec {
-        if selectedActivityCategory == .notification {
-            // 通知详情不是仓库页：过滤 / 打开网页 / clone / 分享都不适用。
+        if selectedActivityCategory == .notification || selectedActivityCategory == .gist {
+            // 通知和 Gist 各自管理列表筛选与详情操作，窗口工具栏保留全局搜索。
             return PageToolbarSpec(
                 leadingPrimary: nil,
                 trailingPrimary: nil,

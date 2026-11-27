@@ -158,9 +158,10 @@ struct GistCollectionView: View {
             LazyVStack(spacing: 4) {
                 ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, document in
                     Button { model.select(document.id) } label: {
-                        row(document)
-                            .listRowSurface(index: index, isSelected: model.selectedID == document.id,
-                                            selectionNamespace: selection, accentColor: GistVisibilityLabel.color(document))
+                        RepoRowSurface(isSelected: model.selectedID == document.id, selectionNamespace: selection,
+                                       rowIndex: index) {
+                            row(document)
+                        }
                     }
                     .buttonStyle(.plain)
                     .focusEffectDisabled()
@@ -185,40 +186,43 @@ struct GistCollectionView: View {
     private func row(_ document: GistDocument) -> some View {
         let first = document.fileNames.first
         let language = first.flatMap { document.files[$0]?.language }
-        return HStack(spacing: 10) {
-            Image(systemName: "chevron.left.forwardslash.chevron.right")
-                .font(scale.font(.body))
-                .foregroundStyle(.secondary)
-                .frame(width: 34, height: 34)
-                .background(GistVisibilityLabel.color(document).opacity(0.18), in: Circle())
-            VStack(alignment: .leading, spacing: 3) {
+        return HStack(spacing: 12) {
+            GistFileIcon(fileName: first ?? "", size: 23)
+                .frame(width: scale.scaled(40), height: scale.scaled(40))
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
+            VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text(verbatim: document.title).font(scale.font(.body, weight: .semibold)).lineLimit(1)
+                    Text(verbatim: document.title)
+                        .font(scale.font(.body, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                     Spacer(minLength: 4)
                     if let date = document.date {
                         Text(date, format: .dateTime.month().day().hour().minute().locale(locale))
-                            .font(scale.font(.captionSmall)).foregroundStyle(.secondary)
+                            .font(scale.font(.captionSmall))
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
                     }
                 }
-                if let first {
+                if let first, first != document.title {
                     Text(verbatim: first).font(scale.font(.caption)).foregroundStyle(.secondary).lineLimit(1)
                 }
-                HStack(spacing: 6) {
-                    if let language { Text(verbatim: language).lineLimit(1) }
+                HStack(spacing: 5) {
+                    GistVisibilityLabel(isPublic: document.public, isPill: true)
                     if document.truncated != true {
-                        Text(String(format: String.l10n("gist.file.count"), locale: locale, document.files.count))
+                        MetaBadge(systemImage: "doc",
+                                  text: String(format: String.l10n("gist.file.count"), locale: locale, document.files.count),
+                                  tint: .secondary)
                     }
-                    GistVisibilityLabel(isPublic: document.public)
+                    if let language {
+                        LanguageBadge(language: language, style: .full, maximumWidth: scale.scaled(100))
+                    }
+                    Spacer(minLength: 0)
                 }
-                .font(scale.font(.captionSmall))
-                .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .clipped()
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
     }
 
     private var empty: some View {
@@ -405,7 +409,10 @@ struct GistDetailView: View {
                 HStack(spacing: 4) {
                     ForEach(document.fileNames, id: \.self) { name in
                         Button { model.chooseFile(name) } label: {
-                            Label(name, systemImage: "doc.text").lineLimit(1)
+                            HStack(spacing: 5) {
+                                GistFileIcon(fileName: name, size: 13)
+                                Text(verbatim: name).lineLimit(1)
+                            }
                         }
                         .tint(model.selectedFileName == name ? Color.accentColor : nil)
                         .accessibilityAddTraits(model.selectedFileName == name ? .isSelected : [])
@@ -437,7 +444,12 @@ struct GistDetailView: View {
             if document.files[name]?.language == "Markdown" || ["md", "markdown"].contains((name as NSString).pathExtension.lowercased()) {
                 MarkdownDocumentWebView(markdown: text, resourcePolicy: .localTextOnly)
             } else {
-                RepoFileSourcePreview(text: text, syntax: SourceCodeSyntax(fileName: name, language: document.files[name]?.language))
+                let size = MarkdownTypography.bodyFontSize(scale: scale, adjustment: dependencies.settings.readmeFontSizeAdjustment)
+                RepoFileSourcePreview(
+                    text: text, editingFont: .monospacedSystemFont(ofSize: size, weight: .regular),
+                    syntax: GistFileSyntax.resolve(fileName: name, language: document.files[name]?.language, text: text),
+                    showsLineNumbers: false
+                )
                     .id(name)
                     .padding(8)
             }
@@ -459,15 +471,16 @@ struct GistDetailView: View {
 /// 用同一个可见性标签呈现创建、详情和列表。Secret 是 GitHub 的产品术语。
 struct GistVisibilityLabel: View {
     let isPublic: Bool
-    var body: some View {
-        Label(isPublic ? "githubStarLists.visibility.public" : "gist.visibility.secret",
-              systemImage: isPublic ? "globe" : "lock")
-            .lineLimit(1)
-    }
+    var isPill = false
 
-    static func color(_ document: GistDocument) -> Color {
-        guard let file = document.fileNames.first, let language = document.files[file]?.language else { return .accentColor }
-        return LanguageColor.color(for: language)
+    var body: some View {
+        let key = isPublic ? "gist.visibility.public" : "gist.visibility.secret"
+        let symbol = isPublic ? "globe" : "lock"
+        if isPill {
+            MetaBadge(systemImage: symbol, text: String.l10n(key), tint: .secondary)
+        } else {
+            Label(LocalizedStringKey(key), systemImage: symbol).lineLimit(1)
+        }
     }
 }
 

@@ -214071,6 +214071,27 @@
         "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "持有連結的人可以檢視此 Gist。" } }
       }
     },
+    "gist.visibility.public" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Öffentlich" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Public" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Público" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Public" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Publik" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Pubblico" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "公開" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "공개" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Openbaar" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Publiczny" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Público" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Публичный" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Herkese açık" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Публічний" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Công khai" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "公开" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "公開" } }
+      }
+    },
     "gist.visibility.secret" : {
       "localizations" : {
         "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Geheim" } },

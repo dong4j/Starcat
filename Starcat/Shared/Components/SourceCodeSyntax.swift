@@ -6,17 +6,28 @@ import AppKit
 
 @MainActor
 enum SourceCodeSyntax: Hashable {
-    case swift, javascript, python, shell, json
+    case swift, javascript, python, shell, json, java, lua, configuration
+
+    static let maximumHighlightedLength = 64 * 1_024
 
     init?(fileName: String, language: String?) {
         let suffix = (fileName as NSString).pathExtension.lowercased()
-        switch [suffix, language?.lowercased() ?? ""] {
-        case let identifiers where identifiers.contains("swift"): self = .swift
-        case let identifiers where identifiers.contains(where: ["js", "jsx", "ts", "tsx", "javascript", "typescript"].contains):
-            self = .javascript
-        case let identifiers where identifiers.contains(where: ["py", "python"].contains): self = .python
-        case let identifiers where identifiers.contains(where: ["sh", "bash", "zsh", "shell"].contains): self = .shell
-        case let identifiers where identifiers.contains("json"): self = .json
+        guard let syntax = Self(identifier: suffix) ?? Self(identifier: language?.lowercased() ?? "") else {
+            return nil
+        }
+        self = syntax
+    }
+
+    private init?(identifier: String) {
+        switch identifier {
+        case "swift": self = .swift
+        case "js", "jsx", "mjs", "cjs", "ts", "tsx", "javascript", "typescript": self = .javascript
+        case "py", "pyi", "python": self = .python
+        case "sh", "bash", "zsh", "shell": self = .shell
+        case "json": self = .json
+        case "java": self = .java
+        case "lua": self = .lua
+        case "conf", "cfg", "ini": self = .configuration
         default: return nil
         }
     }
@@ -30,12 +41,19 @@ enum SourceCodeSyntax: Hashable {
                       keywords: "and as async await break class continue def elif else except False finally for from if import in is lambda None not or pass raise return True try while with yield"),
         .shell: rule(comments: #"#[^\r\n]*"#,
                      keywords: "case do done elif else esac export fi for function if in local return then until while"),
-        .json: rule(comments: "(?!)", keywords: "true false null")
+        .json: rule(comments: "(?!)", keywords: "true false null"),
+        .java: rule(comments: #"//[^\r\n]*|/\*[\s\S]*?\*/"#,
+                    keywords: "abstract assert boolean break byte case catch char class continue default do double else enum extends false final finally float for if implements import instanceof int interface long new null package private protected public record return short static super switch synchronized this throw throws true try var void while yield"),
+        .lua: rule(comments: #"--\[\[[\s\S]*?\]\]|--[^\r\n]*"#,
+                   keywords: "and break do else elseif end false for function goto if in local nil not or repeat return then true until while"),
+        .configuration: try! NSRegularExpression(
+            pattern: #"(?m)(^[\t ]*[#;][^\r\n]*)|("(?:\\.|[^"\\\r\n])*")|(^[\t ]*(?:\[[^\]\r\n]+\]|[\w.-]+(?=[\t ]*=)))|(\b\d+(?:\.\d+)?\b)"#
+        )
     ]
 
     /// 文本存储只写前景属性，不改正文或光标。长文件保留纯文本以避免在输入事件中扫描整个文件。
     func apply(to storage: NSTextStorage) {
-        guard let rule = Self.rules[self], storage.length <= 64 * 1_024 else { return }
+        guard let rule = Self.rules[self], storage.length <= Self.maximumHighlightedLength else { return }
         let range = NSRange(location: 0, length: storage.length)
         let colors = [NSColor.secondaryLabelColor, .systemOrange, .systemPurple, .systemBlue]
         for match in rule.matches(in: storage.string, range: range) {

@@ -16,6 +16,10 @@ final class GistWorkspace {
         let collection: GistCollection
         let query: String
         let newestFirst: Bool
+
+        func matchesPresentation(of other: Self) -> Bool {
+            scope == other.scope && collection == other.collection && query == other.query && newestFirst == other.newestFirst
+        }
     }
 
     struct DetailKey: Equatable {
@@ -64,6 +68,7 @@ final class GistWorkspace {
     @ObservationIgnored private var authorizationRevision: Int?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     private var selectionRevision: UInt64 = 0
+    private var detailToRevalidate: DetailKey?
     private var isLinkPreview = false
     private var listRequest: UUID?
     private var refreshRequest: UUID?
@@ -87,9 +92,7 @@ final class GistWorkspace {
 
     /// 元数据换版和正文索引更新保留当前滚动容器与已加载页，只有来源或筛选变动才清空。
     var matchesList: Bool {
-        guard let key = publishedListKey else { return false }
-        return key.scope == listKey.scope && key.collection == collection && key.query == query
-            && key.newestFirst == listKey.newestFirst
+        publishedListKey?.matchesPresentation(of: listKey) == true
     }
 
     /// 自动同步只由进入页面或补权触发。查找、排序和分页始终只读 SQLite。
@@ -116,14 +119,14 @@ final class GistWorkspace {
             guard !Task.isCancelled, scope == service.scopeRevision, target == collection,
                   !cached.isComplete, attemptedRefreshes.insert(target).inserted
             else { return }
-            await refresh()
+            await refresh(revalidateDetail: false)
         } catch is CancellationError {
         } catch {
             if scope == service.scopeRevision, target == collection { listError = Self.error(error) }
         }
     }
 
-    func refresh() async {
+    func refresh(revalidateDetail: Bool = true) async {
         guard refreshingCollection == nil else { return }
         let target = collection
         let scope = service.scopeRevision
@@ -144,6 +147,7 @@ final class GistWorkspace {
                 let grant = try await service.permission()
                 guard !Task.isCancelled, scope == service.scopeRevision, target == collection else { return }
                 permission = grant
+                if revalidateDetail { retryDetail() }
             } catch is CancellationError {
                 if scope == service.scopeRevision { attemptedRefreshes.remove(target) }
             } catch {
@@ -215,6 +219,7 @@ final class GistWorkspace {
 
     func select(_ id: String?) {
         selectionRevision &+= 1
+        detailToRevalidate = nil
         selectedID = id
         document = nil
         lastReadAt = nil
@@ -228,21 +233,31 @@ final class GistWorkspace {
 
     func retryDetail() {
         guard selectedID != nil else { return }
+        let priorFile = fileKey
         selectionRevision &+= 1
-        document = nil
+        detailToRevalidate = detailKey
+        if resolvedFile == priorFile { resolvedFile = fileKey }
         detailError = nil
         mutationError = nil
-        clearFile()
+        isDownloading = false
     }
 
     func loadDetail(_ key: DetailKey) async {
-        guard document == nil, let rawID = key.id, let id = try? GistID(rawID) else { return }
+        let isRevalidating = detailToRevalidate == key
+        guard key == detailKey, isRevalidating || document == nil,
+              let rawID = key.id, let id = try? GistID(rawID) else { return }
+        defer {
+            if !Task.isCancelled, detailToRevalidate == key { detailToRevalidate = nil }
+        }
         do {
-            let cached = try await service.cachedDetail(id)
-            let starred = try await service.cachedStarred(id)
-            guard !Task.isCancelled, key == detailKey else { return }
-            if let cached { present(cached.document, at: cached.fetchedAt) }
-            isStarred = starred
+            // 刷新集合可能已淘汰旧正文。保留当前右栏快照，等详情请求成功才替换它。
+            if document == nil {
+                let cached = try await service.cachedDetail(id)
+                let starred = try await service.cachedStarred(id)
+                guard !Task.isCancelled, key == detailKey else { return }
+                if let cached { present(cached.document, at: cached.fetchedAt) }
+                isStarred = starred
+            }
             let document = try await service.detail(id)
             guard !Task.isCancelled, key == detailKey else { return }
             present(document)
@@ -263,6 +278,7 @@ final class GistWorkspace {
 
     func loadFile(_ key: FileKey, fetch: Bool = false) async {
         guard let name = key.name, let document = key.document, key == fileKey else { return }
+        if !fetch, resolvedFile == key { return }
         if fetch { isDownloading = true }
         defer { if key == fileKey { isDownloading = false } }
         fileError = nil
@@ -318,13 +334,14 @@ final class GistWorkspace {
     func delete(_ document: GistDocument) async {
         await write {
             let id = try GistID(document.id)
-            try await self.service.delete(id)
-            guard self.selectedID == id.value else { return }
-            let index = self.rows.firstIndex { $0.id == id.value }
+            let source = self.listKey
+            let index = self.matchesList ? self.rows.firstIndex { $0.id == id.value } : nil
             let neighbours = index.map { index in
                 self.rows.dropFirst(index + 1).first?.id ?? self.rows.prefix(index).last?.id
             } ?? nil
-            self.select(neighbours)
+            try await self.service.delete(id)
+            guard self.selectedID == id.value else { return }
+            self.select(source.matchesPresentation(of: self.listKey) ? neighbours : nil)
         }
     }
 

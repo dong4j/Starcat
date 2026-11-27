@@ -147,6 +147,84 @@ struct GistServiceTests {
         #expect(workspace.rows.map(\.id) == [Self.firstID])
     }
 
+    @Test("显式刷新保留加载失败时的右栏，详情确认新版本后换正文")
+    func refreshSelectedDetail() async throws {
+        let old = Self.document(id: Self.firstID)
+        let new = Self.document(id: Self.firstID, description: "remote edit", version: "second", text: "new fixture\n")
+        let stage = OSAllocatedUnfairLock(initialState: 0)
+        let api = GistFixtureProtocol.api { request in
+            let state = stage.withLock { $0 }
+            switch request.url?.path {
+            case "/user": return Self.user()
+            case "/gists": return (200, [:], try Self.encode([state == 0 ? old : new]))
+            case "/gists/\(Self.firstID)":
+                if state == 1 { return (503, [:], Data()) }
+                return (200, [:], try Self.encode(state == 0 ? old : new))
+            default: return (404, [:], Data())
+            }
+        }
+        let db = try InMemoryDatabaseManager(userId: 7)
+        let workspace = GistWorkspace(service: GistService(database: db, api: api) { GistAPITests.credential })
+        await workspace.activate(credentialRevision: 0)
+        await workspace.loadList(workspace.listKey, autoSelect: true)
+        await workspace.loadDetail(workspace.detailKey)
+        await workspace.loadFile(workspace.fileKey)
+        let previous = workspace.detailKey
+        #expect(workspace.fileText == " fixture\n")
+
+        stage.withLock { $0 = 1 }
+        await workspace.refresh()
+        #expect(workspace.detailKey != previous)
+        await workspace.loadFile(workspace.fileKey)
+        await workspace.loadDetail(workspace.detailKey)
+        #expect(workspace.detailError == .network)
+        #expect(workspace.fileText == " fixture\n" && workspace.resolvedFile == workspace.fileKey)
+
+        stage.withLock { $0 = 2 }
+        await workspace.refresh()
+        let revalidated = workspace.detailKey
+        await workspace.loadDetail(revalidated)
+        await workspace.loadFile(workspace.fileKey)
+        #expect(workspace.detailKey == revalidated && workspace.selectedID == Self.firstID)
+        #expect(workspace.detailError == nil && workspace.document?.version == "second")
+        #expect(workspace.fileText == "new fixture\n")
+    }
+
+    @Test("删除后采用请求前的相邻项，列表先重载也保留选择")
+    func deleteKeepsNeighbour() async throws {
+        let first = Self.document(id: Self.firstID)
+        let other = Self.document(id: Self.otherID)
+        let pending = OSAllocatedUnfairLock(initialState: false)
+        let release = DispatchSemaphore(value: 0)
+        let api = GistFixtureProtocol.api { request in
+            switch (request.httpMethod, request.url?.path) {
+            case ("GET", "/user"): return Self.user()
+            case ("GET", "/gists"): return (200, [:], try Self.encode([first, other]))
+            case ("GET", "/gists/\(Self.firstID)"): return (200, [:], try Self.encode(first))
+            case ("DELETE", "/gists/\(Self.firstID)"):
+                pending.withLock { $0 = true }
+                _ = release.wait(timeout: .now() + 3)
+                return (204, [:], Data())
+            default: return (404, [:], Data())
+            }
+        }
+        let db = try InMemoryDatabaseManager(userId: 7)
+        let workspace = GistWorkspace(service: GistService(database: db, api: api) { GistAPITests.credential })
+        await workspace.activate(credentialRevision: 0)
+        await workspace.loadList(workspace.listKey, autoSelect: true)
+        #expect(workspace.selectedID == Self.firstID)
+        let deletion = Task { await workspace.delete(first) }
+        try await Self.waitUntil { pending.withLock { $0 } }
+
+        // 模拟列表已读到缓存里的删除结果，早于删除调用方恢复执行。
+        try await GistCache(writer: db.writer).delete(try GistID(Self.firstID))
+        await workspace.loadList(workspace.listKey, autoSelect: false)
+        #expect(workspace.rows.map(\.id) == [Self.otherID])
+        release.signal()
+        await deletion.value
+        #expect(workspace.selectedID == Self.otherID)
+    }
+
     @Test("Secret 创建、原名差量、描述更新、缓存换版、删除和他人 Star")
     func mutations() async throws {
         let created = Self.document(id: Self.firstID, description: "new item", names: ["demo.swift", "drop.txt"])
@@ -406,7 +484,7 @@ struct GistServiceTests {
     nonisolated private static func document(
         id: String, owner: Int64 = 7, isPublic: Bool = false, description: String = "test data",
         names: [String] = ["demo.swift"], version: String = "first", truncated: Bool = false,
-        fileTruncated: Bool = false
+        fileTruncated: Bool = false, text: String = " fixture\n"
     ) -> GistDocument {
         GistDocument(id: id, description: description, public: isPublic,
                      owner: .init(id: owner, login: "fixture"), updatedAt: "2026-11-27T02:00:00Z",
@@ -416,7 +494,7 @@ struct GistServiceTests {
                             return (name, GistFile(type: "text/plain", language: "Swift", rawUrl: url, size: 12,
                                                    truncated: true, content: "fixture", encoding: nil))
                         }
-                        let content = name == "extra.txt" ? "extra" : " fixture\n"
+                        let content = name == "extra.txt" ? "extra" : text
                         return (name, GistFile(type: "text/plain", language: "Swift", rawUrl: nil, size: content.utf8.count,
                                                truncated: false, content: content, encoding: nil))
                      }), history: [.init(version: version)])

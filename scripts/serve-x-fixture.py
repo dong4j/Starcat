@@ -10,6 +10,7 @@ import json
 import os
 import signal
 import sys
+from urllib.parse import parse_qs, urlparse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
@@ -41,11 +42,12 @@ class FixtureHandler(BaseHTTPRequestHandler):
             self.send_json(self.catalog, raw=True)
             return
         prefix = "/api/v1/discovery/x-projects/repos/"
-        if self.path.startswith(prefix):
-            suffix = self.path[len(prefix):].split("?", 1)[0]
+        path = urlparse(self.path).path
+        if path.startswith(prefix):
+            suffix = path[len(prefix):].removesuffix("/sources")
             try:
                 repo_id = int(suffix)
-                revision = int(self._query("revision", required=True))
+                revision = int(self._query("revision", required=True) or "0")
             except ValueError:
                 self.send_json(
                     {"error": {"code": "INVALID_ARGUMENTS", "message": "Repository ID and revision must be positive"}},
@@ -77,11 +79,9 @@ class FixtureHandler(BaseHTTPRequestHandler):
         return header == "Bearer starcat-local-fixture" or "starcat-local-fixture" in self.api_keys
 
     def _query(self, name: str, *, required: bool = False) -> str | None:
-        query = self.path.split("?", 1)[1] if "?" in self.path else ""
-        for item in query.split("&"):
-            key, separator, value = item.partition("=")
-            if key == name and separator:
-                return value
+        values = parse_qs(urlparse(self.path).query).get(name, [])
+        if values:
+            return values[0]
         return None if required else ""
 
     def send_json(

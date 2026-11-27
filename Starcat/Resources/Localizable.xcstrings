@@ -213231,6 +213231,48 @@
         "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "加入檔案" } }
       }
     },
+    "gist.editor.continue" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Weiter" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Continuar" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Continuer" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Lanjut" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Continua" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "続ける" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "계속" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Doorgaan" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kontynuuj" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Continuar" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Продолжить" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Devam et" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Продовжити" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Tiếp tục" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "继续" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "繼續" } }
+      }
+    },
+    "gist.editor.description" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Beschreibung (optional)" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Description (optional)" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Descripción (opcional)" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Description (facultative)" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Deskripsi (opsional)" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Descrizione (facoltativa)" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "説明（任意）" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "설명(선택 사항)" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Beschrijving (optioneel)" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Opis (opcjonalnie)" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Descrição (opcional)" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Описание (необязательно)" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Açıklama (isteğe bağlı)" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Опис (необов’язково)" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Mô tả (không bắt buộc)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "描述（可选）" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "描述（選填）" } }
+      }
+    },
     "gist.editor.discard" : {
       "localizations" : {
         "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Entwurf verwerfen" } },
@@ -213294,6 +213336,27 @@
         "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "編輯 Gist" } }
       }
     },
+    "gist.editor.editDescription" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Beschreibung bearbeiten …" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Edit description…" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Editar descripción…" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Modifier la description…" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Edit deskripsi…" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Modifica descrizione…" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "説明を編集…" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "설명 편집…" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Beschrijving bewerken…" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Edytuj opis…" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Editar descrição…" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Изменить описание…" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Açıklamayı düzenle…" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Редагувати опис…" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Sửa mô tả…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "编辑描述…" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "編輯描述…" } }
+      }
+    },
     "gist.editor.expand" : {
       "localizations" : {
         "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Editor vergrößern" } },
@@ -213334,6 +213397,69 @@
         "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Tên tệp" } },
         "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "文件名" } },
         "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "檔案名稱" } }
+      }
+    },
+    "gist.editor.format" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Formatieren" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Format" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Formatear" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Mettre en forme" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Atur format" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Formatta" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "整形" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "서식 정리" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Opmaak toepassen" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Formatuj" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Formatar" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Форматировать" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Biçimlendir" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Форматувати" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Định dạng" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "格式化" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "格式化" } }
+      }
+    },
+    "gist.editor.formatInvalidJSON" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Korrigiere zuerst die JSON-Syntax." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Fix the JSON syntax before formatting." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Corrige la sintaxis de JSON antes de formatear." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Corrigez la syntaxe JSON avant la mise en forme." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Perbaiki sintaks JSON sebelum mengatur format." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Correggi la sintassi JSON prima di formattare." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "整形する前に JSON の構文を修正してください。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "서식을 정리하기 전에 JSON 구문을 수정하세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Corrigeer de JSON-syntaxis voordat je de opmaak toepast." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Przed formatowaniem popraw składnię JSON." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Corrija a sintaxe do JSON antes de formatar." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Исправьте синтаксис JSON перед форматированием." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Biçimlendirmeden önce JSON söz dizimini düzeltin." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Виправте синтаксис JSON перед форматуванням." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Hãy sửa cú pháp JSON trước khi định dạng." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "请修正 JSON 语法再格式化。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "請修正 JSON 語法後再格式化。" } }
+      }
+    },
+    "gist.editor.formatTooLarge" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Die Formatierung würde das Gist-Dateilimit überschreiten." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Formatting would exceed the Gist file size limit." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "El formato superaría el límite de tamaño de archivo de Gist." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "La mise en forme dépasserait la taille maximale d’un fichier Gist." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Pemformatan akan melampaui batas ukuran berkas Gist." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "La formattazione supererebbe il limite di dimensione dei file Gist." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "整形すると Gist のファイルサイズ上限を超えます。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "서식을 정리하면 Gist 파일 크기 제한을 초과합니다." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Door de opmaak zou het bestand de Gist-limiet overschrijden." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Formatowanie spowodowałoby przekroczenie limitu rozmiaru pliku Gist." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "A formatação excederia o limite de tamanho de arquivo do Gist." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Форматирование приведёт к превышению лимита размера файла Gist." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Biçimlendirme, Gist dosya boyutu sınırını aşar." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Форматування перевищить обмеження розміру файлу Gist." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Định dạng sẽ làm tệp vượt quá giới hạn kích thước của Gist." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "格式化会超出 Gist 文件大小上限。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "格式化會超出 Gist 檔案大小上限。" } }
       }
     },
     "gist.editor.keepFile" : {
@@ -213378,6 +213504,27 @@
         "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "新增 Gist" } }
       }
     },
+    "gist.editor.noMatchingFiles" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Keine passenden Dateien" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No matching files" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "No hay archivos coincidentes" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Aucun fichier correspondant" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Tidak ada berkas yang cocok" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Nessun file corrispondente" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "一致するファイルがありません" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "일치하는 파일 없음" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Geen overeenkomende bestanden" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Brak pasujących plików" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Nenhum arquivo correspondente" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Нет подходящих файлов" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Eşleşen dosya yok" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Немає відповідних файлів" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Không tìm thấy tệp phù hợp" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "没有匹配的文件" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "沒有符合的檔案" } }
+      }
+    },
     "gist.editor.removeFile" : {
       "localizations" : {
         "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Datei entfernen" } },
@@ -213397,6 +213544,27 @@
         "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Gỡ tệp" } },
         "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "移除文件" } },
         "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "移除檔案" } }
+      }
+    },
+    "gist.editor.renameFile" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Datei umbenennen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Rename file" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Renombrar archivo" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Renommer le fichier" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Ubah nama berkas" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Rinomina file" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ファイル名を変更" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "파일 이름 변경" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Bestandsnaam wijzigen" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zmień nazwę pliku" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Renomear arquivo" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Переименовать файл" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Dosyayı yeniden adlandır" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Перейменувати файл" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Đổi tên tệp" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "重命名文件" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "重新命名檔案" } }
       }
     },
     "gist.editor.restoreFiles" : {
@@ -213439,6 +213607,27 @@
         "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Đang lưu lên GitHub…" } },
         "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "正在保存到 GitHub…" } },
         "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "正在儲存到 GitHub…" } }
+      }
+    },
+    "gist.editor.searchFiles" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Dateien suchen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Search files" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Buscar archivos" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Rechercher des fichiers" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Cari berkas" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Cerca file" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ファイルを検索" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "파일 검색" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Bestanden zoeken" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Szukaj plików" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Buscar arquivos" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Поиск файлов" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Dosyalarda ara" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Пошук файлів" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Tìm tệp" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "搜索文件" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "搜尋檔案" } }
       }
     },
     "gist.editor.unsaved" : {

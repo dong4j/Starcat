@@ -2,6 +2,7 @@
 //  Gist 账号缓存、写入回读、公共权限与编辑工作区的本地验收夹具。
 //
 
+import AppKit
 import Foundation
 import GRDB
 import MCP
@@ -431,25 +432,107 @@ struct GistServiceTests {
         #expect(try await service.cachedPage(.mine).items.count == 2)
     }
 
-    @Test("固定编辑工作区保留文件身份，重名定位，移除选择邻项")
+    @Test("创建信息传入编辑工作区，校验文件名后才修改草稿")
     func editorDraft() async throws {
         let db = try InMemoryDatabaseManager(userId: 7)
         let api = GistFixtureProtocol.api { _ in (404, [:], Data()) }
         let workspace = GistWorkspace(service: GistService(database: db, api: api) { GistAPITests.credential })
-        let editor = GistEditorSession(document: nil, workspace: workspace)
+        let details = GistCreationDetails(description: "Draft", fileName: "Demo.swift")
+        let editor = GistEditorSession(source: .new(details), workspace: workspace)
         let first = editor.selection
-        #expect(!editor.isPublic && !editor.hasChanges)
-        editor.rename(first, to: "Demo.swift")
+        #expect(!editor.isPublic && editor.hasChanges)
+        #expect(editor.description == "Draft" && editor.selectedFile?.name == "Demo.swift")
+        #expect(GistEditorSession(source: .new(.init(fileName: "demo.json", isPublic: true)),
+                                  workspace: workspace).isPublic)
+
         editor.editText(first, text: " original\n")
-        editor.addFile()
+        #expect(throws: GistError.invalidName) { try editor.addFile(named: "folder/demo.swift") }
+        #expect(throws: GistError.duplicateName) { try editor.addFile(named: "demo.swift") }
+        #expect(editor.files.count == 1 && editor.selection == first)
+
+        try editor.addFile(named: "config.conf")
         let second = editor.selection
-        editor.rename(second, to: "demo.swift")
-        editor.save()
-        #expect(editor.error == .duplicateName && editor.invalidFile == second)
+        #expect(throws: GistError.duplicateName) { try editor.rename(second, to: "demo.swift") }
+        #expect(editor.selectedFile?.name == "config.conf")
+        try editor.rename(second, to: "config.json")
+        #expect(editor.selection == second && editor.selectedFile?.name == "config.json")
         editor.removeSelected()
         #expect(editor.selection == first && editor.files.first?.text == " original\n")
         editor.requestClose()
         #expect(editor.isConfirmingDiscard)
+    }
+
+    @Test("后缀优先着色，只有合法 JSON 才能识别为无后缀备份")
+    func fileSyntaxAndFormatting() throws {
+        #expect(GistFileSyntax.resolve(fileName: "Demo.JAVA", language: "Swift", text: "") == .java)
+        #expect(GistFileSyntax.resolve(fileName: "max.lua", language: nil, text: "") == .lua)
+        #expect(GistFileSyntax.resolve(fileName: "surge.conf", language: nil, text: "") == .configuration)
+
+        let compact = #"{"z":9007199254740993,"a":"中文 \u0041 \"quote\"","list":[{},[],true,1.20e+03],"z":-0}"#
+        let formatted = try GistJSONFormatting.formatted(compact)
+        #expect(formatted == #"""
+            {
+              "z": 9007199254740993,
+              "a": "中文 \u0041 \"quote\"",
+              "list": [
+                {},
+                [],
+                true,
+                1.20e+03
+              ],
+              "z": -0
+            }
+            """#)
+        #expect(try GistJSONFormatting.formatted(formatted) == formatted)
+        #expect(GistFileSyntax.resolve(fileName: "Sub-Store", language: nil, text: compact) == .json)
+        #expect(GistFileSyntax.resolve(fileName: "notes.txt", language: nil, text: compact) == nil)
+        #expect(GistFileSyntax.resolve(fileName: "Sub-Store", language: nil, text: #"{"a":1,}"#) == nil)
+        #expect(throws: GistJSONFormatting.Failure.invalidJSON) { try GistJSONFormatting.formatted("[1,]") }
+        #expect(throws: GistJSONFormatting.Failure.invalidJSON) { try GistJSONFormatting.formatted("not JSON") }
+    }
+
+    @Test("Java、Lua 和配置文件在 AppKit 存储中实际着色")
+    func codeHighlighting() throws {
+        let examples = [
+            ("Demo.java", "public record Demo() {}", "record"),
+            ("demo.lua", "local count = 42", "local"),
+            ("surge.conf", "[General]\nloglevel = notify", "[General]")
+        ]
+        for (name, text, token) in examples {
+            let syntax = try #require(GistFileSyntax.resolve(fileName: name, language: nil, text: text))
+            let storage = NSTextStorage(string: text)
+            syntax.apply(to: storage)
+            let tokenRange = (text as NSString).range(of: token)
+            #expect((storage.attribute(.foregroundColor, at: tokenRange.location, effectiveRange: nil) as? NSColor) == .systemPurple)
+            #expect(storage.string == text)
+        }
+    }
+
+    @Test("格式化作为一次原生编辑撤销，并跳过已经变化的原文")
+    func nativeFormatUndo() throws {
+        let original = #"{"a":1}"#
+        let formatted = try GistJSONFormatting.formatted(original)
+        let textView = NSTextView()
+        let delegate = FormatUndoDelegate()
+        textView.delegate = delegate
+        textView.allowsUndo = true
+        textView.isEditable = true
+        textView.string = original
+        let viewport = RepoFileSourcePreview.Viewport()
+        viewport.textView = textView
+
+        viewport.replaceText(formatted, matching: "older", actionName: "Format")
+        #expect(textView.string == original)
+        viewport.replaceText(formatted, matching: original, actionName: "Format")
+        #expect(textView.string == formatted)
+        #expect(delegate.changedText == formatted)
+        #expect(delegate.undo.canUndo)
+        delegate.undo.undo()
+        #expect(textView.string == original)
+        #expect(delegate.changedText == original)
+        delegate.undo.redo()
+        #expect(textView.string == formatted)
+        #expect(delegate.changedText == formatted)
     }
 
     @Test("v29 现有记录原位迁移，Gist 表只由 v30 创建")
@@ -478,6 +561,19 @@ struct GistServiceTests {
         var patched = false
         var deleted = false
         var starred = false
+    }
+
+    /// 不显示窗口也能让 NSTextView 走默认编辑和撤销路径。
+    @MainActor
+    private final class FormatUndoDelegate: NSObject, NSTextViewDelegate {
+        let undo = UndoManager()
+        var changedText: String?
+
+        func undoManager(for view: NSTextView) -> UndoManager? { undo }
+
+        func textDidChange(_ notification: Foundation.Notification) {
+            changedText = (notification.object as? NSTextView)?.string
+        }
     }
 
     /// Fixture 状态可以从 URLProtocol 的非主线程同步读取。

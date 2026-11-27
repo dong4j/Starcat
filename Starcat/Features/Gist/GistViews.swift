@@ -48,6 +48,8 @@ struct GistCollectionView: View {
     @State private var searchExpanded = false
     @State private var searchDraft = ""
     @State private var isOpeningLink = false
+    @State private var isPreparingGist = false
+    @State private var pendingCreation: (scope: UInt64, details: GistCreationDetails?)?
     @State private var window = WorkspaceSceneWindowReference()
 
     var body: some View {
@@ -101,10 +103,19 @@ struct GistCollectionView: View {
             searchDraft = ""
             searchExpanded = false
             isOpeningLink = false
+            pendingCreation = nil
+            isPreparingGist = false
         }
         .sheet(isPresented: $isOpeningLink) {
             GistLinkSheet(model: model)
                 .appLocaleEnvironment()
+        }
+        .sheet(isPresented: $isPreparingGist, onDismiss: continueCreating) {
+            GistCreationSheet { details in
+                pendingCreation?.details = details
+                isPreparingGist = false
+            }
+            .appLocaleEnvironment()
         }
     }
 
@@ -248,7 +259,16 @@ struct GistCollectionView: View {
     }
 
     private func create() {
-        GistEditorWindow.present(document: nil, parent: window.window, dependencies: dependencies)
+        pendingCreation = (model.service.scopeRevision, nil)
+        isPreparingGist = true
+    }
+
+    /// 等轻量 sheet 退场再挂固定工作区，并用原账号作用域确认交接。
+    private func continueCreating() {
+        guard let pending = pendingCreation else { return }
+        pendingCreation = nil
+        guard let details = pending.details, model.canWrite, pending.scope == model.service.scopeRevision else { return }
+        GistEditorWindow.present(.new(details), parent: window.window, dependencies: dependencies)
     }
 }
 
@@ -376,7 +396,7 @@ struct GistDetailView: View {
         HStack(spacing: 6) {
             if model.service.owns(document) {
                 Button {
-                    GistEditorWindow.present(document: document, parent: window.window, dependencies: dependencies)
+                    GistEditorWindow.present(.existing(document), parent: window.window, dependencies: dependencies)
                 } label: {
                     Label("gist.editor.edit", systemImage: "pencil").labelStyle(.iconOnly)
                 }

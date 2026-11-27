@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starcat · 探索 › X 项目</title>
+<style>
+  :root { color-scheme:dark; font:14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; background:#19191b; color:#ededee }
+  * { box-sizing:border-box }
+  body { margin:0 } main { width:min(1540px,100%); padding:20px clamp(10px,2vw,35px) 24px; margin:0 auto }
+  nav,footer { display:flex; flex-wrap:wrap; align-items:center; gap:10px } nav { margin:0 0 15px }
+  h1 { margin:0 auto 0 0; font-size:16px; font-weight:600 }
+  button,select,dialog { color:inherit; font:inherit } button,select { background:#303033; border:1px solid #505054; border-radius:7px; padding:6px 10px }
+  button:not(:disabled),select { cursor:pointer } button:disabled { opacity:.4 } select { max-width:min(100%,355px) }
+  :focus-visible { outline:2px solid #68aeff; outline-offset:2px }
+  figure { margin:0;position:relative; width:100%;aspect-ratio:1440/815; box-shadow:0 8px 30px #0004; border-radius:14px;overflow:hidden;background:#252427 }
+  figure img { display:block; width:100%;height:100%;object-fit:contain } #zones {position:absolute;inset:0}
+  #zones button {position:absolute;border:0;background:transparent;padding:0;min-width:0;min-height:0;border-radius:4px}
+  #zones button:hover, #zones button:focus-visible, .marked #zones button {background:#5faafa24;box-shadow:inset 0 0 0 1.5px #66adff}
+  footer {margin:14px 0 0;color:#d0cfd3} footer p {margin:0 auto 0 0;line-height:1.6} small {color:#a6a5ac}
+  dialog { width:min(410px,90vw);border:1px solid #656267;background:#333236;border-radius:12px;padding:19px;box-shadow:0 12px 35px #0007 }
+  dialog::backdrop {background:#0007} dialog h2 {font-size:16px;margin:0 0 12px} dialog p {line-height:1.6;margin:0 0 20px}
+  dialog .actions {display:flex;justify-content:flex-end;gap:8px} .primary {background:#146cc1}
+  @media(max-width:750px) {main{padding:9px}nav{gap:6px}h1{width:100%}figure{border-radius:6px}button,select{font-size:12px}}
+</style>
+<main>
+  <nav aria-label="走查工具">
+    <h1>Starcat · 探索 › X 项目</h1>
+    <button id="back" title="返回上一次走查的画板">返回</button>
+    <select id="select" aria-label="选择画板"></select>
+    <button id="ref" aria-pressed="false">对照实机</button>
+    <button id="marks" aria-pressed="false">显示热区</button>
+  </nav>
+  <figure aria-label="原型或实机截图"><img id="screen" alt=""><div id="zones"></div></figure>
+  <footer><p id="tip" role="status"></p><small id="caption"></small></footer>
+  <dialog id="dialog"><h2 id="dialog-title"></h2><p id="dialog-text"></p><div class="actions"><button id="stay"></button><button id="commit" class="primary"></button></div></dialog>
+</main>
+<script id="boards" type="application/json">{"boards":[{"id":"X01","title":"X 项目目录","tip":"查看最新推荐，或点击仓库详情中的「查看来源」。","targets":[{"x":254,"y":59,"w":28,"h":25,"target":"hint:快捷搜索沿用已有仓库列表操作。","name":"搜索当前目录"},{"x":292,"y":59,"w":101,"h":25,"target":"hint:按当前条件下最近一条原帖排序。","name":"最近推荐"},{"x":401,"y":59,"w":73,"h":25,"target":"X03","name":"筛选"},{"x":606,"y":57,"w":26,"h":29,"target":"hint:校验目录版本，保留当前选择。","name":"刷新目录"},{"x":632,"y":58,"w":26,"h":27,"target":"hint:使用 Starcat 现有仓库多选操作。","name":"多选"},{"x":256,"y":101,"w":388,"h":99,"target":"X01","name":"yuhuan-dev/antigravity-usage-monitor"},{"x":256,"y":207,"w":388,"h":79,"target":"X11","name":"liutianba-X/antigravity-wallpaper"},{"x":1102,"y":96,"w":92,"h":25,"target":"X02","name":"查看所有原帖"}],"image":"主界面.png","reference":"Starcat实机-探索.png"},{"id":"X02","title":"同一仓库的三条原帖","tip":"作者、时间和原帖一一对应。点击「收起来源」返回 README。","targets":[{"x":254,"y":59,"w":28,"h":25,"target":"hint:快捷搜索沿用已有仓库列表操作。","name":"搜索当前目录"},{"x":292,"y":59,"w":101,"h":25,"target":"hint:按当前条件下最近一条原帖排序。","name":"最近推荐"},{"x":401,"y":59,"w":73,"h":25,"target":"X03","name":"筛选"},{"x":606,"y":57,"w":26,"h":29,"target":"hint:校验目录版本，保留当前选择。","name":"刷新目录"},{"x":632,"y":58,"w":26,"h":27,"target":"hint:使用 Starcat 现有仓库多选操作。","name":"多选"},{"x":256,"y":101,"w":388,"h":99,"target":"X01","name":"yuhuan-dev/antigravity-usage-monitor"},{"x":256,"y":207,"w":388,"h":79,"target":"X11","name":"liutianba-X/antigravity-wallpaper"},{"x":1102,"y":96,"w":92,"h":25,"target":"X01","name":"查看所有原帖"},{"x":1330,"y":137,"w":30,"h":27,"target":"X01","name":"收起来源"},{"x":1320,"y":201,"w":28,"h":28,"target":"hint:演示作者与原帖时间为虚构，评审稿不打开外部 X 帖子。","name":"打开 @riverbuild 的原帖"},{"x":1320,"y":258,"w":28,"h":28,"target":"hint:演示作者与原帖时间为虚构，评审稿不打开外部 X 帖子。","name":"打开 @northcode 的原帖"},{"x":1320,"y":315,"w":28,"h":28,"target":"hint:演示作者与原帖时间为虚构，评审稿不打开外部 X 帖子。","name":"打开 @byteleaf 的原帖"}],"image":"画板/X02.png","reference":"Starcat实机-探索.png"},{"id":"X03","title":"选择推荐账号与语言","tip":"应用 @northcode 和 JavaScript。选择 TypeScript 可走查账号与语言取交集后的空结果。","targets":[{"x":621,"y":99,"w":26,"h":25,"target":"X01","name":"关闭筛选"},{"x":352,"y":169,"w":132,"h":28,"target":"X01","name":"全部账号"},{"x":492,"y":169,"w":151,"h":28,"target":"X03","name":"@northcode"},{"x":352,"y":251,"w":73,"h":27,"target":"X01","name":"全部语言"},{"x":431,"y":251,"w":100,"h":27,"target":"X03","name":"JavaScript"},{"x":537,"y":251,"w":106,"h":27,"target":"X09","name":"TypeScript"},{"x":481,"y":354,"w":73,"h":27,"target":"X01","name":"取消"},{"x":563,"y":354,"w":81,"h":27,"target":"X04","name":"应用"}],"image":"画板/X03.png","reference":"Starcat实机-探索.png"},{"id":"X04","title":"匹配来源的排序","tip":"比较两个 JavaScript 项目的顺序。选择第二条仓库核对它的三条来源。","targets":[{"x":254,"y":59,"w":28,"h":25,"target":"hint:快捷搜索沿用已有仓库列表操作。","name":"搜索当前目录"},{"x":292,"y":59,"w":101,"h":25,"target":"hint:按当前条件下最近一条原帖排序。","name":"最近推荐"},{"x":401,"y":59,"w":125,"h":25,"target":"X03","name":"@northcode · JS"},{"x":530,"y":58,"w":25,"h":27,"target":"X01","name":"清除筛选"},{"x":606,"y":57,"w":26,"h":29,"target":"hint:校验目录版本，保留当前选择。","name":"刷新目录"},{"x":632,"y":58,"w":26,"h":27,"target":"hint:使用 Starcat 现有仓库多选操作。","name":"多选"},{"x":256,"y":101,"w":388,"h":79,"target":"X04","name":"liutianba-X/antigravity-wallpaper"},{"x":256,"y":187,"w":388,"h":99,"target":"X13","name":"yuhuan-dev/antigravity-usage-monitor"},{"x":959,"y":96,"w":92,"h":25,"target":"post:wall","name":"查看所有原帖"}],"image":"画板/X04.png","reference":"Starcat实机-切换仓库.png"},{"id":"X05","title":"筛选无结果","tip":"此账号没有推荐过样例中的 TypeScript 项目，清除筛选后回到原目录。","targets":[{"x":254,"y":59,"w":28,"h":25,"target":"hint:快捷搜索沿用已有仓库列表操作。","name":"搜索当前目录"},{"x":292,"y":59,"w":101,"h":25,"target":"hint:按当前条件下最近一条原帖排序。","name":"最近推荐"},{"x":401,"y":59,"w":125,"h":25,"target":"X09","name":"@northcode · TS"},{"x":530,"y":58,"w":25,"h":27,"target":"X01","name":"清除筛选"},{"x":606,"y":57,"w":26,"h":29,"target":"hint:校验目录版本，保留当前选择。","name":"刷新目录"},{"x":632,"y":58,"w":26,"h":27,"target":"hint:使用 Starcat 现有仓库多选操作。","name":"多选"},{"x":386.5,"y":429,"w":128,"h":29,"target":"X01","name":"清除筛选"}],"image":"画板/X05.png","reference":"Starcat实机-探索.png"},{"id":"X06","title":"离线阅读上次目录","tip":"深色模式保留仓库和可读的缓存内容，刷新可重试。","targets":[{"x":254,"y":59,"w":28,"h":25,"target":"hint:快捷搜索沿用已有仓库列表操作。","name":"搜索当前目录"},{"x":292,"y":59,"w":101,"h":25,"target":"hint:按当前条件下最近一条原帖排序。","name":"最近推荐"},{"x":401,"y":59,"w":73,"h":25,"target":"X03","name":"筛选"},{"x":606,"y":57,"w":26,"h":29,"target":"X08","name":"刷新目录"},{"x":632,"y":58,"w":26,"h":27,"target":"hint:使用 Starcat 现有仓库多选操作。","name":"多选"},{"x":256,"y":101,"w":388,"h":99,"target":"X01","name":"yuhuan-dev/antigravity-usage-monitor"},{"x":256,"y":207,"w":388,"h":79,"target":"X11","name":"liutianba-X/antigravity-wallpaper"},{"x":1102,"y":96,"w":92,"h":25,"target":"X02","name":"查看所有原帖"}],"image":"画板/X06.png","reference":"Starcat实机-探索.png"},{"id":"X07","title":"首次加载失败","tip":"首次联网失败时目录数量未知，重试后进入加载画板。","targets":[{"x":254,"y":59,"w":28,"h":25,"target":"hint:快捷搜索沿用已有仓库列表操作。","name":"搜索当前目录"},{"x":292,"y":59,"w":101,"h":25,"target":"hint:按当前条件下最近一条原帖排序。","name":"最近推荐"},{"x":401,"y":59,"w":73,"h":25,"target":"X03","name":"筛选"},{"x":606,"y":57,"w":26,"h":29,"target":"X08","name":"刷新目录"},{"x":632,"y":58,"w":26,"h":27,"target":"hint:使用 Starcat 现有仓库多选操作。","name":"多选"},{"x":386.5,"y":429,"w":128,"h":29,"target":"X08","name":"重试"}],"image":"画板/X07.png","reference":"Starcat实机-探索.png"},{"id":"X08","title":"首次加载骨架","tip":"首次成功后切到 X01。实际应用由数据和正文就绪信号驱动。","targets":[{"x":254,"y":59,"w":28,"h":25,"target":"hint:快捷搜索沿用已有仓库列表操作。","name":"搜索当前目录"},{"x":292,"y":59,"w":101,"h":25,"target":"hint:按当前条件下最近一条原帖排序。","name":"最近推荐"},{"x":401,"y":59,"w":73,"h":25,"target":"X03","name":"筛选"},{"x":606,"y":57,"w":26,"h":29,"target":"X08","name":"刷新目录"},{"x":632,"y":58,"w":26,"h":27,"target":"hint:使用 Starcat 现有仓库多选操作。","name":"多选"}],"image":"画板/X08.png","reference":"Starcat实机-探索.png"},{"id":"X09","title":"切换为 TypeScript","tip":"这个目录存在 TypeScript 项目，分享它的是 @byteleaf。应用 @northcode 与 TypeScript 后结果为空。","targets":[{"x":621,"y":99,"w":26,"h":25,"target":"X01","name":"关闭筛选"},{"x":352,"y":169,"w":132,"h":28,"target":"X01","name":"全部账号"},{"x":492,"y":169,"w":151,"h":28,"target":"X09","name":"@northcode"},{"x":352,"y":251,"w":73,"h":27,"target":"X01","name":"全部语言"},{"x":431,"y":251,"w":100,"h":27,"target":"X03","name":"JavaScript"},{"x":537,"y":251,"w":106,"h":27,"target":"X09","name":"TypeScript"},{"x":481,"y":354,"w":73,"h":27,"target":"X01","name":"取消"},{"x":563,"y":354,"w":81,"h":27,"target":"X05","name":"应用"}],"image":"画板/X09.png","reference":"Starcat实机-探索.png"},{"id":"X10","title":"筛选后核对全部原帖","tip":"中栏显示 @northcode 对此仓库最近的推荐，来源区仍列出三个账号。","targets":[{"x":254,"y":59,"w":28,"h":25,"target":"hint:快捷搜索沿用已有仓库列表操作。","name":"搜索当前目录"},{"x":292,"y":59,"w":101,"h":25,"target":"hint:按当前条件下最近一条原帖排序。","name":"最近推荐"},{"x":401,"y":59,"w":125,"h":25,"target":"X03","name":"@northcode · JS"},{"x":530,"y":58,"w":25,"h":27,"target":"X01","name":"清除筛选"},{"x":606,"y":57,"w":26,"h":29,"target":"hint:校验目录版本，保留当前选择。","name":"刷新目录"},{"x":632,"y":58,"w":26,"h":27,"target":"hint:使用 Starcat 现有仓库多选操作。","name":"多选"},{"x":256,"y":101,"w":388,"h":79,"target":"X04","name":"liutianba-X/antigravity-wallpaper"},{"x":256,"y":187,"w":388,"h":99,"target":"X13","name":"yuhuan-dev/antigravity-usage-monitor"},{"x":1102,"y":96,"w":92,"h":25,"target":"X13","name":"查看所有原帖"},{"x":1330,"y":137,"w":30,"h":27,"target":"X13","name":"收起来源"},{"x":1320,"y":201,"w":28,"h":28,"target":"hint:演示作者与原帖时间为虚构，评审稿不打开外部 X 帖子。","name":"打开 @riverbuild 的原帖"},{"x":1320,"y":258,"w":28,"h":28,"target":"hint:演示作者与原帖时间为虚构，评审稿不打开外部 X 帖子。","name":"打开 @northcode 的原帖"},{"x":1320,"y":315,"w":28,"h":28,"target":"hint:演示作者与原帖时间为虚构，评审稿不打开外部 X 帖子。","name":"打开 @byteleaf 的原帖"}],"image":"画板/X10.png","reference":"Starcat实机-探索.png"},{"id":"X11","title":"打开另一个仓库","tip":"在全部账号中选中第二条仓库，查看对应的 README。","targets":[{"x":254,"y":59,"w":28,"h":25,"target":"hint:快捷搜索沿用已有仓库列表操作。","name":"搜索当前目录"},{"x":292,"y":59,"w":101,"h":25,"target":"hint:按当前条件下最近一条原帖排序。","name":"最近推荐"},{"x":401,"y":59,"w":73,"h":25,"target":"X03","name":"筛选"},{"x":606,"y":57,"w":26,"h":29,"target":"hint:校验目录版本，保留当前选择。","name":"刷新目录"},{"x":632,"y":58,"w":26,"h":27,"target":"hint:使用 Starcat 现有仓库多选操作。","name":"多选"},{"x":256,"y":101,"w":388,"h":99,"target":"X01","name":"yuhuan-dev/antigravity-usage-monitor"},{"x":256,"y":207,"w":388,"h":79,"target":"X11","name":"liutianba-X/antigravity-wallpaper"},{"x":959,"y":96,"w":92,"h":25,"target":"post:wall","name":"查看所有原帖"}],"image":"画板/X11.png","reference":"Starcat实机-切换仓库.png"},{"id":"X12","title":"已同步的空目录","tip":"服务已成功返回空目录。这与首次请求失败、筛选无结果分别处理。","targets":[{"x":254,"y":59,"w":28,"h":25,"target":"hint:快捷搜索沿用已有仓库列表操作。","name":"搜索当前目录"},{"x":292,"y":59,"w":101,"h":25,"target":"hint:按当前条件下最近一条原帖排序。","name":"最近推荐"},{"x":401,"y":59,"w":73,"h":25,"target":"X03","name":"筛选"},{"x":606,"y":57,"w":26,"h":29,"target":"X08","name":"刷新目录"},{"x":632,"y":58,"w":26,"h":27,"target":"hint:使用 Starcat 现有仓库多选操作。","name":"多选"},{"x":386.5,"y":429,"w":128,"h":29,"target":"X08","name":"刷新"}],"image":"画板/X12.png","reference":"Starcat实机-探索.png"},{"id":"X13","title":"筛选后选择仓库","tip":"读取筛选结果中的第二个仓库，比较中栏匹配时间和全部来源。","targets":[{"x":254,"y":59,"w":28,"h":25,"target":"hint:快捷搜索沿用已有仓库列表操作。","name":"搜索当前目录"},{"x":292,"y":59,"w":101,"h":25,"target":"hint:按当前条件下最近一条原帖排序。","name":"最近推荐"},{"x":401,"y":59,"w":125,"h":25,"target":"X03","name":"@northcode · JS"},{"x":530,"y":58,"w":25,"h":27,"target":"X01","name":"清除筛选"},{"x":606,"y":57,"w":26,"h":29,"target":"hint:校验目录版本，保留当前选择。","name":"刷新目录"},{"x":632,"y":58,"w":26,"h":27,"target":"hint:使用 Starcat 现有仓库多选操作。","name":"多选"},{"x":256,"y":101,"w":388,"h":79,"target":"X04","name":"liutianba-X/antigravity-wallpaper"},{"x":256,"y":187,"w":388,"h":99,"target":"X13","name":"yuhuan-dev/antigravity-usage-monitor"},{"x":1102,"y":96,"w":92,"h":25,"target":"X10","name":"查看所有原帖"}],"image":"画板/X13.png","reference":"Starcat实机-探索.png"}],"referenceNote":"本机「探索 › 发现 › Linux.do」。仓库、右栏与 README 来自实机，原型中的 X 推荐为演示数据。"}</script>
+<script>
+  const review=JSON.parse(document.querySelector('#boards').textContent);
+  const byID=new Map(review.boards.map(board=>[board.id,board]));
+  const get=id=>document.getElementById(id);
+  const trail=[];
+  let current=byID.has(location.hash.slice(1))?location.hash.slice(1):review.boards[0].id;
+  let reference=false,marked=false,next=null,starred=current==='G10';
+  review.boards.forEach(board=>get('select').add(new Option(board.id+' · '+board.title,board.id)));
+  function visit(id,remember=true){
+    if(!byID.has(id))return;
+    if(remember&&id!==current)trail.push(current);
+    current=id;reference=false;history.replaceState(null,'','#'+id);paint();
+  }
+  function show(title,value,action=null){
+    next=action;get('dialog-title').textContent=title;get('dialog-text').textContent=value;
+    get('stay').textContent=action?'继续编辑':'关闭';get('commit').hidden=!action;get('commit').textContent='丢弃修改';
+    get('dialog').showModal();
+  }
+  function go(key,name){
+    if(current==='G09'&&name==='Star')starred=true;
+    if(current==='G10'&&name==='取消 Star')starred=false;
+    if(name==='已 Star'&&/^G/.test(current))key=starred?'G10':'G18';
+    if(byID.has(key)){visit(key);return}
+    if(key.startsWith('discard:'))show('放弃未保存的修改？','关闭后，此次编辑的文件及描述会被丢弃。',key.slice(8));
+    else if(key.startsWith('hint:'))show('走查说明',key.slice(5));
+    else if(key==='post:wall')show('X 来源 · 1 条原帖','@northcode　11 月 26 日 16:20　仓库首页。此条原帖是评审样例。');
+  }
+  function paint(){
+    const board=byID.get(current),figure=document.querySelector('figure');
+    get('screen').src=reference?board.reference:board.image;
+    get('screen').alt=(reference?'Starcat 开发版实机截图':'Pen 画板 '+board.id)+' · '+board.title;
+    get('zones').replaceChildren();get('select').value=current;get('back').disabled=!trail.length;
+    get('ref').setAttribute('aria-pressed',reference);get('ref').textContent=reference?'返回原型':'对照实机';
+    get('marks').setAttribute('aria-pressed',marked);get('marks').textContent=marked?'隐藏热区':'显示热区';get('marks').disabled=reference;
+    figure.classList.toggle('marked',marked&&!reference);
+    get('caption').textContent=reference?'2026-11-27 · Starcat Direct Debug 1.9.7-beta.1':'Pen 画板 · 评审数据';
+    get('tip').textContent=reference?review.referenceNote:board.tip;
+    if(reference)return;
+    board.targets.forEach(({x,y,w,h,target,name})=>{
+      const button=document.createElement('button');button.type='button';button.title=name;button.setAttribute('aria-label',name);
+      Object.assign(button.style,{left:(x/1440*100)+'%',top:(y/815*100)+'%',width:(w/1440*100)+'%',height:(h/815*100)+'%'});
+      button.addEventListener('click',()=>go(target,name));get('zones').append(button);
+    });
+  }
+  get('select').onchange=e=>{if(e.target.value==='G10')starred=true;if(e.target.value==='G18'||e.target.value==='G09')starred=false;visit(e.target.value)};
+  get('back').onclick=()=>{if(trail.length)visit(trail.pop(),false)};
+  get('ref').onclick=()=>{reference=!reference;paint()};get('marks').onclick=()=>{marked=!marked;paint()};
+  get('stay').onclick=()=>get('dialog').close();get('commit').onclick=()=>{get('dialog').close();if(next)visit(next)};
+  addEventListener('hashchange',()=>{if(byID.has(location.hash.slice(1)))visit(location.hash.slice(1))});
+  paint();
+</script>
+</html>

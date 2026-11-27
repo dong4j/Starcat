@@ -50,7 +50,7 @@ Gist 管理在 Starcat 主窗口完成。左栏保留活动导航，中栏提供
 | G-A2 | 用多文件 Gist 核对首文件图标、Secret／公开胶囊、Java／Lua／配置文件高亮及无后缀 JSON。代码隐藏行号，Markdown 可预览，复制得到完整原文。核对服务端截断、`raw_url` 失败和不可读文件的恢复入口。 |
 | G-A3 | 从轻量表单分别进入 Secret／公开草稿，核对左栏搜索、增删文件、改名和独立描述入口。格式化 JSON 后按 `⌘Z` 恢复，切文件、放大及恢复时保留草稿。校验或请求失败时保留草稿及编辑区。保存后可在 Starcat 重开并从 GitHub 回读，再验证删除。 |
 | G-A4 | 从他人链接打开可访问 Gist，Star 后出现在「已 Star」，取消后只移除收藏关系。对越权编辑和删除申请给出明确结果。 |
-| G-A5 | 滚动翻页、快速选行、A→B→A 切换账号及离线重启后，列表、详情和已缓存正文仍属于当前账号和选择。明暗主题、键盘、减少动态效果走查通过。 |
+| G-A5 | 「我的」和「已 Star」均按中栏规范从本地分页。以 36 条为例，标题显示 36 条，普通可滚动窗口首批展示 20 条，滚至距尾部 10 条以内时追加余下 16 条。快速选行、A→B→A 切换账号及离线重启后，列表、详情和已缓存正文仍属于当前账号和选择。明暗主题、键盘、减少动态效果走查通过。 |
 | G-A6 | 以公共接口完成 list/detail/search、一次显式刷新和 CRUD/Star 循环。验证关闭本地写入时远端写动作被拒绝，拒绝后 GitHub 状态可回读。 |
 
 Secret 是 GitHub 的可见性选项，持有链接的人可以访问。Starcat 在创建时提供 Secret 和公开两种选项，编辑时展示已有可见性，遵循更新 Gist 的 REST 字段范围。GitHub 网站另有将 Secret Gist 转为公开的操作。[GitHub Gist 可见性](https://docs.github.com/en/get-started/writing-on-github/editing-and-sharing-content-with-gists/creating-gists) · [Gist REST 更新接口](https://docs.github.com/en/rest/gists/gists#update-a-gist)

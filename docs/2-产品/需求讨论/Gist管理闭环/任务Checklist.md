@@ -9,7 +9,7 @@
 | G-T1 | [x] | 确认活动入口、Skills 式编辑器、Secret 默认值、补权方式与公共读取范围。 | 2026-11-27 确认实施。`G01–G22` 可编辑，`G03`、`G05`、`G20` 对应新建、编辑和放大。 |
 | G-T2 | [x] | REST、账号能力核验、OAuth 补权和 PAT 更新。 | `GistAPITests` 与 `GistAuthorizationTests` 覆盖数字账号身份、取消与晚到回调、候选 PAT 校验、401、403 及限流（G-A1）。 |
 | G-T3 | [x] | 账号隔离缓存、集合同步、正文按需加载与截断处理。 | `v30-gist-cache` 保留 v29 数据。Fixture 覆盖 A→B→A 独立磁盘库、晚到详情、部分同步、离线缓存及完整 raw 正文（G-A2、G-A5）。 |
-| G-T4 | [x] | 活动左栏、中栏集合、筛选和右栏文件阅读。 | 共享分页、仓库卡片、类型图标和可见性胶囊。原生预览隐藏行号，按类型着色。Fixture 覆盖详情换版、原文读取与语法着色（G-A2、G-A5）。 |
+| G-T4 | [x] | 活动左栏、中栏集合、筛选和右栏文件阅读。 | 中栏首批和追加各最多 20 条，复用仓库卡片、类型图标和可见性胶囊。原生预览隐藏行号，按类型着色。Fixture 覆盖详情换版、原文读取与语法着色（G-A2、G-A5）。 |
 | G-T5 | [x] | 轻量新建表单与固定双栏编辑，支持搜索、放大、增删、改名和 JSON 排版。 | `RepoWorkspaceTests` 核对 1180 × 720 点窗口预算。Fixture 覆盖可见性、首文件信息、草稿身份、重名校验、原名差量、冲突、超时回读及撤销重做（G-A3）。 |
 | G-T6 | [x] | 删除、邻项选择、链接访问与 Star 关系。 | Fixture 覆盖所有权、删除级联、列表先重载时的邻项和他人 Gist Star／取消。截断清单禁用编辑，删除确认提示清单不完整。链接权限错误可就地补权（G-A3、G-A4）。 |
 | G-T7 | [x] | 公共目录、Schema、执行器和 CLI／MCP 文档。 | 登记 `CAP-141` 至 `CAP-148`。Fixture 覆盖只读检索、显式 Secret 详情、写门控、刷新任务及 CRUD／Star。CLI 通用路径和 Skill 命令契约核验通过（G-A6）。 |
@@ -51,6 +51,8 @@ make -C supports/starcat-cli test
 1. 核对入口与配色。活动侧栏使用便笺图标，卡片底色和描边复用 `RepoRowSurface` 的首文件颜色。Secret 使用橙色，公开使用绿色，两套胶囊均按明暗主题调整底色和描边。
 2. 核对加载与选择。首屏接入活动卡片入场，右栏保留旧 Gist 的展示值直至退场完成。按最后选择及当前文档的就绪状态交接，减少动态效果时关闭模糊和扫光。Gist、活动、WebKit 就绪及工作区共 6 个套件、91 项测试通过，包含重复点选保留正文的回归。日志为 `build/gist-acceptance-motion-final-tests.log`。
 3. 核对产物。`make build-direct` 和 `make build-appstore` 均通过，两个产物的 `GitCommitHash` 都是 `19fc309`。日志为 `build/gist-acceptance-motion-direct.log`、`build/gist-acceptance-motion-appstore.log`。实际颜色与转场观感待实机验收。
+
+分页复验覆盖「我的」和「已 Star」的完整缓存。36 条按 20、16 加载，56 条按 20、20、16 加载，首批即显示集合总数。同一查询重读保留已加载范围，换搜索词后回到首批。翻页和本地搜索均无 HTTP 请求。Gist 和共享分页 3 个套件共 28 项通过，见 `build/gist-middle-pagination-tests.log`。
 
 ## 联合验收
 

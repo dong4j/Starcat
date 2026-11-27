@@ -70,6 +70,44 @@ struct GistServiceTests {
         #expect(try await service.cachedFile("demo.swift", in: detail) == " fixture\n")
     }
 
+    @Test("中栏从缓存分批读取卡片，换查询后从首批开始", arguments: GistCollection.allCases, [36, 56])
+    func middleListPagination(collection: GistCollection, count: Int) async throws {
+        let db = try InMemoryDatabaseManager(userId: 7)
+        let cache = GistCache(writer: db.writer)
+        let ids = (0..<count).map { String(1000 + $0) }
+        let syncID = UUID()
+        try await cache.acceptPage(ids.map { Self.document(id: $0) }, collection: collection, syncID: syncID)
+        try await cache.finishRefresh(collection, syncID: syncID)
+        let api = GistFixtureProtocol.api { _ in
+            Issue.record("中栏读取完整缓存时发出了网络请求")
+            throw URLError(.notConnectedToInternet)
+        }
+        let workspace = GistWorkspace(service: GistService(database: db, api: api) { GistAPITests.credential })
+        workspace.switchCollection(collection)
+        let key = workspace.listKey
+        let pageSize = ListPaginationPolicy.repoCardPageSize
+
+        await workspace.loadList(key, autoSelect: false)
+        #expect(workspace.total == count)
+        #expect(workspace.rows.count == pageSize)
+        #expect(workspace.hasMore)
+
+        await workspace.append(key)
+        let nextCount = min(count, 2 * pageSize)
+        #expect(workspace.rows.map(\.id) == Array(ids.prefix(nextCount)))
+        #expect(workspace.hasMore == (nextCount < count))
+        await workspace.loadList(key, autoSelect: false)
+        #expect(workspace.rows.count == nextCount)
+        await workspace.append(key)
+        #expect(workspace.rows.map(\.id) == ids)
+        #expect(!workspace.hasMore)
+
+        workspace.query = "demo.swift"
+        await workspace.loadList(workspace.listKey, autoSelect: false)
+        #expect(workspace.total == count)
+        #expect(workspace.rows.map(\.id) == Array(ids.prefix(pageSize)))
+    }
+
     @Test("A→B→A 的独立磁盘库，晚到详情不可越过切号屏障")
     func accountBoundary() async throws {
         let base = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

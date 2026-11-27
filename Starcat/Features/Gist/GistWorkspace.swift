@@ -170,8 +170,10 @@ final class GistWorkspace {
             hasMore = false
         }
         do {
+            // 新查询取一页；同一查询的缓存更新保留已展示的范围，避免滚动位置跳回首批。
+            let limit = max(ListPaginationPolicy.repoCardPageSize, rows.count)
             let page = try await service.cachedPage(
-                key.collection, query: key.query, limit: max(50, rows.count), newestFirst: key.newestFirst
+                key.collection, query: key.query, limit: limit, newestFirst: key.newestFirst
             )
             guard !Task.isCancelled, listRequest == request, key == listKey else { return }
             rows = page.items
@@ -198,8 +200,10 @@ final class GistWorkspace {
         appendError = nil
         defer { if listRequest == request { isAppending = false } }
         do {
-            let page = try await service.cachedPage(key.collection, query: key.query, offset: rows.count,
-                                                    newestFirst: key.newestFirst)
+            let page = try await service.cachedPage(
+                key.collection, query: key.query, offset: rows.count,
+                limit: ListPaginationPolicy.repoCardPageSize, newestFirst: key.newestFirst
+            )
             guard !Task.isCancelled, listRequest == request, listKey == key else { return }
             let known = Set(rows.map(\.id))
             rows.append(contentsOf: page.items.filter { !known.contains($0.id) })

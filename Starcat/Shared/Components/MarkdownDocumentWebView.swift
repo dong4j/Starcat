@@ -34,6 +34,7 @@ struct MarkdownDocumentWebView: View {
     let markdown: String
     var baseURL: URL? = nil
     var resourcePolicy: ReadmeResourcePolicy = .repository
+    var bodyBaseline: MarkdownTypography.BodyBaseline = .standard
     /// 外层负责整页交接时可以接管骨架和入场，正文仍按自身文档身份等待 WebKit。
     var presentsLoadingState = true
     var onContentReady: ((String) -> Void)? = nil
@@ -62,7 +63,7 @@ struct MarkdownDocumentWebView: View {
                     // 渲染进程失败仍保留原文可读，不重新请求内容或永久显示骨架。
                     ScrollView {
                         Text(verbatim: markdown)
-                            .starcatMarkdownBodyFont()
+                            .starcatMarkdownBodyFont(baseline: bodyBaseline)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding()
@@ -81,7 +82,8 @@ struct MarkdownDocumentWebView: View {
                             if id == self.document?.id { failedID = id }
                         },
                         allowsSameDocumentAnchors: true,
-                        resourcePolicy: resourcePolicy
+                        resourcePolicy: resourcePolicy,
+                        bodyBaseline: bodyBaseline
                     )
                     .opacity(isReady ? 1 : 0)
                     .allowsHitTesting(isReady)

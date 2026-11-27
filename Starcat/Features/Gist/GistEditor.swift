@@ -509,7 +509,9 @@ private struct GistEditorView: View {
     @ViewBuilder
     private func bodyEditor(_ file: GistEditorSession.File) -> some View {
         if let text = file.text {
-            let size = MarkdownTypography.bodyFontSize(scale: scale, adjustment: dependencies.settings.readmeFontSizeAdjustment)
+            let size = MarkdownTypography.bodyFontSize(
+                scale: scale, adjustment: dependencies.settings.readmeFontSizeAdjustment, baseline: .compact
+            )
             RepoFileSourcePreview(
                 text: text, editingFont: .monospacedSystemFont(ofSize: size, weight: .regular),
                 syntax: GistFileSyntax.resolve(fileName: file.name, language: file.sourceLanguage, text: text),

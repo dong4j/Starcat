@@ -591,7 +591,8 @@ struct GistDetailView: View {
         if let text = snapshot.fileText, let name = key.name {
             if let markdown = snapshot.markdown {
                 MarkdownDocumentWebView(
-                    markdown: markdown, resourcePolicy: .localTextOnly, presentsLoadingState: isContentVisible
+                    markdown: markdown, resourcePolicy: .localTextOnly, bodyBaseline: .compact,
+                    presentsLoadingState: isContentVisible
                 ) { readySource in
                     guard snapshot.file.detail.scope == model.service.scopeRevision,
                           presented?.file == snapshot.file, presented?.markdown == readySource else { return }
@@ -599,7 +600,9 @@ struct GistDetailView: View {
                     updatePresentation(currentPresentation)
                 }
             } else {
-                let size = MarkdownTypography.bodyFontSize(scale: scale, adjustment: dependencies.settings.readmeFontSizeAdjustment)
+                let size = MarkdownTypography.bodyFontSize(
+                    scale: scale, adjustment: dependencies.settings.readmeFontSizeAdjustment, baseline: .compact
+                )
                 RepoFileSourcePreview(
                     text: text, editingFont: .monospacedSystemFont(ofSize: size, weight: .regular),
                     syntax: GistFileSyntax.resolve(fileName: name, language: document.files[name]?.language, text: text),

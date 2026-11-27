@@ -1,15 +1,50 @@
 # X 探索入口任务 Checklist
 
-> 评审阶段。实现项从 dong4j 确认 PRD 与画板后开始。对接生产数据以采集验证为前提。
+> 2026-11-27 本地交付。`[x]` 表示本地实现和对应自动化证据齐备，`[~]` 表示还有评审、实机或真实上游事项。
 
 | 顺序 | 状态 | 任务 | 完成证据 |
 | --- | --- | --- | --- |
-| X-T1 | [ ] | 交付 Pen 画板并评审入口顺序、筛选、有效来源及展示范围。 | 对照当日实机图与 `X01–X13`，留存评审批注或确认。 |
-| X-T2 | [ ] | 验证 X 用户时间线的数据来源、允许的展示与留存范围、成本、覆盖和故障恢复。 | 预研报告含真实样本与可核对的原帖，确认首批账号、保留范围、预算和更新频次（X-A1）。 |
-| X-T3 | [ ] | 先定稿客户端和服务端共享的目录、证据、版本与分页契约，再实现采集、GitHub 元数据及发布候选快照。 | 契约 fixture 与提取、去重、失效更新、失败时保留目录测试（X-A2、X-A4）。 |
-| X-T4 | [ ] | 接入客户端缓存、查询、筛选、排序、刷新与分页。 | 条件请求、离线重启、同时间稳定排序、A→B→A 切换与刷新失败测试（X-A3–X-A5）。 |
-| X-T5 | [ ] | 接主窗口分类、仓库卡片与详情证据。 | 使用 `X01–X13` 检查来源胶囊、两仓切换、筛选后查看全部来源、已知空目录及现有仓库动作（X-A2–X-A5）。 |
-| X-T6 | [ ] | 注册列表、来源及显式刷新工具，验证 App、CLI 和 MCP 调用。 | 公共目录、结构校验、缓存只读、写入开关和 `scripts/check-public-capabilities.py` 检查通过（X-A6）。 |
-| X-T7 | [ ] | 执行客户端及服务端自动化检查、双渠道构建、国际化和实机验收。 | 记录目录规模、首批耗时、读取量、明暗、键盘及 Reduce Motion。按批准的范围记录生产验证（X-A1–X-A6）。 |
+| X-T1 | [~] | 交付 Pen 画板并评审入口顺序、筛选、有效来源及展示范围。 | 基线 `d409b411` 提供 [Pen](原型/X探索.pen)、[X01](原型/主界面.png)、[X02–X13](原型/画板/) 和实施参照图。按已授权范围实施，实机对照评审待完成。 |
+| X-T2 | [~] | 验证 X 用户时间线的数据来源、允许的展示与留存范围、成本、覆盖和故障恢复。 | `aee3764f` [核验记录](X数据源核验.md) 给出两条真实帖子到仓库的链路，含一次仓库迁移和两个不入选的对照样本。已核对官方计价、分发、失败恢复。X-A1 的名单、获批凭据、留存和展示许可、频次、实际成本、一周覆盖及延迟待确认。 |
+| X-T3 | [x] | 先定稿客户端和服务端共享的目录、证据、版本与分页契约，再实现采集、GitHub 元数据及发布候选快照。 | App `ad2b2c85` 先提交[目录契约](目录契约.md)和两份 JSON；Discovery `650857b`、`9ec9418` 后实现采集、归属回查、原子发布和 ETag。回环覆盖 GitHub ID 合并、同帖去重、多帖来源、确认失效、部分失败保留旧版、限流及恢复（X-A2、X-A4）。 |
+| X-T4 | [x] | 接入客户端缓存、查询、筛选、排序、刷新与分页。 | App `6167173d`、`de9b48f6`、`131bcd4e`。SQLite fixture 验证冷缓存、重开、304、离线保留、已知空目录、服务切换、账号与主语言取交集、同时间稳定排序、追加无重复及 A→B→A 拒绝迟到结果（X-A3–X-A5）。侧栏预取本地摘要。 |
+| X-T5 | [~] | 接主窗口分类、仓库卡片与详情证据。 | App `de9b48f6` 复用统一卡片和 `DiscoveryDetailView`。X01/X02/X10/X11/X13 对应来源胶囊、切换仓库和全部原帖，X03–X05/X09 对应筛选及空交集，X06–X08/X12 对应缓存、重试及已知空目录。列表与共享详情定向测试通过。仓库动作、README 就绪、明暗和键盘仍待实机走查。 |
+| X-T6 | [x] | 注册列表、来源及显式刷新工具，验证 App、CLI 和 MCP 调用。 | App `61f8a0af` 登记 `CAP-160`–`CAP-165`，发布四个工具。实际 Go CLI 和 stdio MCP 经回环与 App 本地查询得到同序列表及全部已缓存来源。来源缺失返回 `cache_hit=false`。验证默认预览、显式写入、写开关关闭、旧目录令牌及公共登记（X-A6）。 |
+| X-T7 | [~] | 执行客户端及服务端自动化检查、双渠道构建、国际化和实机验收。 | Swift 60 项、Discovery 与聚合验证、双渠道 build-only 和各 17 语言编译资源校验通过。GUI、人工译审与真实上游尚待验收。 |
 
-若 X-T2 未通过，记录样本、成本或使用范围缺口。使用 fixture 的客户端交互结论可单独验收，服务端目录上线需有真实数据验证。
+## 工作区与装配
+
+| 项目 | 本机路径、分支与版本 |
+| --- | --- |
+| App | `/Users/dong4j/orca/workspaces/Starcat/x-explore`，`dong4j/x-explore`，基线本地 `dev@de0d5f8f`，双渠道构建代码 `f0a25763`。 |
+| Discovery | 本 worktree 的 `supports/starcat-discovery-api`，独立 clone，`codex/x-explore`，基线本地 `dev@3a4e7b4`，提交 `650857b`、`9ec9418`。 |
+| 聚合验证 | `build/x-projects-gateway/go.work` 对应原聚合仓 `/Users/dong4j/Developer/1.AI/ai-incubator/Starcat/supports/starcat-api` 的本地 `dev@0a8ca41`，Discovery 模块指向本 worktree 的隔离 clone。生产依赖锁仍沿用既有 revision。 |
+| CLI 和 Skill | 本 worktree 的 `supports/starcat-cli` 为 `main@50cad83`，`supports/starcat-skill` 为 `dev@3aed05b`。复用现有通用命令及 MCP 桥接。 |
+
+## 可复现检查
+
+- Swift 执行下方正式入口，60 项、7 个 Suite 通过，包含 `realCLIAndMCPShareTheAppQuery` 和 `publicPreviewAndRevisionPinning`。`bash scripts/tests/test-tag-graph-cli.sh` 可准备 `build/tag-graph-cli-fixture`，并复测其原有标签图谱用例。X 专题日志 `build/x-projects-acceptance-final.log`。
+
+  ```sh
+  make test TEST_ARGS="-only-testing:StarcatTests/XProjectsRepositoryTests \
+  -only-testing:StarcatTests/XProjectsListTests -only-testing:StarcatTests/LinuxDoAPITests \
+  -only-testing:StarcatTests/DiscoveryDetailPresentationTests -only-testing:StarcatTests/ListPaginationPolicyTests \
+  -only-testing:StarcatTests/StarcatMCPPublicCapabilityTests -only-testing:StarcatTests/ReadmeWebViewTests"
+  ```
+
+- 大目录 fixture 为 2,000 仓库、4,000 条证据，首批解码并交付 20 张卡片的 DTO，继续读取第 21–40 条并保留当前选择。进入本地查询至列表模型赋值两次分别为 6.50 ms、6.44 ms。实机首次可见帧、快速滚底和 README 就绪时间待测。
+- Discovery `9ec9418` 使用 Go 1.26.11 运行 `go test ./internal/xprojects ./internal/handler ./server`、`go test -race ./...`、`go vet ./...`、`go build ./...`，全部通过。测试上游为本机回环。日志 `build/x-projects-discovery.log`。
+- 聚合在本机 `go.work` 装配下运行 `go test ./cmd/server ./internal/gateway`，两个包通过。`go list -m -f '{{.Path}} {{.Dir}}'` 确认 Discovery 实际来自隔离 clone。日志 `build/x-projects-gateway.log`。
+- `python3 scripts/check-public-capabilities.py` 通过 144 个工具、193 条登记核对。CLI `go test ./...`、`go test -race ./...`、`go vet ./...` 和 `go build -o <本地路径> ./cmd/starcat` 通过。Skill `python3 scripts/validate_contract.py --cli <本地 CLI> --app-root <App worktree>` 通过。
+- `make build-appstore`、`make build-direct` 均通过 build-only 编译与产物校验，日志 `build/x-projects-appstore-final.log`、`build/x-projects-direct-final.log`。首轮 App Store 构建中 Git HEAD 变更导致 Widget 与宿主版本不同，固定源码版本后复测通过。
+- 新增 9 个本地化 key、17 种语言，共 153 项。已用 `AppLocale` 与本地化仓 `b267e19` 的 `locales.json` 比对语言集合，逐项核对占位符及双渠道编译后的 `.lproj/Localizable.strings`。144 个译文继续标记 `needs_review`，人工审核、长文本和最大字号实机检查待完成。
+
+## 回环与实机走查
+
+本机 [fixture 脚本](../../../../scripts/serve-x-fixture.py) 以 `3716c76e` 的契约为基础，`f0a25763` 修复退出。回环核对了 healthz/ping、缺少和错误 Bearer 的 401、目录与仓库来源的 200/304、过期修订的 409、未知仓库的 404，以及 SIGINT/SIGTERM 退出。
+
+```sh
+python3 scripts/serve-x-fixture.py --host 127.0.0.1 --port 5017 --api-key starcat-local-fixture
+```
+
+实机获授权后，在当前开发实例的 Discovery 自建服务配置使用 `http://127.0.0.1:5017` 和 fixture key `starcat-local-fixture`。按 [画板走查顺序](README.md) 记录 X01–X13，再核对键盘、明暗、Reduce Motion、首批可见与切换仓库后的 README。App 来源浮层可按需补读，同一版本的 CLI/MCP 来源查询使用已经缓存的清单。真实账号的七日验证、费用及字段分发授权仍以 [X-T2 门槛](X数据源核验.md#进入生产前仍需的证据) 为准。

@@ -168,7 +168,8 @@ final class GistNoRedirect: NSObject, URLSessionTaskDelegate {
 
 /// 单页及单个对象操作。缓存更新和所有权决策由共享 Gist 服务执行。
 struct GistAPI: Sendable {
-    static let fileByteLimit = 1_048_576
+    /// GitHub 详情只内联单文件的前 1 MiB，完整 raw 内容可读取到 10 MiB。
+    static let fileByteLimit = 10 * 1_024 * 1_024
 
     private let client: GitHubAPIClient
     private let rawSession: URLSession
@@ -256,6 +257,7 @@ struct GistAPI: Sendable {
             else { throw GistError.fileUnavailable }
             guard response.expectedContentLength <= Self.fileByteLimit else { throw GistError.fileTooLarge }
             var data = Data()
+            if let size = file.size { data.reserveCapacity(size) }
             for try await byte in bytes {
                 guard data.count < Self.fileByteLimit else { throw GistError.fileTooLarge }
                 data.append(byte)
@@ -296,18 +298,20 @@ struct GistAPI: Sendable {
         )
         let retryAfter = response.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
         let rate = RateLimitInfo.parse(response)
+        let resetDelay = rate.isExhausted ? rate.retryAfter() : 0
+        let rateDelay = retryAfter ?? (resetDelay > 0 ? resetDelay : 60)
         switch response.statusCode {
         case 200...299:
             return (data, response)
         case 401:
             throw GistError.expired
         case 429:
-            throw GistError.rateLimited(retryAfter ?? rate.retryAfter())
+            throw GistError.rateLimited(rateDelay)
         case 403:
             struct Message: Decodable { let message: String }
             let isRateLimited = (try? decode(Message.self, data))?.message.localizedCaseInsensitiveContains("rate limit") == true
-            if retryAfter != nil || isRateLimited {
-                throw GistError.rateLimited(retryAfter ?? rate.retryAfter())
+            if rate.isExhausted || retryAfter != nil || isRateLimited {
+                throw GistError.rateLimited(rateDelay)
             }
             throw GistError.forbidden
         case 404, 410:

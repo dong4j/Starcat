@@ -56,6 +56,30 @@ final class GistFixtureProtocol: URLProtocol, @unchecked Sendable {
 
 import os
 
+/// 模拟 GitHub 在详情内截断但允许从 raw 读取的文件，无需真实账号或网络。
+private final class GistLargeRawFixture: URLProtocol, @unchecked Sendable {
+    static let content = String(repeating: "a", count: 1_048_577)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url, url.host == "gist.githubusercontent.com",
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(!request.httpShouldHandleCookies)
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(Self.content.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 @Suite("Gist REST 与授权 fixture")
 struct GistAPITests {
     static let credential = GistCredential(accountID: 7, token: "gho_fixture")
@@ -81,7 +105,10 @@ struct GistAPITests {
     func errors() async throws {
         let examples: [(Int, [String: String], String, GistError)] = [
             (401, [:], "", .expired),
-            (403, ["X-RateLimit-Remaining": "0"], #"{"message":"Forbidden"}"#, .forbidden),
+            (403, ["X-RateLimit-Remaining": "1"], #"{"message":"Forbidden"}"#, .forbidden),
+            (403, ["X-RateLimit-Remaining": "0"], "", .rateLimited(60)),
+            (403, ["X-RateLimit-Remaining": "12"], #"{"message":"You have exceeded a secondary rate limit"}"#,
+             .rateLimited(60)),
             (403, ["Retry-After": "18"], "", .rateLimited(18)),
             (429, ["Retry-After": "24"], "", .rateLimited(24)),
             (404, [:], "", .unavailable),
@@ -122,5 +149,23 @@ struct GistAPITests {
         #expect(partial.completeText == nil)
         #expect(!partial.acceptsText("hello\0"))
         #expect(partial.acceptsText("hello"))
+    }
+
+    @Test("超过 GitHub 内联阈值的文本可完整读取，超过 raw 上限的文件引导到原页")
+    func largeTruncatedFile() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [GistLargeRawFixture.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let api = GistAPI(rawSession: session)
+        let id = try GistID("abc123")
+        let raw = "https://gist.githubusercontent.com/fixture/abc123/raw/revision/large.txt"
+        let file = GistFile(type: "text/plain", language: nil, rawUrl: raw, size: 1_048_577,
+                            truncated: true, content: "partial", encoding: nil)
+        let text = try await api.fileText(file, id: id)
+        #expect(text == GistLargeRawFixture.content)
+        let oversized = GistFile(type: "text/plain", language: nil, rawUrl: raw, size: 10 * 1_024 * 1_024 + 1,
+                                 truncated: true, content: nil, encoding: nil)
+        await #expect(throws: GistError.fileTooLarge) { _ = try await api.fileText(oversized, id: id) }
     }
 }

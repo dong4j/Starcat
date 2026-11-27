@@ -101,6 +101,28 @@ actor AnnualReportService {
         guard requests[key] == request else { throw CancellationError() }
     }
 
+    /// 模型调用可能跨越切号、刷新和重新选年；只允许把回复附回发起请求的那份快照。
+    func interpret(_ key: Key, generatedAt: Date, locale: String,
+                   generate: @Sendable (AnnualReportInterpretation.Input) async throws -> String) async throws -> AnnualReportSnapshot {
+        let identity = session
+        guard let report = try await saved(key), report.generatedAt == generatedAt else {
+            throw AnnualReportInterpretation.Failure.snapshotChanged
+        }
+        let input = AnnualReportInterpretation.Input(report)
+        guard !input.facts.isEmpty else { throw AnnualReportInterpretation.Failure.noEvidence }
+        let response = try await generate(input)
+        let result = try AnnualReportInterpretation(response: response, input: input, locale: locale)
+        let directory = try await Self.directory(database, accountID: key.accountID)
+        try Task.checkCancellation()
+        let url = try file(key, in: directory)
+        guard identity == session, var current = try read(key, at: url), current.generatedAt == generatedAt else {
+            throw AnnualReportInterpretation.Failure.snapshotChanged
+        }
+        current.interpretation = result
+        try JSONEncoder().encode(current).write(to: url, options: .atomic)
+        return current
+    }
+
     /// 跟随实际打开的账号库（包括测试的隔离目录）；不会在共享或匿名目录降级保存。
     @MainActor
     private static func directory(_ database: any DatabaseManaging, accountID: Int64) throws -> URL {

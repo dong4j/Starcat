@@ -130,7 +130,7 @@ struct MyInsightsView: View {
     }
 
     var body: some View {
-        let statisticsRequest = topic == .knowledgeProfile ? nil : request
+        let statisticsRequest = [.knowledgeProfile, .annualReport].contains(topic) ? nil : request
         let profileLoad = self.profileLoad
 
         ZStack(alignment: .topLeading) {
@@ -163,7 +163,21 @@ struct MyInsightsView: View {
         }
     }
 
+    @ViewBuilder
     private func topicPage(_ topic: InsightsTopic) -> some View {
+        if topic == .annualReport {
+            if let account = dependencies.authSession.state.user?.id, dependencies.database.currentUserId == account {
+                AnnualReportWorkspace(accountID: account, openRepository: openProfileRepository)
+                    .id(dependencies.databaseScopeRevision)
+            } else {
+                ContentUnavailableView("menubar.status.notSignedIn", systemImage: "person.crop.circle")
+            }
+        } else {
+            statisticsTopicPage(topic)
+        }
+    }
+
+    private func statisticsTopicPage(_ topic: InsightsTopic) -> some View {
         VStack(spacing: 0) {
             header(for: topic)
             Divider()

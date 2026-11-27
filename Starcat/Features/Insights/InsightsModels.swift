@@ -31,6 +31,7 @@ enum InsightsTopic: String, CaseIterable, Identifiable, Sendable {
     case technology
     case health
     case knowledgeProfile
+    case annualReport
 
     var id: String { rawValue }
 
@@ -41,6 +42,7 @@ enum InsightsTopic: String, CaseIterable, Identifiable, Sendable {
         case .technology:   return "insights.topic.technology"
         case .health:       return "insights.topic.health"
         case .knowledgeProfile: return "insights.profile.title"
+        case .annualReport: return "insights.annual.title"
         }
     }
 
@@ -52,6 +54,7 @@ enum InsightsTopic: String, CaseIterable, Identifiable, Sendable {
         case .technology:   return .business(.codeContext)
         case .health:       return .business(.repositoryHealth)
         case .knowledgeProfile: return .business(.knowledgeProfile)
+        case .annualReport: return .business(.calendarDays)
         }
     }
 
@@ -63,6 +66,7 @@ enum InsightsTopic: String, CaseIterable, Identifiable, Sendable {
         case .technology:   return .purple
         case .health:       return .pink
         case .knowledgeProfile: return .indigo
+        case .annualReport: return .teal
         }
     }
 
@@ -85,7 +89,7 @@ enum InsightsTopic: String, CaseIterable, Identifiable, Sendable {
             return [.languages, .topics, .licenses]
         case .health:
             return [.healthCoverage] + actionSections
-        case .knowledgeProfile:
+        case .knowledgeProfile, .annualReport:
             return []
         }
     }

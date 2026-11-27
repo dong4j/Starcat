@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'none'; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Starcat Wrapped</title>
+  <link rel="stylesheet" href="StarcatAnnualReport.css">
+  <script defer src="StarcatAnnualReport.js"></script>
+</head>
+<body>
+  <div class="progress" aria-hidden="true"><i id="progress"></i></div>
+  <div class="layout">
+    <nav id="nav"></nav>
+    <main id="chapter" tabindex="-1"></main>
+  </div>
+  <footer><button id="previous"></button><output id="page"></output><button id="next" class="primary"></button></footer>
+  <dialog id="detail"><h2 id="detail-title"></h2><div id="detail-items"></div><button id="close"></button></dialog>
+</body>
+</html>

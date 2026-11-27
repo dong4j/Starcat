@@ -77,6 +77,8 @@ struct AnnualReportSnapshot: Codable, Sendable {
     let generatedAt: Date
     let knowledge: KnowledgeProfileFacts
     let github: GitHubSource
+    /// 可选字段允许继续离线打开首次交付的报告。重新生成事实后，旧解读自然失效。
+    var interpretation: AnnualReportInterpretation?
 
     /// 按同一报告时区切月或季度。只分割年度事件，复用冻结的仓库分类和共享覆盖规则。
     func periods(_ period: Period) -> [KnowledgeProfileFacts] {

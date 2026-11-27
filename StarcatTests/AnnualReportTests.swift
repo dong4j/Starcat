@@ -7,8 +7,10 @@
 
 import Foundation
 import GRDB
+import ImageIO
 import MCP
 import Testing
+import WebKit
 @testable import Starcat
 
 @Suite("年度报告自然年取数与本机留存")
@@ -20,6 +22,115 @@ struct AnnualReportTests {
             AnnualGitHubContributions(requested: range, returned: range, restrictedCount: 0,
                                       calendar: .init(totalContributions: 0, weeks: []))
         }
+    }
+
+    /// 共享上海样例，真实磁盘留存，GitHub 网络只在测试中替换。
+    private func readingFixture(_ root: URL) async throws -> (AnnualReportService, AnnualReportSnapshot, DatabaseManager) {
+        let database = try DatabaseManager(userId: 42, basePathOverride: root)
+        try await KnowledgeProfileFactsTests.seedAnnualFixture(in: database)
+        let service = connected(database)
+        let key = AnnualReportSnapshot.Key(accountID: 42, year: 2025, timeZone: try #require(TimeZone(identifier: "Asia/Shanghai")))
+        return try await (service, service.generate(key, cutoff: instant("2026-01-01T00:00:00Z")).report, database)
+    }
+
+    @Test("洞察七章读取真实快照；未知日、零日、季度主题和仓库证据可区分")
+    @MainActor func bundledChapters() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, report, _) = try await readingFixture(root)
+        let data = AnnualReportReading(report)
+        #expect(data.counts.starActions == 3 && data.counts.distinctStarredRepos == 2 && data.counts.reposWithWriting == 1)
+        #expect(data.days.count == 366 && data.days.first?.date == "2024-12-31" && data.days.first?.count == nil)
+        #expect(data.months[3].counts.reposWithWriting == nil && data.months[8].counts.reposWithWriting == 0)
+        #expect(data.quarters[2].topics.contains { $0.name == "swift" && Set($0.repositories) == ["1", "2"] })
+        #expect(data.repositoryLink("1")?.repositoryID == 1)
+        let json = String(decoding: try JSONEncoder().encode(data), as: UTF8.self)
+        #expect(!json.contains("secret body"))
+        var actions: [String] = []
+        let input = AnnualReportWebView(json: json, revision: UUID(), localeID: "en", dark: false, reduceMotion: true, scale: 1) {
+            action, _ in actions.append(action)
+        }
+        let coordinator = input.makeCoordinator()
+        let web = input.makeWebView(coordinator)
+        defer { AnnualReportWebView.dismantleNSView(web, coordinator: coordinator) }
+        var ready = false
+        for _ in 0..<150 {
+            let count = try? await web.evaluateJavaScript("document.querySelectorAll('#nav button').length") as? Int
+            if count == 7 { ready = true; break }
+            if actions.contains("failed") { break }
+            try await Task.sleep(for: .milliseconds(80))
+        }
+        try #require(ready)
+        let headings = try await web.callAsyncJavaScript("""
+            const titles = [];
+            for (let index = 0; index < 7; ++index) {
+                document.querySelectorAll('#nav button')[index].click();
+                titles.push(document.querySelector('#chapter h1').textContent);
+                if (index === 1 && document.querySelectorAll('.cell.unknown').length !== 366) throw Error('Unknown dates');
+                if (index === 2) {
+                    document.querySelector('.group').click();
+                    document.querySelector('#detail-items button').click();
+                    document.getElementById('close').click();
+                }
+                if (index === 5 || index === 6) document.querySelector('#chapter button.primary').click();
+            }
+            return titles;
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String]
+        let labels = AnnualReportLabels.web
+        #expect(headings == ["title","footprint","interests","journey","knowledge","reading","cover"].compactMap { labels[$0] })
+        for action in ["repository", "interpret", "share"] { #expect(actions.contains(action)) }
+        #expect(!actions.contains("failed"))
+    }
+
+    @Test("AI 只收到聚合与覆盖，拒绝无效引用与数字；刷新后不能挂回旧解读")
+    func boundInterpretation() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (service, report, _) = try await readingFixture(root)
+        let answer = #"{"observations":[{"text":"A repository was starred again.","evidence":["starActions","distinctStarredRepos"]}]}"#
+        let updated = try await service.interpret(report.key, generatedAt: report.generatedAt, locale: "en") { input in
+            #expect(input.facts["starActions"] == 3 && input.facts["reposWithWriting"] == 1)
+            let raw = String(decoding: try JSONEncoder().encode(input), as: UTF8.self)
+            for privateValue in ["private-project","secret body","local AI","o/1","accountID"] { #expect(!raw.contains(privateValue)) }
+            return answer
+        }
+        #expect(updated.interpretation?.observations.first?.evidence == ["starActions","distinctStarredRepos"])
+        #expect(try await service.saved(report.key)?.interpretation == updated.interpretation)
+        for invalid in [answer.replacingOccurrences(of: "starActions", with: "mastery"),
+                        answer.replacingOccurrences(of: "again", with: "999 times"),
+                        answer.replacingOccurrences(of: "again", with: "3.2 times"),
+                        answer.replacingOccurrences(of: "again", with: "3%")] {
+            await #expect(throws: AnnualReportInterpretation.Failure.self) {
+                _ = try await service.interpret(report.key, generatedAt: report.generatedAt, locale: "en") { _ in invalid }
+            }
+        }
+        #expect(try await service.saved(report.key)?.interpretation == updated.interpretation)
+        let fresh = try await service.generate(report.key).report
+        #expect(fresh.interpretation == nil)
+        await #expect(throws: AnnualReportInterpretation.Failure.self) {
+            _ = try await service.interpret(report.key, generatedAt: report.generatedAt, locale: "en") { _ in answer }
+        }
+    }
+
+    @MainActor @Test("公开预览、PNG、JSON 与公共导出使用同一选择，不含个人字段")
+    func publicCoverAndArtifacts() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, report, _) = try await readingFixture(root)
+        let selected = AnnualReportPublicSummary(report: report, metrics: [.starActions])
+        let object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(selected)) as? [String: Any])
+        #expect(Set(object.keys) == ["year","starActions","starCoverage"] && object["starActions"] as? Int == 3)
+        #expect(AnnualReportPublicSummary(report: report, metrics: []).starCoverage == nil)
+        let png = try AnnualReportCover.png(selected, locale: Locale(identifier: "de"))
+        let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+        let props = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any])
+        #expect(props[kCGImagePropertyPixelWidth as String] as? Int == 1080)
+        #expect(props[kCGImagePropertyPixelHeight as String] as? Int == 1350)
+        let exif = props[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
+        #expect(Set(exif.keys).isSubset(of: ["ColorSpace", "PixelXDimension", "PixelYDimension"]))
+        #expect(props[kCGImagePropertyGPSDictionary as String] == nil)
+        #expect(props[kCGImagePropertyIPTCDictionary as String] == nil)
+        for secret in ["private-project", "local AI", "secret body"] { #expect(!props.description.contains(secret)) }
     }
 
     @Test("上海和 UTC 复用同份重复收藏样例，季度主题及有日期的行动可以追溯")

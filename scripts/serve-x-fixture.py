@@ -30,11 +30,12 @@ class FixtureHandler(BaseHTTPRequestHandler):
         if self.path == "/healthz":
             self.send_json({"status": "ok"})
             return
-        if self.path == "/api/v1/ping":
-            self.send_json({"schema_version": 1, "data": {"status": "ok", "version": "fixture"}})
-            return
         if not self._authorized():
             self.send_error(401, "UNAUTHORIZED", "Invalid API key")
+            return
+        if self.path == "/api/v1/ping":
+            # 设置页在保存前校验 Bearer、服务名与布尔值 ok；/healthz 单独用于探活。
+            self.send_json({"schema_version": 1, "data": {"service": "discovery", "ok": True, "version": "fixture"}})
             return
         if self.path == "/api/v1/discovery/x-projects/bulk":
             self.send_body(self.catalog)
@@ -71,8 +72,7 @@ class FixtureHandler(BaseHTTPRequestHandler):
 
     def _authorized(self) -> bool:
         header = self.headers.get("Authorization", "")
-        token = header.removeprefix("Bearer ").strip()
-        return token in self.api_keys
+        return header.startswith("Bearer ") and header.removeprefix("Bearer ").strip() in self.api_keys
 
     def _query(self, name: str, *, required: bool = False) -> str | None:
         values = parse_qs(urlparse(self.path).query).get(name, [])
@@ -124,11 +124,7 @@ def main() -> int:
         FixtureHandler.sources[repo_id] = body
 
     server = ThreadingHTTPServer((arguments.host, arguments.port), FixtureHandler)
-    print(
-        f"X fixture listening on http://{arguments.host}:{arguments.port}; "
-        f"API key={arguments.api_key}; Discovery custom URL=http://{arguments.host}:{arguments.port}",
-        flush=True,
-    )
+    print(f"X fixture listening on http://{arguments.host}:{server.server_port}", flush=True)
     print(f"Catalog ETag W/{hashlib.sha256(FixtureHandler.catalog).hexdigest()}", flush=True)
     try:
         server.serve_forever()

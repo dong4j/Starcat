@@ -42,10 +42,16 @@
 
 ## 回环与实机走查
 
-本机 [fixture 脚本](../../../../scripts/serve-x-fixture.py) 以 `3716c76e` 的契约为基础，`f0a25763` 修复退出。回环核对了 healthz/ping、缺少和错误 Bearer 的 401、目录与仓库来源的 200/304、过期修订的 409、未知仓库的 404，以及 SIGINT/SIGTERM 退出。
+本机 [fixture 脚本](../../../../scripts/serve-x-fixture.py) 提供 X 目录验收数据。`/healthz` 用于匿名探活。「测试并保存」请求 `GET /api/v1/ping`，使用 Discovery 路由头和 Bearer Key。成功响应须包含 `data.service = "discovery"` 和布尔值 `data.ok = true`，本地服务另返回 `data.version = "fixture"`。缺少或错误的 Key 返回 401。
 
 ```sh
 python3 scripts/serve-x-fixture.py --host 127.0.0.1 --port 5017 --api-key starcat-local-fixture
 ```
 
-实机获授权后，在当前开发实例的 Discovery 自建服务配置使用 `http://127.0.0.1:5017` 和 fixture key `starcat-local-fixture`。按 [画板走查顺序](README.md) 记录 X01–X13，再核对键盘、明暗、Reduce Motion、首批可见与切换仓库后的 README。App 来源浮层可按需补读，同一版本的 CLI/MCP 来源查询使用已经缓存的清单。真实账号的七日验证、费用及字段分发授权仍以 [X-T2 门槛](X数据源核验.md#进入生产前仍需的证据) 为准。
+1. 在 X 分支的 Starcat 打开「设置 → 自定义服务 → 探索 API」，地址填 `http://127.0.0.1:5017`，API Key 填 `starcat-local-fixture`，点击「测试并保存」。成功时显示「可达」和版本 `fixture`，「当前生效」显示本机地址。
+2. 打开「探索 → X 项目」。未筛选时有 3 张样例卡片，分别打开来源，可见 `antigravity-usage-monitor` 的 3 条原帖、`antigravity-wallpaper` 的 1 条和 `example/widget` 的 1 条。账号、原帖及其链接为本地测试数据。
+3. 5017 只提供 X 验收数据。验收完毕后，点探索 API 地址右侧的重置按钮，恢复内置服务，再查看发现流、热门或新发布。
+
+2026-11-28 复验，`ServiceHealthCheckerTests`、`ServiceConnectionSettingsTests` 和 `XProjectsRepositoryTests` 共 25 项通过。`localFixtureSupportsSettingsAndSources` 在临时端口使用实际客户端校验设置、触发保存回调、读取目录及全部原帖。日志为 `build/x-projects-settings-acceptance.log`。HTTP 回环另覆盖 200/304、过期修订的 409 和未知仓库的 404。此前 `f0a25763` 已验证 SIGINT 和 SIGTERM 退出。
+
+按[画板走查顺序](README.md)继续核对 X01–X13、键盘、明暗、Reduce Motion、首批可见与 README 加载。真实账号的七日验证、费用及字段分发授权见 [X-T2 门槛](X数据源核验.md#进入生产前仍需的证据)。

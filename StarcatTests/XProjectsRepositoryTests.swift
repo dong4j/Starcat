@@ -8,6 +8,62 @@ import Testing
 @testable import Starcat
 
 @Suite struct XProjectsRepositoryTests {
+    /// 走实际的设置校验与 Discovery HTTP 客户端，防止模拟响应通过测试却无法在 App 保存。
+    @MainActor @Test("X 本机验收服务可测试并保存，目录中的每个仓库可读取原帖")
+    func localFixtureSupportsSettingsAndSources() async throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let key = UUID().uuidString
+        let server = Process()
+        let output = Pipe()
+        // 测试宿主有 App Sandbox，需直接使用当前 Xcode 的解释器，系统 python3 会转调 xcrun。
+        let developerDir = ProcessInfo.processInfo.environment["DEVELOPER_DIR"] ?? "/Applications/Xcode.app/Contents/Developer"
+        server.executableURL = URL(fileURLWithPath: developerDir).appendingPathComponent("usr/bin/python3")
+        server.arguments = [root.appendingPathComponent("scripts/serve-x-fixture.py").path, "--port", "0", "--api-key", key]
+        server.standardOutput = output
+        try server.run()
+        defer { if server.isRunning { server.terminate() } }
+
+        var lines = output.fileHandleForReading.bytes.lines.makeAsyncIterator()
+        let firstLine = try await lines.next(isolation: #isolation)
+        let address = try #require(firstLine?.split(separator: " ").last)
+        let url = try #require(URL(string: String(address)))
+        let checker = ServiceHealthChecker()
+        #expect(await checker.check(service: .discovery, baseURL: url, apiKey: nil) == .unauthorized(statusCode: 401))
+
+        let settings = ServiceConnectionSettingsModel(service: .discovery)
+        settings.draftURL = url.absoluteString
+        let probe: ServiceConnectionSettingsModel.Probe = { service, address, candidate in
+            await checker.check(service: service, baseURL: address, apiKey: candidate)
+        }
+        settings.draftAPIKey = "incorrect"
+        await settings.testConnection(savesOnSuccess: true, probe: probe) { _, _ in
+            Issue.record("错误 Key 不应保存")
+        }
+        #expect(settings.test.result == .unauthorized(statusCode: 401))
+
+        settings.draftAPIKey = key
+        var savedURL: URL?
+        var savedKey: String?
+        await settings.testConnection(savesOnSuccess: true, probe: probe) { url, key in
+            savedURL = url
+            savedKey = key
+        }
+        #expect(settings.test.result == .ok(statusCode: 200, version: "fixture"))
+        #expect(savedURL == url && savedKey == key)
+
+        let cache = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: cache.deletingLastPathComponent()) }
+        let api = DiscoveryAPI(baseURL: try #require(savedURL), apiKey: savedKey)
+        let repository = XProjectsRepository(api: api, file: cache)
+        let summary = try await repository.refresh(force: true)
+        let page = try #require(try await repository.page(query: XProjectsQuery()))
+        #expect(page.rows.map(\.id) == [101, 102, 103])
+        for row in page.rows {
+            let sources = try await repository.sources(repoID: row.id, key: summary.metadata.key)
+            #expect(sources.count == row.sourceCount && !sources.isEmpty)
+        }
+    }
+
     @Test func filtersByLatestMatchingEvidenceAndKeepsAllSources() async throws {
         let fixture = try XProjectsFixtures()
         let file = temporaryCache()

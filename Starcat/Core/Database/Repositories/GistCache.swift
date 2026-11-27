@@ -9,6 +9,7 @@ import GRDB
 struct GistCachePage: Sendable {
     let items: [GistDocument]
     let isComplete: Bool
+    let cacheHit: Bool
     let refreshedAt: Date?
     let total: Int?
     let hasMore: Bool
@@ -40,6 +41,7 @@ struct GistCache: Sendable {
                 """
             var args: StatementArguments = [collection.rawValue]
             if publicOnly { filter += " AND d.is_public = 1" }
+            let snapshotFilter = filter
             if !query.isEmpty {
                 filter += """
                      AND (instr(d.search_text, ?) > 0 OR EXISTS (
@@ -53,8 +55,14 @@ struct GistCache: Sendable {
             let rows = try Data.fetchAll(db, sql: """
                 SELECT d.summary \(filter) ORDER BY d.updated_at \(order), d.id ASC LIMIT ? OFFSET ?
                 """, arguments: args + [limit + 1, offset])
+            var cacheHit = coverage != nil || !rows.isEmpty
+            if !cacheHit, offset > 0 || !query.isEmpty {
+                cacheHit = try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 \(snapshotFilter))",
+                                             arguments: [collection.rawValue]) ?? false
+            }
             return GistCachePage(items: try rows.prefix(limit).map { try Self.decode($0) },
-                                 isComplete: isComplete, refreshedAt: refreshedAt.map(Date.init(timeIntervalSince1970:)),
+                                 isComplete: isComplete, cacheHit: cacheHit,
+                                 refreshedAt: refreshedAt.map(Date.init(timeIntervalSince1970:)),
                                  total: total, hasMore: rows.count > limit)
         }
     }

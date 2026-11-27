@@ -280,15 +280,16 @@ struct GistDetailView: View {
     @Environment(\.locale) private var locale
     @Environment(\.starcatInterfaceScale) private var scale
     @Environment(\.starcatReduceMotion) private var reduceMotion
+    @Namespace private var fileSelection
     @State private var window = WorkspaceSceneWindowReference()
     @State private var pendingDelete: GistDocument?
     @State private var presented: Presentation?
     @State private var isContentVisible = false
+    @State private var isReaderVisible = true
     @State private var departure: UUID?
     @State private var readyMarkdown: String?
-    @State private var fileRevealRevision = 0
 
-    /// 标题、文件栏和正文一起交接，离场期间不再从变化中的选择读取展示值。
+    /// 切 Gist 时整页交接。同一 Gist 内切文件时，旧正文保留到局部退场完成。
     private struct Presentation: Equatable {
         let file: GistWorkspace.FileKey
         let fileText: String?
@@ -382,20 +383,18 @@ struct GistDetailView: View {
             presented = nil
             readyMarkdown = nil
             isContentVisible = false
+            isReaderVisible = true
         }
         guard !model.service.isChangingAccount, departure == nil else { return }
 
-        if isContentVisible, let previousID = presented?.file.detail.id, previousID != incoming.file.detail.id {
-            let animationID = UUID()
-            departure = animationID
-            withAnimation(contentAnimation, completionCriteria: .removed) {
-                isContentVisible = false
-            } completion: {
-                guard departure == animationID else { return }
-                departure = nil
-                updatePresentation(currentPresentation)
+        if isContentVisible, let previous = presented, let previousID = previous.file.detail.id {
+            let changesGist = previousID != incoming.file.detail.id
+            let changesFile = previous.document != nil && incoming.document != nil
+                && previous.file.name != incoming.file.name
+            if changesGist || (isReaderVisible && changesFile) {
+                fadeOut(entireDetail: changesGist)
+                return
             }
-            return
         }
 
         if presented?.file.detail.id == nil, incoming.file.detail.id != nil {
@@ -403,13 +402,39 @@ struct GistDetailView: View {
         }
 
         // 保持阅读器挂载直到目标正文可交接。同一份已渲染 Markdown 可以继续用它的就绪状态。
-        guard isContentVisible || !incoming.waitsForContent else { return }
+        let isVisible = isContentVisible && isReaderVisible
+        guard isVisible || !incoming.waitsForContent else { return }
         if incoming.waitsForFile, incoming.file.name == presented?.file.name, presented?.fileText != nil { return }
         if presented?.markdown != incoming.markdown { readyMarkdown = nil }
         presented = incoming
-        if !isContentVisible, incoming.markdown == nil || readyMarkdown == incoming.markdown {
-            withAnimation(contentAnimation) { isContentVisible = true }
+        if !isVisible, incoming.markdown == nil || readyMarkdown == incoming.markdown {
+            withAnimation(contentAnimation) {
+                isContentVisible = true
+                isReaderVisible = true
+            }
         }
+    }
+
+    /// 同一时刻只退场一个区域。切到另一条 Gist 时，整页隐藏后再复位内部阅读层的透明度。
+    private func fadeOut(entireDetail: Bool) {
+        let animationID = UUID()
+        departure = animationID
+        withAnimation(contentAnimation, completionCriteria: .removed) {
+            if entireDetail {
+                isContentVisible = false
+            } else {
+                isReaderVisible = false
+            }
+        } completion: {
+            guard departure == animationID else { return }
+            departure = nil
+            if entireDetail { isReaderVisible = true }
+            updatePresentation(currentPresentation)
+        }
+    }
+
+    private func canUseFile(_ snapshot: Presentation) -> Bool {
+        isReaderVisible && snapshot.file.detail.id == model.selectedID && snapshot.file.name == model.selectedFileName
     }
 
     @ViewBuilder
@@ -464,7 +489,20 @@ struct GistDetailView: View {
             }
             reader(document, snapshot: snapshot)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .stableDetailTransition(value: fileRevealRevision)
+                .opacity(isReaderVisible ? 1 : 0)
+                .blur(radius: reduceMotion || isReaderVisible ? 0 : 10)
+                .disabled(!canUseFile(snapshot))
+                .allowsHitTesting(canUseFile(snapshot))
+                .accessibilityHidden(!canUseFile(snapshot))
+                .overlay {
+                    if isContentVisible, !isReaderVisible, departure == nil {
+                        ReadmeSkeletonView()
+                            .transition(.opacity)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .clipped()
             if let readAt = snapshot.lastReadAt {
                 Divider()
                 HStack {
@@ -547,22 +585,26 @@ struct GistDetailView: View {
     }
 
     private func files(_ document: GistDocument, snapshot: Presentation) -> some View {
-        HStack(spacing: 6) {
+        let selectedFile = model.selectedID == document.id ? model.selectedFileName : snapshot.file.name
+        return HStack(spacing: 6) {
             ScrollView(.horizontal) {
                 HStack(spacing: 4) {
                     ForEach(document.fileNames, id: \.self) { name in
-                        Button {
-                            guard name != model.selectedFileName else { return }
-                            fileRevealRevision &+= 1
-                            model.chooseFile(name)
-                        } label: {
+                        let isSelected = selectedFile == name
+                        Button { model.chooseFile(name) } label: {
                             HStack(spacing: 5) {
                                 GistFileIcon(fileName: name, size: 13)
                                 Text(verbatim: name).lineLimit(1)
                             }
                         }
-                        .tint(snapshot.file.name == name ? Color.accentColor : nil)
-                        .accessibilityAddTraits(snapshot.file.name == name ? .isSelected : [])
+                        .tint(isSelected ? Color.accentColor : nil)
+                        .overlay {
+                            Color.clear
+                                .listRowSurface(isSelected: isSelected, selectionNamespace: fileSelection, cornerRadius: 5)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
             }
@@ -576,6 +618,7 @@ struct GistDetailView: View {
                         .foregroundStyle(copied ? Color.green : Color.secondary)
                         .accessibilityLabel(Text("gist.file.copy"))
                 }
+                .disabled(!canUseFile(snapshot))
                 .id("\(document.id)/\(snapshot.file.name ?? "")")
             }
         }
@@ -592,7 +635,7 @@ struct GistDetailView: View {
             if let markdown = snapshot.markdown {
                 MarkdownDocumentWebView(
                     markdown: markdown, resourcePolicy: .localTextOnly, bodyBaseline: .compact,
-                    presentsLoadingState: isContentVisible
+                    presentsLoadingState: isContentVisible && isReaderVisible
                 ) { readySource in
                     guard snapshot.file.detail.scope == model.service.scopeRevision,
                           presented?.file == snapshot.file, presented?.markdown == readySource else { return }

@@ -286,6 +286,41 @@ struct SyncManagerTests {
         #expect(try await repo.fetchStarsETag(userID: 888) == "\"fresh\"", "新 ETag 应被持久化")
     }
 
+    @Test("周期对账读完后续页，清除消失的星标并持久保存复查项")
+    func periodicReconciliationChecksAllPages() async throws {
+        let (sync, mock, repository) = try makeSUT()
+        let earlier = Date().addingTimeInterval(-8 * 86_400)
+        let user: Int64 = 777
+        _ = try await repository.upsertStarred([makeDTO(id: 1), makeDTO(id: 2), makeDTO(id: 3)], userID: user, syncedAt: earlier)
+        _ = try await repository.markUnstarredExcept(remoteRepoIDs: [1, 2, 3], userID: user, syncedAt: earlier)
+        try await repository.updateStarsETag(userID: user, etag: "unchanged")
+        try await repository.updateSyncState(userID: user, starredCount: 3, syncedCount: 3, status: "idle")
+        mock.starredReposHandler = { page, _, ifNoneMatch in
+            #expect(ifNoneMatch == nil)
+            return self.makePageResponse(dtos: [self.makeDTO(id: Int64(page))], nextPage: page == 1 ? 2 : nil)
+        }
+        sync.performFullSync(userID: user)
+        try await waitForState(sync) { if case .completed = $0 { return true } else { return false } }
+
+        #expect(try await repository.starredCount() == 2)
+        #expect(try await repository.repositoriesDueForAccessCheck(before: Date(), limit: 8).map(\.id) == [3])
+        #expect(try await repository.findById(3)?.accessState == .accessible)
+        #expect(try await !repository.needsStarReconciliation(userID: user, before: earlier))
+    }
+
+    @Test("最后一个 Star 消失后仍通知主窗口刷新，历史仓库进入复查")
+    func emptyRemoteLibraryRefreshesVisibleStars() async throws {
+        let (sync, mock, repository) = try makeSUT()
+        _ = try await repository.upsertStarred([makeDTO(id: 42)], userID: 1, syncedAt: .distantPast)
+        mock.starredReposHandler = { _, _, _ in self.makeOnePageResponse(dtos: []) }
+
+        sync.performFullSync(userID: 1, force: true)
+        try await waitForState(sync) { if case .completed = $0 { return true } else { return false } }
+        #expect(try await repository.starredCount() == 0)
+        #expect(try await repository.repositoriesDueForAccessCheck(before: .now, limit: 8).map(\.id) == [42])
+        #expect(sync.lastRunWroteRepos)
+    }
+
     @Test("启动期 performFullSyncIfStale: lastSyncAt 在 TTL 内则跳过网络")
     func performFullSyncIfStaleSkipsWhenFresh() async throws {
         let (sync, mock, repo) = try makeSUT()

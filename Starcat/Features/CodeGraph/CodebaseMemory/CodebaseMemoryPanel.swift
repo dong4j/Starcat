@@ -71,6 +71,7 @@ struct CodebaseMemoryPanel: View {
         .frame(width: 520)
         .task {
             // 即使 SwiftUI 复用 presentation host，也以当前 sheet item 的 repo 重新校准 ViewModel。
+            viewModel.repositoryAccess = dependencies.repositoryAccessService
             viewModel.refreshRepo(repo: repo)
             await viewModel.prepare()
         }
@@ -130,6 +131,7 @@ struct CodebaseMemoryPanel: View {
                 iconFont: .system(size: 16, weight: .medium),
                 frameSize: 26
             )
+            .keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)

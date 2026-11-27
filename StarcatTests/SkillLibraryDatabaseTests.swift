@@ -38,6 +38,27 @@ struct SkillLibraryDatabaseTests {
         try await store.close()
     }
 
+    @Test("旧数据库升级后仍能识别和卸载在用的自有链接")
+    func migratesLegacyAssignment() async throws {
+        let fixture = try await AssignmentFixture.make()
+        defer { fixture.base.remove() }
+        let service = try fixture.coordinator()
+        #expect(await service.execute(try await fixture.prepare(service)).isSuccess)
+        let existing = try #require(try await fixture.base.store.snapshot().assignments.first)
+        try await fixture.base.store.close()
+        let legacy = try DatabaseQueue(path: fixture.base.store.paths.database.path)
+        try await legacy.write { db in
+            try db.execute(sql: "ALTER TABLE skill_assignments DROP COLUMN copy_digest")
+            try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'v6-skill-assignment-copy'")
+        }
+        try legacy.close()
+        let restored = try #require(try await service.observations(entryID: existing.entryID).first)
+        #expect(restored.assignment == existing && restored.state == .linked)
+        let plan = try await service.prepare(entryID: existing.entryID, action: .uninstall, assignmentID: existing.id)
+        #expect(await service.execute(plan).isSuccess)
+        #expect(SkillFilePrimitives.exists(fixture.content))
+    }
+
     @Test("同名不同来源重开后保持独立，位置与版本关联不丢失")
     func roundTripsIndependentIdentities() async throws {
         let root = temporaryRoot()

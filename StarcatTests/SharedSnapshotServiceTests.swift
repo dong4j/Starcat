@@ -293,10 +293,10 @@ private actor SnapshotDownloadGateRecorder {
 }
 
 private struct SnapshotStubGitHubProvider: CodeFlowGitHubProviding {
-    func branches(owner: String, repo: String) async throws -> [CodeFlowBranch] {
+    func branches(repo: Repo) async throws -> [CodeFlowBranch] {
         [CodeFlowBranch(name: "main", commitSHA: "abc123")]
     }
-    func branch(owner: String, repo: String, name: String) async throws -> CodeFlowBranch {
+    func branch(repo: Repo, name: String) async throws -> CodeFlowBranch {
         CodeFlowBranch(name: name, commitSHA: "abc123")
     }
 }

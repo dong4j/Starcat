@@ -139,7 +139,10 @@ struct DailyRecommendationState: Codable, Sendable {
         let eligible = repos.sorted {
             if $0.starredAt != $1.starredAt { return ($0.starredAt ?? "") > ($1.starredAt ?? "") }
             return $0.id < $1.id
-        }.filter { $0.id > 0 && $0.isStarred && !$0.isPrivate && !$0.isArchived && seen.insert($0.id).inserted }
+        }.filter {
+            $0.id > 0 && $0.isStarred && !$0.isPrivate && !$0.isArchived
+                && $0.accessState == .accessible && seen.insert($0.id).inserted
+        }
         var result = Array(eligible.prefix(10).map(\.id))
         var selected = Set(result)
         let buckets = Dictionary(grouping: eligible, by: { $0.language ?? "" })

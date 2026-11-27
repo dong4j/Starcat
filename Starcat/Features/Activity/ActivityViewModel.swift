@@ -129,6 +129,7 @@ final class ActivityViewModel {
     private(set) var itemsRevision: Int = 0
     /// 分页身份只跟随已提交的分类。排序和筛选另用自己的输入，后台更新沿用当前分类。
     private(set) var publishedCategory: ActivityCategory?
+    private(set) var publishedPresentationQuery: String?
     /// 仅在用户完成一次分类 / 模块导航且目标首屏已提交后推进。
     ///
     /// 与 `itemsRevision` 分离，避免刷新、排序或分页为了动画而迫使整批 row 重建。
@@ -154,6 +155,7 @@ final class ActivityViewModel {
     /// 当前分类 filter + sort 后的完整列表；`items` 是其分页切片。
     private var filteredItems: [ActivityItem] = []
     private var visiblePage: Int = 1
+    private var pageWindows = RepoCardPageWindows<String>()
 
     /// 重建 `allItems` 用的原始四路输入；security 后台扫完只增量换 announcements 再重建。
     private var aggregateSnapshot: AggregateSnapshot?
@@ -178,6 +180,7 @@ final class ActivityViewModel {
 
     /// 分类 filter 缓存；`allItems` 变化时清空。`.all` 去重+排序较重，可预热带入缓存。
     private var filteredItemsCache: [ActivityCategory: [ActivityItem]] = [:]
+    private var aggregateRevision = 0
 
     /// 进行中的后台 filter；新切分类会 cancel 旧任务。
     private var categoryFilterTask: Task<Void, Never>?
@@ -294,7 +297,12 @@ final class ActivityViewModel {
     /// 侧栏选中领先于 View 的 onChange。只显示目标分类已经提交或预热过的首屏。
     func presentationItems(for category: ActivityCategory) -> [ActivityItem]? {
         if publishedCategory == category { return items }
-        return filteredItemsCache[category].map { paginatedSlice(from: $0, page: 1) }
+        let page = pageWindows[presentationQuery(for: category)] / Self.pageSize
+        return filteredItemsCache[category].map { paginatedSlice(from: $0, page: page) }
+    }
+
+    func presentationQuery(for category: ActivityCategory) -> String {
+        "\(category.rawValue):\(timeSort(for: category).rawValue):\(licenseFilter.cacheKey):\(quickSearchQuery)"
     }
 
     /// 进入 Activity 页：首次全量 reload；已加载过则只切分类 filter。
@@ -314,7 +322,8 @@ final class ActivityViewModel {
 
     /// 滚到底加载下一页（纯本地切片，零网络）。
     func loadMoreIfNeeded() {
-        guard hasMoreItems, !isLoading, !isApplyingCategoryFilter else { return }
+        guard hasMoreItems, !isLoading, !isApplyingCategoryFilter,
+              publishedPresentationQuery == presentationQuery(for: currentCategory) else { return }
         let nextRows = nextPageSlice(from: filteredItems, alreadyVisibleCount: items.count)
         guard !nextRows.isEmpty else {
             hasMoreItems = false
@@ -325,6 +334,7 @@ final class ActivityViewModel {
         // prefix replacement。
         items.append(contentsOf: nextRows)
         visiblePage = max(1, Int(ceil(Double(items.count) / Double(Self.pageSize))))
+        pageWindows.remember(visiblePage * Self.pageSize, for: presentationQuery(for: currentCategory))
         hasMoreItems = filteredItems.count > items.count
     }
 
@@ -724,7 +734,7 @@ final class ActivityViewModel {
             if events != nil { snapshot.recordLoaded([.following]) }
             if announcements != nil { snapshot.recordLoaded([.announcement]) }
             await publishPrimeSnapshot(snapshot)
-        case .notification:
+        case .notification, .gist:
             // 时间线有自己的 SQLite 数据路径，不进 Activity 旧聚合 allItems。
             return
         }
@@ -916,11 +926,12 @@ final class ActivityViewModel {
         resetPage: Bool = true
     ) {
         filteredItems = filtered
+        let query = presentationQuery(for: currentCategory)
+        let pageCount = max(1, (filtered.count + Self.pageSize - 1) / Self.pageSize)
         if resetPage {
-            visiblePage = 1
+            visiblePage = min(pageCount, pageWindows[query] / Self.pageSize)
         } else {
-            let pageCount = max(1, (filtered.count + Self.pageSize - 1) / Self.pageSize)
-            visiblePage = min(visiblePage, pageCount)
+            visiblePage = min(pageCount, max(visiblePage, pageWindows[query] / Self.pageSize))
         }
         let slice = paginatedSlice(from: filteredItems, page: visiblePage)
         let oldIDs = items.map(\.id)
@@ -936,6 +947,7 @@ final class ActivityViewModel {
             pendingRowRevealCategory = nil
         }
         publishedCategory = currentCategory
+        publishedPresentationQuery = query
     }
 
     /// 后台预热分类 filter 缓存（不阻塞 UI）。
@@ -946,6 +958,7 @@ final class ActivityViewModel {
         let sort = timeSort(for: category)
         let searchQuery = quickSearchQuery
         let license = licenseFilter
+        let revision = aggregateRevision
         Task.detached(priority: .utility) { [source, category, sort, searchQuery, license] in
             let filtered = Self.computeFilteredItems(
                 source: source,
@@ -956,6 +969,8 @@ final class ActivityViewModel {
             )
             await MainActor.run { [weak self] in
                 guard let self,
+                      self.aggregateRevision == revision,
+                      self.timeSort(for: category) == sort,
                       self.quickSearchQuery == searchQuery,
                       self.licenseFilter == license,
                       self.filteredItemsCache[category] == nil else { return }
@@ -986,6 +1001,7 @@ final class ActivityViewModel {
 
     private func publishItems(from source: [ActivityItem], snapshot: AggregateSnapshot? = nil) {
         allItems = source
+        aggregateRevision &+= 1
         if let snapshot {
             aggregateSnapshot = snapshot
         }
@@ -1630,9 +1646,10 @@ final class ActivityViewModel {
     ) -> [ActivityItem] {
         let ascending = timeSort == .oldestFirst
         return items.sorted { lhs, rhs in
-            let l = lhs.createdAt ?? .distantPast
-            let r = rhs.createdAt ?? .distantPast
-            return ascending ? (l < r) : (l > r)
+            let leftDate = lhs.createdAt ?? .distantPast
+            let rightDate = rhs.createdAt ?? .distantPast
+            if leftDate == rightDate { return lhs.id < rhs.id }
+            return ascending ? leftDate < rightDate : leftDate > rightDate
         }
     }
 

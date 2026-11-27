@@ -60,6 +60,7 @@ struct CodeFlowPanel: View {
             // sheet host 复用时 `@State` ViewModel 不会随 init 参数重建；
             // 每次展示都以当前 sheet item 的 repo 重新校准，避免 A/B 仓库串台。
             viewModel.refreshRepo(repo: repo)
+            viewModel.repositoryAccess = dependencies.repositoryAccessService
             await viewModel.prepare()
         }
         .onDisappear { viewModel.cancel() }
@@ -88,6 +89,7 @@ struct CodeFlowPanel: View {
                 iconFont: .system(size: 16, weight: .medium),
                 frameSize: 26
             )
+            .keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)

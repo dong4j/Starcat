@@ -205,6 +205,7 @@ final class StarActionService {
     private let undoStarHistory: any UndoStarHistoryRepositoryProtocol
     /// 远端取消成功后执行；绝不能在 GitHub API 返回成功前提前删除用户数据。
     private let cleanupService: RepositoryUnstarCleanupService
+    private let repositoryAccess: RepositoryAccessService?
     /// 当前用户 Star / Unstar 账本。通知时间线混排用；单测可不传。
     private let activityRepository: (any UserRepoActivityRepositoryProtocol)?
 
@@ -228,7 +229,8 @@ final class StarActionService {
         userNameProvider: @escaping @MainActor () -> String? = { nil },
         cleanupService: RepositoryUnstarCleanupService,
         homeRefresher: (any HomeRefreshing)? = nil,
-        activityRepository: (any UserRepoActivityRepositoryProtocol)? = nil
+        activityRepository: (any UserRepoActivityRepositoryProtocol)? = nil,
+        repositoryAccess: RepositoryAccessService? = nil
     ) {
         self.apiClient = apiClient
         self.repoRepository = repoRepository
@@ -239,6 +241,7 @@ final class StarActionService {
         self.cleanupService = cleanupService
         self.homeRefresher = homeRefresher
         self.activityRepository = activityRepository
+        self.repositoryAccess = repositoryAccess
     }
 
     /// 给 HomeView 在 `.task` 里挂接 refresher。
@@ -261,15 +264,34 @@ final class StarActionService {
     /// - throws:  `StarActionError.notAuthenticated` 未登录 / 网络层 `NetworkError` /
     ///            DB 错误。任意一步失败都不会污染 registry / DB（只有最后步骤命中才写）。
     func star(owner: String, repo: String, displayedStarsCount: Int? = nil) async throws -> Repo {
+        try await star(owner: owner, repo: repo, displayedStarsCount: displayedStarsCount, expectedID: nil)
+    }
+
+    func star(owner: String, repo: String, displayedStarsCount: Int? = nil, expectedID: Int64?) async throws -> Repo {
         guard let userID = userIDProvider() else {
             throw StarActionError.notAuthenticated
         }
 
-        // 1. PUT /user/starred/{o}/{r}
-        try await apiClient.star(owner: owner, repo: repo)
+        // 较旧的详情和历史操作携带 ID。先确定该 ID 的现址，避免对复用旧路径的新仓库加星。
+        let target: (owner: String, name: String)
+        if let expectedID {
+            let existing = try await repoRepository.findById(expectedID)
+            target = try await verifiedIdentity(id: expectedID, owner: owner, name: repo, existing: existing)
+        } else {
+            target = (owner, repo)
+        }
+        guard userIDProvider() == userID else { throw CancellationError() }
+        try await apiClient.star(owner: target.owner, repo: target.name)
 
         // 2. GET /repos/{o}/{r} 拉完整字段
-        let repoDTO = try await apiClient.repo(owner: owner, repo: repo)
+        let repoDTO: GitHubRepoDTO
+        if let expectedID {
+            repoDTO = try await apiClient.repo(id: expectedID, owner: target.owner, name: target.name)
+            guard repoDTO.id == expectedID else { throw NetworkError.invalidResponse }
+        } else {
+            repoDTO = try await apiClient.repo(owner: target.owner, repo: target.name, forceRefresh: true)
+        }
+        guard userIDProvider() == userID else { throw CancellationError() }
 
         // 3. DB upsert + mark starred
         let saved = try await repoRepository.upsertSingleStarred(
@@ -391,13 +413,18 @@ final class StarActionService {
             baseline = try await repoRepository.findById(ghRepoId)?.starsCount
         }
 
+        let verified = try await verifiedIdentity(id: ghRepoId, owner: owner, name: name, existing: persistedRepo)
+        guard userIDProvider() == userID else { throw CancellationError() }
+        let owner = verified.owner
+        let name = verified.name
         do {
             try await apiClient.unstar(owner: owner, repo: name)
-        } catch NetworkError.notFound {
-            // 仓库已在 GitHub 侧删除（404）：unstar 的目标状态（未 star）本来就已达成，
-            // 继续执行本地 markUnstarred，否则已删库的仓库在 Starcat 里永远取消不掉。
-            AppLog.sync.info("unstar 目标仓库已不存在（404），仅更新本地状态：\(owner, privacy: .public)/\(name, privacy: .public)")
+        } catch {
+            if let persistedRepo { await repositoryAccess?.observeMissing(error, for: persistedRepo) }
+            // 404 也可能是账号权限变化。完整 Stars 对账负责修正关系，清理只由明确成功的远端写操作触发。
+            throw error
         }
+        guard userIDProvider() == userID else { throw CancellationError() }
         try await repoRepository.markUnstarred(repoId: ghRepoId, userID: userID)
 
         registry._remove(ghRepoId)
@@ -481,6 +508,18 @@ final class StarActionService {
         }
     }
 
+    /// Validate identity before calling GitHub's path-based Star mutation endpoints.
+    private func verifiedIdentity(id: Int64, owner: String, name: String, existing: Repo?) async throws -> (owner: String, name: String) {
+        if let existing, let repositoryAccess {
+            let repo = try await repositoryAccess.verify(existing)
+            guard repo.accessState == .accessible else { throw NetworkError.notFound }
+            return (repo.owner, repo.name)
+        }
+        let dto = try await apiClient.repo(id: id, owner: owner, name: name)
+        guard dto.id == id, dto.disabled != true else { throw NetworkError.notFound }
+        return (dto.owner.login, dto.name)
+    }
+
     // ────────────────────────────────────────────────────────────────────────
     // v1.7 引入 / **v2.0 修订**(2026-06-10, dong4j 真机反馈后回归):
     // 4 详情页统一 toggle 入口
@@ -557,7 +596,8 @@ final class StarActionService {
             _ = try await star(
                 owner: repo.owner,
                 repo: repo.name,
-                displayedStarsCount: displayed
+                displayedStarsCount: displayed,
+                expectedID: repo.id
             )
         }
     }

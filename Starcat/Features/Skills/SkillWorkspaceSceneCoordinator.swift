@@ -6,6 +6,7 @@
 //  且必须先检查渠道，再创建模型；App Store 启动和 Scene 求值不能产生本机库副作用。
 //
 
+import Foundation
 import Observation
 
 /// 保留本机工作台会话，重复打开只激活同一个 SwiftUI Window Scene。
@@ -35,10 +36,25 @@ final class SkillWorkspaceSceneCoordinator {
     /// 菜单与后续定位入口共用执行层门控；不能只靠菜单隐藏保证渠道边界。
     func openWindow(using action: (String) -> Void) throws {
         try distributionGate.requireDirect(.skillManagement)
-        if viewModel == nil {
-            viewModel = makeViewModel()
-        }
+        _ = session()
         action(Self.sceneID)
+    }
+
+    func library() throws -> SkillLibraryEnvironment {
+        try distributionGate.requireDirect(.skillManagement)
+        return try session().environment()
+    }
+
+    func openPlacement(_ entryID: UUID, using action: (String) -> Void) throws {
+        try openWindow(using: action)
+        viewModel?.showPlacement(entryID: entryID)
+    }
+
+    private func session() -> SkillWorkspaceViewModel {
+        if let viewModel { return viewModel }
+        let result = makeViewModel()
+        viewModel = result
+        return result
     }
 
     /// 再次检查渠道；已打开的导入审核保留原请求，重复入口只激活工作台。

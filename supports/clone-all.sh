@@ -84,6 +84,7 @@ if $SHOW_HELP; then
   echo "  .github             组织主页与共享社区健康文件"
   echo "  starcat-docs        Starcat 官方文档"
   echo "  starcat-site        Starcat 官方网站源码"
+  echo "  starcat-atlas       本地独立星图，远端创建后接入批量拉取"
   echo "  starcat-admin-console  Starcat 本地管理控制台"
   echo "  starcat-chrome-plugin     Chrome 浏览器插件"
   echo "  starcat-safari-plugin     Safari 浏览器插件"

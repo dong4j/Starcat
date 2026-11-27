@@ -13,7 +13,7 @@ import Foundation
 
 enum ProjectPrivacyPolicy {
     static func allowsPublicService(for repo: Repo) -> Bool {
-        !repo.isPrivate
+        !repo.isPrivate && repo.accessState == .accessible
     }
 
     static func allowsPublicShare(for repo: Repo) -> Bool {

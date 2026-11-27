@@ -77,16 +77,15 @@ struct GRDBRepoRepository {
         guard !dtos.isEmpty else { return [] }
         let cachedAtISO = ISO8601DateFormatter.shared.string(from: syncedAt)
 
-        return try await database.writer.write { db in
+        let result = try await database.writer.write { db in
             let protectedIDs = locallyChangedStarIDs(userID: userID, since: syncedAt)
             var writtenIDs: Set<Int64> = []
+            var changedIDs: [Int64] = []
             for dto in dtos where !protectedIDs.contains(dto.repo.id) {
                 var repo = Self.repoFromDTO(dto.repo, starredAt: dto.starredAt, cachedAt: cachedAtISO)
-                // Stars 列表不返回 subscribers_count，不能清掉详情补齐的真实关注者数。
-                if repo.subscribersCount == nil {
-                    repo.subscribersCount = try Self.storedSubscriberCount(in: db, repoID: repo.id)
+                if try Self.saveObservedRepo(&repo, existing: Repo.fetchOne(db, key: repo.id), at: syncedAt, in: db) {
+                    changedIDs.append(repo.id)
                 }
-                try repo.save(db)
 
                 var starred = StarredRepo(
                     repoId: dto.repo.id,
@@ -98,8 +97,10 @@ struct GRDBRepoRepository {
                 try starred.save(db)
                 writtenIDs.insert(dto.repo.id)
             }
-            return writtenIDs
+            return (writtenIDs, changedIDs)
         }
+        result.1.forEach(Self.postAccessChange)
+        return result.0
     }
 
     // MARK: - 标记取消 star
@@ -111,6 +112,11 @@ struct GRDBRepoRepository {
     func markUnstarredExcept(remoteRepoIDs: Set<Int64>, userID: Int64, syncedAt: Date) async throws -> Set<Int64> {
         try await database.writer.write { db in
             let localIDs = try Int64.fetchSet(db, sql: "SELECT id FROM repos WHERE is_starred = 1")
+            // 只有所有页成功返回才到达这里。与差集记录同一事务写入，失败或 304 不推迟下次对账。
+            try db.execute(sql: """
+                INSERT INTO sync_state (user_id, last_reconciled_at) VALUES (?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET last_reconciled_at = excluded.last_reconciled_at
+                """, arguments: [userID, ISO8601DateFormatter.shared.string(from: syncedAt)])
             let protectedIDs = locallyChangedStarIDs(userID: userID, since: syncedAt)
             let toUnstar = localIDs.subtracting(remoteRepoIDs).subtracting(protectedIDs)
             guard !toUnstar.isEmpty else { return [] }
@@ -120,7 +126,11 @@ struct GRDBRepoRepository {
             let args = toUnstar.map { $0 as DatabaseValueConvertible }
 
             try db.execute(
-                sql: "UPDATE repos SET is_starred = 0 WHERE id IN (\(placeholders))",
+                sql: """
+                    UPDATE repos SET is_starred = 0,
+                        access_reason = CASE WHEN access_state = 'accessible' THEN 'star_missing' ELSE access_reason END
+                    WHERE id IN (\(placeholders))
+                    """,
                 arguments: StatementArguments(args)
             )
             try db.execute(
@@ -224,12 +234,9 @@ struct GRDBRepoRepository {
         let cachedAtISO = ISO8601DateFormatter.shared.string(from: syncedAt)
         let resolvedStarredAt = starredAt ?? cachedAtISO
 
-        return try await database.writer.write { db in
+        let result = try await database.writer.write { db in
             var repo = Self.repoFromDTO(repoDTO, starredAt: resolvedStarredAt, cachedAt: cachedAtISO, isStarred: true)
-            if repo.subscribersCount == nil {
-                repo.subscribersCount = try Self.storedSubscriberCount(in: db, repoID: repo.id)
-            }
-            try repo.save(db)
+            let changed = try Self.saveObservedRepo(&repo, existing: Repo.fetchOne(db, key: repo.id), at: syncedAt, in: db)
 
             var starred = StarredRepo(
                 repoId: repoDTO.id,
@@ -242,8 +249,10 @@ struct GRDBRepoRepository {
             recordLocalStarMutation(db: db, repoID: repoDTO.id, userID: userID)
 
             AppLog.sync.info("Upserted starred repo \(repoDTO.id, privacy: .public) (\(repoDTO.fullName, privacy: .public))")
-            return repo
+            return (repo, changed)
         }
+        if result.1 { Self.postAccessChange(result.0.id) }
+        return result.0
     }
 
     /// 外部来源 repo 写入 `repos`，但不写 `starred_repos`。
@@ -258,14 +267,17 @@ struct GRDBRepoRepository {
 
         return try await database.writer.write { db in
             var repo = Self.repoFromDTO(repoDTO, starredAt: nil, cachedAt: cachedAtISO, isStarred: false)
-            if let existing = try Repo.fetchOne(db, key: repo.id) {
+            let existing = try Repo.fetchOne(db, key: repo.id)
+            if let existing {
+                // 外部快照可能来自 HTTP 缓存。已核验的身份由 Stars、项目同步或 ID 核验维护。
+                if existing.accessCheckedAt != nil { return existing }
                 if existing.isStarred {
                     repo.isStarred = true
                     repo.starredAt = existing.starredAt
                 }
                 repo.subscribersCount = repo.subscribersCount ?? existing.subscribersCount
             }
-            try repo.save(db)
+            try Self.saveWithLocalStoragePath(&repo, existing: existing, in: db)
             return repo
         }
     }
@@ -281,7 +293,7 @@ struct GRDBRepoRepository {
 
         return try await database.writer.write { db in
             let existing = try Repo.fetchOne(db, key: repo.id)
-            if preservingExisting, let existing { return existing }
+            if let existing, preservingExisting || existing.accessCheckedAt != nil { return existing }
             var saved = repo
             // “加入知识库”只能保证本地 metadata 存在，不能把 repo 写成 GitHub starred。
             // 已有 starred 事实必须保留；没有历史行时一律按未 star 入库。
@@ -289,7 +301,7 @@ struct GRDBRepoRepository {
             saved.starredAt = existing?.isStarred == true ? existing?.starredAt : nil
             saved.subscribersCount = existing?.subscribersCount ?? saved.subscribersCount
             saved.cachedAt = cachedAtISO
-            try saved.save(db)
+            try Self.saveWithLocalStoragePath(&saved, existing: existing, in: db)
             return saved
         }
     }
@@ -313,9 +325,13 @@ struct GRDBRepoRepository {
         try Int.fetchOne(db, sql: "SELECT subscribers_count FROM repos WHERE id = ?", arguments: [repoID])
     }
 
+    @MainActor
     func updateAccessState(repoId: Int64, state: RepoAccessState, reason: String?, checkedAt: Date) async throws {
         let checkedAtISO = ISO8601DateFormatter.shared.string(from: checkedAt)
-        try await database.writer.write { db in
+        let changed = try await database.writer.write { db in
+            guard let existing = try Repo.fetchOne(db, key: repoId),
+                  ISO8601DateFormatter.githubDate(from: existing.accessCheckedAt).map({ $0 <= checkedAt }) ?? true
+            else { return false }
             try db.execute(
                 sql: """
                     UPDATE repos
@@ -326,7 +342,73 @@ struct GRDBRepoRepository {
                     """,
                 arguments: [state.rawValue, reason, checkedAtISO, repoId]
             )
+            return existing.accessState != state
         }
+        if changed { Self.postAccessChange(repoId) }
+    }
+
+    @MainActor
+    func recordVerifiedRepository(_ dto: GitHubRepoDTO, checkedAt: Date) async throws -> Repo? {
+        let result: (Repo, Bool)? = try await database.writer.write { db in
+            guard let existing = try Repo.fetchOne(db, key: dto.id) else { return nil }
+            var repo = Self.repoFromDTO(
+                dto, starredAt: existing.starredAt, cachedAt: ISO8601DateFormatter.shared.string(from: checkedAt),
+                isStarred: existing.isStarred
+            )
+            let changed = try Self.saveObservedRepo(&repo, existing: existing, at: checkedAt, in: db)
+            return (repo, changed)
+        }
+        if result?.1 == true { Self.postAccessChange(dto.id) }
+        return result?.0
+    }
+
+    func repositoriesDueForAccessCheck(before cutoff: Date, limit: Int) async throws -> [Repo] {
+        try await database.writer.read { db in
+            try Repo.fetchAll(db, sql: """
+                SELECT * FROM repos
+                WHERE access_reason = 'star_missing'
+                   OR (access_state = 'unavailable' AND (access_checked_at IS NULL OR julianday(access_checked_at) < julianday(?)))
+                ORDER BY access_checked_at, id LIMIT ?
+                """, arguments: [ISO8601DateFormatter.shared.string(from: cutoff), limit])
+        }
+    }
+
+    /// Stars 和项目分页可能早于并发的仓库核验。旧响应仍可写用户关系，仓库身份和访问证据用较新的值。
+    static func saveObservedRepo(_ repo: inout Repo, existing: Repo?, at date: Date, in db: Database) throws -> Bool {
+        if let existing, let knownDate = ISO8601DateFormatter.githubDate(from: existing.accessCheckedAt), knownDate > date {
+            let isStarred = repo.isStarred
+            let starredAt = repo.starredAt
+            repo = existing
+            repo.isStarred = isStarred
+            repo.starredAt = starredAt
+        } else {
+            repo.accessCheckedAt = ISO8601DateFormatter.shared.string(from: date)
+            repo.subscribersCount = repo.subscribersCount ?? existing?.subscribersCount
+        }
+        try saveWithLocalStoragePath(&repo, existing: existing, in: db)
+        guard let existing else { return false }
+        if existing.accessState == .unavailable, repo.accessState == .accessible {
+            try db.execute(sql: "DELETE FROM readme_prefetch_states WHERE repo_id = ?", arguments: [repo.id])
+        }
+        return existing.accessState != repo.accessState || existing.fullName != repo.fullName || existing.isPrivate != repo.isPrivate
+    }
+
+    /// 在写事务内确定磁盘归属。GitHub 名称不能包含 ~，因此新目录不会与真实仓库名冲突。
+    private static func saveWithLocalStoragePath(_ repo: inout Repo, existing: Repo?, in db: Database) throws {
+        if let existing {
+            repo.localStoragePath = existing.localStoragePath ?? existing.fullName
+        } else {
+            let claimed = try Bool.fetchOne(db, sql: """
+                SELECT EXISTS(SELECT 1 FROM repos WHERE local_storage_path = ? COLLATE NOCASE
+                    OR (local_storage_path IS NULL AND full_name = ? COLLATE NOCASE))
+                """, arguments: [repo.fullName, repo.fullName]) ?? false
+            repo.localStoragePath = claimed ? "\(repo.fullName)~\(repo.id)" : repo.fullName
+        }
+        try repo.save(db)
+    }
+
+    static func postAccessChange(_ repoId: Int64) {
+        NotificationCenter.default.post(name: .repoAccessDidChange, object: nil, userInfo: ["repoId": repoId])
         NotificationCenter.default.post(
             name: .repositorySpotlightSourceDidChange,
             object: nil,
@@ -493,7 +575,11 @@ struct GRDBRepoRepository {
         return try await database.writer.read { db in
             try Repo.fetchOne(
                 db,
-                sql: "SELECT * FROM repos WHERE LOWER(full_name) = LOWER(?) LIMIT 1",
+                sql: """
+                    SELECT * FROM repos WHERE full_name = ? COLLATE NOCASE
+                    ORDER BY access_state = 'accessible' DESC,
+                             julianday(COALESCE(access_checked_at, cached_at)) DESC, id DESC LIMIT 1
+                    """,
                 arguments: [fullName]
             )
         }
@@ -1424,6 +1510,14 @@ struct GRDBRepoRepository {
     }
 
     /// W4-4 C3：读 `last_sync_at`，供增量同步做 `starred_at` 切分点。
+    func needsStarReconciliation(userID: Int64, before cutoff: Date) async throws -> Bool {
+        try await database.writer.read { db in
+            try Bool.fetchOne(db, sql: """
+                SELECT julianday(last_reconciled_at) <= julianday(?) FROM sync_state WHERE user_id = ?
+                """, arguments: [ISO8601DateFormatter.shared.string(from: cutoff), userID]) ?? false
+        }
+    }
+
     func fetchLastSyncAt(userID: Int64) async throws -> String? {
         try await database.writer.read { db in
             try SyncStateRecord.fetchOne(db, key: userID)?.lastSyncAt
@@ -1493,10 +1587,12 @@ struct GRDBRepoRepository {
             htmlUrl: dto.htmlUrl,
             cloneUrl: dto.cloneUrl,
             sshUrl: dto.sshUrl,
-            isPrivate: dto.isPrivate,
+            isPrivate: dto.isPrivate || dto.visibility == "internal" || dto.visibility == "private",
             isFork: dto.fork,
             isArchived: dto.archived,
             isStarred: isStarred,
+            accessState: dto.disabled == true ? .unavailable : .accessible,
+            accessReason: dto.disabled == true ? "disabled" : nil,
             pushedAt: dto.pushedAt,
             createdAt: dto.createdAt,
             updatedAt: dto.updatedAt,

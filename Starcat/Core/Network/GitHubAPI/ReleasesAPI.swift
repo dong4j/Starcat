@@ -24,13 +24,22 @@ extension GitHubAPIClient {
     /// - Returns: APIResponse 包装 [GitHubReleaseDTO]，元素按 published_at desc 排序
     /// - Throws: 404 → `.notFound`（无 Release）；其它 → 同 GitHubAPIClient 通用错误
     func releases(owner: String, repo: String, perPage: Int = 100) async throws -> APIResponse<[GitHubReleaseDTO]> {
+        try await releases(path: AppEndpoints.GitHubREST.Paths.repoReleases(owner: owner, repo: repo), perPage: perPage)
+    }
+
+    /// Release rows are keyed by repo ID, including after a rename or a path being reused.
+    func releases(for repo: Repo, perPage: Int) async throws -> APIResponse<[GitHubReleaseDTO]> {
+        try await releases(path: "/repositories/\(repo.id)/releases", perPage: perPage)
+    }
+
+    private func releases(path: String, perPage: Int) async throws -> APIResponse<[GitHubReleaseDTO]> {
         precondition(perPage >= 1 && perPage <= 100, "perPage must be in [1, 100]")
         let query: [URLQueryItem] = [
             URLQueryItem(name: "per_page", value: String(perPage)),
             URLQueryItem(name: "page", value: "1"),
         ]
         return try await get(
-            path: AppEndpoints.GitHubREST.Paths.repoReleases(owner: owner, repo: repo),
+            path: path,
             queryItems: query
         )
     }

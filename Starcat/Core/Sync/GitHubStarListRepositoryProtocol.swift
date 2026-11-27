@@ -60,7 +60,7 @@ protocol GitHubStarListRepositoryProtocol: Sendable {
     func repoCountsByList() async throws -> [String: Int]
 
     /// 虚拟「未分组」计数。
-    func ungroupedRepoCount() async throws -> Int
+    func ungroupedRepoCount(accessibleOnly: Bool) async throws -> Int
 
     /// 一次性返回所有 starred repo 的 GitHub List 关联。
     func fetchAllListAssignments() async throws -> [Int64: [GitHubStarList]]

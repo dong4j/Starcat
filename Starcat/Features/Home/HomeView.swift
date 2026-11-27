@@ -1024,6 +1024,17 @@ struct HomeView: View {
             guard let threadId = note.userInfo?["threadId"] as? String else { return }
             openGitHubNotification(threadId: threadId)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .repoAccessDidChange)) { note in
+            guard let repoID = note.userInfo?["repoId"] as? Int64 else { return }
+            Task {
+                let wasUnavailable = viewModel.selectedRepo?.id == repoID && viewModel.selectedRepo?.accessState == .unavailable
+                await viewModel.refreshRepositoryAccess(repoID: repoID)
+                if wasUnavailable, selectedSidebarPage == .manage, let current = viewModel.selectedRepo,
+                   current.id == repoID, current.accessState == .accessible {
+                    readmeVM.reload(repo: current, isLoggedIn: authSession.state.isAuthenticated)
+                }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .starcatRevealRepoInManage)) { note in
             guard let repoId = note.userInfo?["repoId"] as? Int64 else { return }
             Task { await revealRepoInManage(repoId: repoId) }
@@ -1605,6 +1616,8 @@ struct HomeView: View {
             Color.clear
         } else if selectedSidebarPage == .activity, selectedActivityCategory == .undoStar {
             RepoDetailView(selectedTrendingRepo: nil)
+        } else if selectedSidebarPage == .activity, selectedActivityCategory == .gist {
+            GistDetailView(model: dependencies.gistWorkspace)
         } else if selectedSidebarPage == .activity, selectedActivityCategory == .notification {
             if selectedActivityItem?.kind == .userRepoActivity {
                 ActivityDetailView(item: selectedActivityItem)
@@ -2453,6 +2466,8 @@ struct HomeView: View {
 
     /// Manage 多选入口复用现有审核窗口，只把本次点击时冻结的仓库作为整理范围。
     private func startSelectedGitHubStarListAIGrouping(repositories: [Repo]) {
+        let repositories = repositories.filter { $0.accessState == .accessible }
+        guard !repositories.isEmpty else { return }
         do {
             try dependencies.entitlementGate.requirePro(.batchAI, usesLocalOnly: dependencies.settings.isGenerationTasksResolvedToLocalAI)
         } catch {

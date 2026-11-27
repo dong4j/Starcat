@@ -9,17 +9,17 @@
 import Foundation
 
 enum SkillOperationError: LocalizedError {
-    case planChanged, localChanges, ownership, recovery, journal
+    case planChanged, localChanges, ownership, recovery, journal, rollbackUnavailable
 
     var errorDescription: String? {
-        let key = switch self {
-        case .planChanged: "planChanged"
-        case .localChanges: "localChanges"
-        case .ownership: "ownership"
-        case .recovery: "recovery"
-        case .journal: "journal"
+        switch self {
+        case .planChanged: String.l10n("skills.operation.error.planChanged")
+        case .localChanges: String.l10n("skills.operation.error.localChanges")
+        case .ownership: String.l10n("skills.operation.error.ownership")
+        case .recovery: String.l10n("skills.operation.error.recovery")
+        case .journal: String.l10n("skills.operation.error.journal")
+        case .rollbackUnavailable: String.l10n("skills.update.noRollback")
         }
-        return String.l10n("skills.operation.error.\(key)")
     }
 }
 
@@ -65,9 +65,11 @@ actor SkillOperationCoordinator {
     /// 回退也生成普通内容事务，确认时再次核对当前内容，分配仍指向稳定 canonical 路径。
     func prepareRollback(entryID: UUID) async throws -> SkillContentOperationPlan {
         let snapshot = try await store.snapshot()
+        guard let entry = snapshot.entries.first(where: { $0.id == entryID && $0.managementKind == .managed })
+        else { throw SkillOperationError.ownership }
+        guard SkillFilePrimitives.exists(rollbackFile(entryID)) else { throw SkillOperationError.rollbackUnavailable }
         let rollback = try readRollback(entryID)
-        guard let entry = snapshot.entries.first(where: { $0.id == entryID && $0.managementKind == .managed }),
-              entry.currentRevisionID == rollback.currentRevisionID,
+        guard entry.currentRevisionID == rollback.currentRevisionID,
               let source = snapshot.sources.first(where: { $0.id == entry.sourceID }),
               let receipt = try await store.receipt(for: entryID),
               receipt.revisionID == entry.currentRevisionID

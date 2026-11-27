@@ -114,6 +114,12 @@ struct BatchStarServiceTests {
             )
             return StarredRepoDTO(starredAt: "2026-06-12T00:00:00Z", repo: dto)
         }
+        deps.api.repoHandler = { owner, name in
+            guard let dto = dtos.first(where: { $0.repo.owner.login == owner && $0.repo.name == name }) else {
+                throw NetworkError.notFound
+            }
+            return dto.repo
+        }
         try await deps.repo.upsertStarred(dtos, userID: 100, syncedAt: Date())
         let snapshot = try await deps.repo.fetchStarredRepoIDs()
         // 不能直接调 registry._add（fileprivate）；走 bootstrapper.reload 模拟。

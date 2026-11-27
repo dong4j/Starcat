@@ -336,6 +336,7 @@ final class BatchAIQueueService {
         options: BatchAIQueueOptions,
         invocationMode: BatchAIInvocationMode = .manual
     ) -> Bool {
+        let repos = repos.filter { $0.accessState == .accessible }
         guard !isRunning else {
             AppLog.ai.warning("[batch-ai] start() ignored: already running")
             return false

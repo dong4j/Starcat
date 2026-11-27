@@ -84,6 +84,7 @@ struct SystemTranslationLanguageManagerSheet: View {
                 action: { dismiss() },
                 frameSize: 28
             )
+            .keyboardShortcut(.cancelAction)
         }
         .padding(20)
     }

@@ -14,7 +14,7 @@ import Observation
 @Observable
 final class RepoSkillSession {
     enum Phase { case ready, running, finished, cancelled }
-    enum Status { case waiting, copying, succeeded, failed, cancelled }
+    enum Status { case waiting, covered, blocked, copying, succeeded, failed, cancelled }
     enum Operation { case install, uninstall }
 
     /// 同一个 Skill 的各目录独立完成、失败或重试，避免一处成功掩盖另一处失败。
@@ -45,8 +45,11 @@ final class RepoSkillSession {
 
     struct DestinationCheck {
         var installed: Set<String> = []
+        var removable: Set<String> = []
+        var assignments: [String: SkillAssignment] = [:]
         var conflicts: Set<String> = []
-        var error: String?
+        var errors: [String: String] = [:]
+        var error: String? { errors.values.first }
     }
 
     let repo: Repo
@@ -54,6 +57,7 @@ final class RepoSkillSession {
     private let store: RepoSkillStore
     private let installer: RepoSkillInstaller
     private let exporter: RepoSkillExporter
+    @ObservationIgnored private let libraryProvider: (() throws -> SkillLibraryEnvironment)?
     private let accountRevision: UInt64
     @ObservationIgnored private let defaults: UserDefaults
     private(set) var destinations: [RepoSkillDestination]
@@ -78,10 +82,18 @@ final class RepoSkillSession {
     private(set) var pendingSkills: [RepoSkill] = []
     private(set) var plannedItems: [Item] = []
     private(set) var conflicts: [Item] = []
-    private(set) var hasDuplicateNames = false
-    private(set) var plannedGroups: [ItemGroup] = []
-    private(set) var queueGroups: [ItemGroup] = []
+    private var ambiguousItems: Set<String> = []
+    var hasDuplicateNames: Bool { !ambiguousItems.isEmpty }
+    private(set) var reviewItems: [Item] = []
+    var plannedGroups: [ItemGroup] { Self.group(plannedItems) }
+    private(set) var reviewGroups: [ItemGroup] = []
+    private(set) var resultItems: [Item] = []
+    private(set) var resultGroups: [ItemGroup] = []
     private(set) var coverageCounts: [String: Int] = [:]
+    private(set) var libraryEntries: [String: UUID] = [:]
+    private(set) var librariesBySkill: [String: [String]] = [:]
+    @ObservationIgnored private var externalCopies: [String: [SkillRepositoryLocalCopy]] = [:]
+    var installMode: SkillAssignmentMode = .link
     private(set) var activeSkillIDs: Set<String> = []
     private(set) var previewSkillID: String?
     /// 列表只随目录覆盖或扫描成员变化更新，下载进度不使搜索结果失效。
@@ -95,7 +107,6 @@ final class RepoSkillSession {
     @ObservationIgnored private var isClosed = false
     @ObservationIgnored private var hasAppliedSingleSkillDefault = false
     @ObservationIgnored private var directoriesPrepared: Bool
-    @ObservationIgnored private var directDestinationID: String?
     private var isManualScan = false
 
     private static let selectedKey = "skills.install.destinations.selected"
@@ -103,12 +114,13 @@ final class RepoSkillSession {
 
     /// 测试可注入临时目录与独立 defaults，绝不写入使用者的真实工具目录或偏好。
     init(repo: Repo, store: RepoSkillStore, destinations: [RepoSkillDestination]? = nil,
-         defaults: UserDefaults = .standard) {
+         defaults: UserDefaults = .standard, libraryProvider: (() throws -> SkillLibraryEnvironment)? = nil) {
         self.repo = repo
         self.store = store
         self.accountRevision = store.accountRevision
         self.installer = RepoSkillInstaller(downloader: store.downloader(for: repo))
         self.exporter = RepoSkillExporter(downloader: store.downloader(for: repo))
+        self.libraryProvider = libraryProvider
         self.defaults = defaults
         self.destinations = destinations ?? []
         self.directoriesPrepared = destinations != nil
@@ -134,18 +146,37 @@ final class RepoSkillSession {
     var isInstalling: Bool { phase == .running }
     var isUninstalling: Bool { queue.first?.operation == .uninstall }
     var hasFailures: Bool { queue.contains { $0.status == .failed } }
+    var supportsInstallMode: Bool { libraryProvider != nil && !isExport }
+    var readyItems: [Item] {
+        let blocked = Set(conflicts.map(\.id))
+        return plannedItems.filter {
+            !blocked.contains($0.id) && checks[$0.destination.id]?.errors[$0.skill.id] == nil
+        }
+    }
     var canStart: Bool {
         guard !isClosed, store.accountRevision == accountRevision, !store.isChangingAccount,
               !isInstalling, !isLoading, !isCheckingDestination, scan != nil else { return false }
-        if isUninstalling, phase == .cancelled || hasFailures {
-            return queue.contains { $0.status == .failed || $0.status == .cancelled }
-        }
-        return !plannedItems.isEmpty && conflicts.isEmpty && !hasDuplicateNames
-            && selectedDestinations.allSatisfy { checks[$0.id] != nil && checks[$0.id]?.error == nil }
-            && pendingSkills.allSatisfy { $0.installationIssue == nil }
+        if isUninstalling { return queue.contains { $0.status == .failed || $0.status == .cancelled } }
+        return !executableItems.isEmpty
+            && selectedDestinations.allSatisfy { checks[$0.id] != nil }
     }
-    var displayedQueue: [Item] { phase == .ready ? plannedItems : queue }
-    var displayedGroups: [ItemGroup] { phase == .ready ? plannedGroups : queueGroups }
+    private var executableItems: [Item] {
+        let retryable = Set(queue.filter { $0.status == .failed || $0.status == .cancelled }.map(\.id))
+        if (phase == .finished && hasFailures) || phase == .cancelled {
+            return readyItems.filter { retryable.contains($0.id) }
+        }
+        return readyItems
+    }
+    var displayedQueue: [Item] { phase == .ready ? reviewItems : resultItems }
+    var displayedGroups: [ItemGroup] { phase == .ready ? reviewGroups : resultGroups }
+    var canReview: Bool { isInstalling || !displayedQueue.isEmpty || !activeSkillIDs.isEmpty }
+    var hasUnwrittenResults: Bool { resultItems.contains { $0.status == .blocked } }
+
+    func agentNames(at destinationID: String) -> String {
+        agentTargets.filter { $0.destinationID == destinationID }.map {
+            $0.preset == .agents ? String.l10n("repo.skills.target.agents") : $0.preset.agent.name
+        }.joined(separator: " · ")
+    }
 
     func coverage(of skillID: String) -> Int {
         coverageCounts[skillID, default: 0]
@@ -270,19 +301,17 @@ final class RepoSkillSession {
 
     func toggleDestination(_ id: String) {
         guard !isInstalling, directoriesPrepared else { return }
-        directDestinationID = nil
         if selectedDestinationIDs.contains(id) { selectedDestinationIDs.remove(id) } else { selectedDestinationIDs.insert(id) }
         destinationsChanged()
     }
 
     func selectAllDestinations(_ selected: Bool) {
         guard !isInstalling, directoriesPrepared else { return }
-        directDestinationID = nil
         selectedDestinationIDs = selected ? Set(destinations.map(\.id)) : []
         destinationsChanged()
     }
 
-    /// 阅读对象只为“未勾选 Skill 时直接点击胶囊”提供默认值，不改变批量安装集合。
+    /// 阅读对象为尚未勾选 Skill 的预检提供默认值。
     func focusSkill(_ id: String?) {
         guard previewSkillID != id else { return }
         previewSkillID = id
@@ -293,37 +322,33 @@ final class RepoSkillSession {
         !activeSkillIDs.isEmpty && activeSkillIDs.isSubset(of: checks[destinationID]?.installed ?? [])
     }
 
-    func canToggleAgent(_ destinationID: String) -> Bool {
+    func canUninstall(at destinationID: String) -> Bool {
         !isClosed && store.accountRevision == accountRevision && !store.isChangingAccount
             && directoriesPrepared && !isInstalling && !isLoading && !isCheckingDestination
-            && !activeSkillIDs.isEmpty && checks[destinationID] != nil && checks[destinationID]?.error == nil
-            && skills.filter { activeSkillIDs.contains($0.id) }.allSatisfy { $0.installationIssue == nil }
+            && !(checks[destinationID]?.removable.isDisjoint(with: activeSkillIDs) ?? true)
     }
 
-    /// 单个胶囊立即执行；全选/清空仍只配置批量目标。共用目录通过 destinationID 同步状态。
-    /// 未勾选 Skill 时使用当前阅读项；同名冲突继续交给原冲突面板明确确认。
-    func toggleAgent(_ destinationID: String) {
-        guard canToggleAgent(destinationID),
+    /// 菜单只解除此目录的自有入口。保留勾选范围，回读才能反映部分卸载后的覆盖数。
+    func uninstallAgent(_ destinationID: String) {
+        guard canUninstall(at: destinationID),
               let destination = destinations.first(where: { $0.id == destinationID }) else { return }
-        if selectedIDs.isEmpty { selectedIDs = activeSkillIDs }
-        let selectedSkills = skills.filter { selectedIDs.contains($0.id) }
-        guard Set(selectedSkills.map(\.name)).count == selectedSkills.count else {
-            resetPlan()
-            return
-        }
-        error = nil
-        if isInstalled(at: destinationID) {
-            directDestinationID = nil
-            resetPlan()
-            run(selectedSkills.map { Item(skill: $0, destination: destination, operation: .uninstall) })
-        } else {
-            selectedDestinationIDs.insert(destinationID)
-            defaults.set(Array(selectedDestinationIDs).sorted(), forKey: Self.selectedKey)
-            directDestinationID = destinationID
-            rebuildCoverage()
-            resetPlan()
-            start()
-        }
+        let owned = checks[destinationID]?.removable ?? []
+        let selected = activeSkillIDs.intersection(owned)
+        resetPlan()
+        run(skills.filter { selected.contains($0.id) }.map {
+            Item(skill: $0, destination: destination, operation: .uninstall)
+        })
+    }
+
+    func canReplace(_ item: Item) -> Bool {
+        !ambiguousItems.contains(item.id) && (libraryProvider == nil || item.destination.preset == nil)
+    }
+
+    /// 打开安装预检时，列表没有勾选则采用当前阅读项，之后的确认只作用于已显示行。
+    func selectPreviewIfNeeded() {
+        guard selectedIDs.isEmpty, !isInstalling, let previewSkillID else { return }
+        selectedIDs = [previewSkillID]
+        resetPlan()
     }
 
     /// 未自动检测到的工具允许显式加入，菜单选择只添加批量目标，不提前创建或写入工具目录。
@@ -335,7 +360,6 @@ final class RepoSkillSession {
         if !destinations.contains(where: { $0.id == destination.id }) { destinations.append(destination) }
         agentTargets.append(RepoSkillAgentTarget(preset: preset, destinationID: destination.id, applicationPath: nil))
         selectedDestinationIDs.insert(destination.id)
-        directDestinationID = nil
         destinationsChanged()
     }
 
@@ -379,14 +403,12 @@ final class RepoSkillSession {
 
     func toggleSelection(_ id: String) {
         guard !isInstalling else { return }
-        directDestinationID = nil
         if selectedIDs.contains(id) { selectedIDs.remove(id) } else { selectedIDs.insert(id) }
         resetPlan()
     }
 
     func selectAll(_ selected: Bool) {
         guard !isInstalling else { return }
-        directDestinationID = nil
         selectedIDs = selected ? Set(skills.filter { $0.installationIssue == nil }.map(\.id)) : []
         resetPlan()
     }
@@ -394,9 +416,11 @@ final class RepoSkillSession {
     /// 跳过与替换均只作用于当前「Skill × 目录」，不改变其它目录的决策。
     func resolveConflict(_ id: String, replacing: Bool) {
         guard !isInstalling else { return }
-        if replacing { replacements.insert(id) } else { skipped.insert(id) }
+        if replacing {
+            guard let item = conflicts.first(where: { $0.id == id }), canReplace(item) else { return }
+            replacements.insert(id)
+        } else { skipped.insert(id) }
         resetPlan()
-        if directDestinationID != nil && conflicts.isEmpty { start() }
     }
 
     /// 批次冻结目录；部分失败只重试失败组合，取消后继续只发布尚未完成的目录。
@@ -407,59 +431,97 @@ final class RepoSkillSession {
             run(queue.filter { $0.status == .failed || $0.status == .cancelled })
             return
         }
-        let failedIDs = Set(queue.filter { $0.status == .failed }.map(\.id))
-        let items = plannedItems.filter { phase != .finished || !hasFailures || failedIDs.contains($0.id) }
+        let items = executableItems
         guard !items.isEmpty else { return }
         run(items)
     }
 
     /// 安装与卸载共用冻结批次、账号屏障、取消和逐项结果；只有成功操作才改变磁盘覆盖状态。
     private func run(_ items: [Item]) {
-        if (phase == .finished && hasFailures) || (phase == .cancelled && isUninstalling) {
-            let retryIDs = Set(items.map(\.id))
-            for index in queue.indices where retryIDs.contains(queue[index].id) {
-                queue[index].status = .waiting
-                queue[index].progress = 0
-                queue[index].error = nil
+        guard !items.isEmpty else { return }
+        let isRetry = (phase == .finished && hasFailures) || phase == .cancelled
+        let retryIDs = Set(items.map(\.id))
+        if isRetry {
+            let existing = Set(queue.map(\.id))
+            for item in queue where retryIDs.contains(item.id) {
+                item.status = .waiting
+                item.progress = 0
+                item.error = nil
             }
+            queue += items.filter { !existing.contains($0.id) }
         } else {
             queue = items
+            resultItems = items.first?.operation == .uninstall ? items : reviewItems
         }
-        queueGroups = Self.group(queue)
+        // 已覆盖和保留原文件的行跟随本批结果，不被下一轮目录核对替换。
+        let executed = Dictionary(uniqueKeysWithValues: queue.map { ($0.id, $0) })
+        let reviewed = Set(resultItems.map(\.id))
+        resultItems = resultItems.map { executed[$0.id] ?? $0 } + queue.filter { !reviewed.contains($0.id) }
+        resultGroups = Self.group(resultItems)
         let revision = destinationRevision
         let installationID = UUID()
+        let mode = installMode
         phase = .running
         task = Task { [weak self] in
             guard let self else { return }
             defer { self.store.finishInstallation(id: installationID) }
+            let library = try? self.libraryProvider?()
             for item in items {
                 if Task.isCancelled { break }
                 self.update(item.id, status: .copying)
                 let itemID = item.id
                 do {
+                    var status = Status.succeeded
                     switch item.operation {
                     case .install:
-                        try await self.installer.install(
-                            item.skill, repo: self.repo, destination: item.destination,
-                            replacing: self.replacements.contains(item.id),
-                            onProgress: { [weak self] progress in
-                                Task { @MainActor in
-                                    guard let self, self.isInstalling, self.destinationRevision == revision,
-                                          let index = self.queue.firstIndex(where: { $0.id == itemID }),
-                                          self.queue[index].status == .copying else { return }
-                                    self.queue[index].progress = progress
-                                }
+                        if self.libraryProvider != nil, item.destination.preset != nil {
+                            guard let library else { throw SkillOperationError.recovery }
+                            let result = try await library.repositoryDeployment.install(
+                                .init(repo: self.repo, skill: item.skill), destination: item.destination,
+                                mode: mode, installer: self.installer, localCopies: self.externalCopies[item.skill.id] ?? []
+                            )
+                            guard result.result.isSuccess else {
+                                if result.result.status == .cancelled { throw CancellationError() }
+                                throw result.result.status == .conflict ? SkillOperationError.ownership : SkillOperationError.recovery
                             }
-                        )
+                            if result.result.status == .alreadySatisfied { status = .covered }
+                            if let entryID = result.entryID {
+                                self.libraryEntries[item.skill.id] = entryID
+                                self.librariesBySkill[item.skill.id] = Array(Set(
+                                    self.librariesBySkill[item.skill.id, default: []] + ["Starcat"]
+                                )).sorted()
+                            }
+                        } else {
+                            try await self.installer.install(
+                                item.skill, repo: self.repo, destination: item.destination,
+                                replacing: self.replacements.contains(item.id),
+                                onProgress: { [weak self] progress in
+                                    Task { @MainActor in
+                                        guard let self, self.isInstalling, self.destinationRevision == revision,
+                                              let index = self.queue.firstIndex(where: { $0.id == itemID }),
+                                              self.queue[index].status == .copying else { return }
+                                        self.queue[index].progress = progress
+                                    }
+                                }
+                            )
+                            self.checks[item.destination.id, default: DestinationCheck()].removable.insert(item.skill.id)
+                        }
                         self.checks[item.destination.id, default: DestinationCheck()].installed.insert(item.skill.id)
                     case .uninstall:
-                        try await self.installer.uninstall(item.skill, destination: item.destination)
+                        if let assignment = self.checks[item.destination.id]?.assignments[item.skill.id], let library {
+                            let result = try await library.repositoryDeployment.uninstall(assignment)
+                            guard result.isSuccess else { throw RepoSkillError.conflict }
+                        } else {
+                            try await self.installer.uninstall(item.skill, destination: item.destination)
+                        }
                         self.checks[item.destination.id]?.installed.remove(item.skill.id)
+                        self.checks[item.destination.id]?.removable.remove(item.skill.id)
+                        self.checks[item.destination.id]?.assignments.removeValue(forKey: item.skill.id)
                     }
                     // 同卷发布已完成就保留成功事实，不让稍后到达的取消信号把它改成失败。
                     self.checks[item.destination.id]?.conflicts.remove(item.skill.id)
                     self.replacements.remove(item.id)
-                    self.update(item.id, status: .succeeded)
+                    self.update(item.id, status: status)
                     self.rebuildCoverage()
                 } catch {
                     if item.operation == .install, case RepoSkillError.conflict = error {
@@ -471,14 +533,17 @@ final class RepoSkillSession {
             for index in self.queue.indices where self.queue[index].status == .waiting {
                 self.queue[index].status = .cancelled
             }
-            self.phase = Task.isCancelled ? .cancelled : .finished
-            if items.first?.operation == .uninstall,
-               self.queue.allSatisfy({ $0.status == .succeeded }),
-               let destinationID = items.first?.destination.id {
-                self.selectedDestinationIDs.remove(destinationID)
-                self.defaults.set(Array(self.selectedDestinationIDs).sorted(), forKey: Self.selectedKey)
+            if !self.isClosed {
+                // 取消只停止后续写入，已完成目录仍需回读覆盖与可卸载回执。
+                if Task.isCancelled {
+                    let readback = Task { await self.checkDestinations() }
+                    await readback.value
+                } else {
+                    await self.checkDestinations()
+                }
             }
-            self.directDestinationID = nil
+            library?.refresh()
+            self.phase = Task.isCancelled ? .cancelled : .finished
             self.rebuildCoverage()
             self.rebuildPlan()
             self.task = nil
@@ -526,16 +591,55 @@ final class RepoSkillSession {
         let revision = destinationRevision
         isCheckingDestination = true
         defer { if revision == destinationRevision { isCheckingDestination = false } }
+        let library = try? libraryProvider?()
+        let snapshot = try? await library?.store.snapshot()
+        let deployment = library?.repositoryDeployment
+        var matchingEntries: [String: UUID] = [:]
+        if let snapshot, let deployment {
+            matchingEntries = await deployment.entries(for: repo, skills: skills, snapshot: snapshot, installer: installer)
+        }
+        let assignmentsByPath = Dictionary(uniqueKeysWithValues: (snapshot?.assignments ?? []).map { ($0.targetPath, $0) })
+        var matchingLibraries = matchingEntries.mapValues { _ in ["Starcat"] }
+        if let deployment {
+            let copies = await deployment.externalCopies(for: skills, installer: installer)
+            guard revision == destinationRevision, !isClosed else { return }
+            externalCopies = copies
+            for (skillID, options) in copies {
+                matchingLibraries[skillID, default: []] += Set(options.map(\.library)).sorted()
+            }
+        }
+        libraryEntries = matchingEntries
+        librariesBySkill = matchingLibraries
         for destination in destinations {
             var check = DestinationCheck()
-            for skill in skills {
+            for skill in skills where skill.installationIssue == nil {
                 do {
-                    switch try await installer.existing(skill, destination: destination) {
-                    case .installed: check.installed.insert(skill.id)
+                    let path = URL(fileURLWithPath: destination.id).appendingPathComponent(skill.name).path
+                    let existing: RepoSkillInstaller.Existing
+                    if let deployment, destination.preset != nil {
+                        let candidate = assignmentsByPath[path].flatMap {
+                            $0.entryID == matchingEntries[skill.id] ? $0 : nil
+                        }
+                        let placement = try await deployment.check(
+                            skill, destination: destination, installer: installer, assignment: candidate
+                        )
+                        existing = placement.state
+                        if let owned = placement.owned {
+                            check.removable.insert(skill.id)
+                            check.assignments[skill.id] = owned
+                        }
+                    } else {
+                        existing = try await installer.existing(skill, destination: destination)
+                    }
+                    switch existing {
+                    case .installed:
+                        check.installed.insert(skill.id)
+                        check.removable.insert(skill.id)
+                    case .matched: check.installed.insert(skill.id)
                     case .conflict: check.conflicts.insert(skill.id)
                     case .missing: break
                     }
-                } catch { check.error = error.localizedDescription }
+                } catch { check.errors[skill.id] = error.localizedDescription }
                 guard revision == destinationRevision, !isClosed else { return }
             }
             checks[destination.id] = check
@@ -545,7 +649,8 @@ final class RepoSkillSession {
 
     private func resetPlan() {
         queue = []
-        queueGroups = []
+        resultItems = []
+        resultGroups = []
         phase = .ready
         rebuildPlan()
     }
@@ -577,19 +682,48 @@ final class RepoSkillSession {
     private func rebuildPlan() {
         activeSkillIDs = selectedIDs.isEmpty ? Set([previewSkillID ?? skills.first?.id].compactMap { $0 }) : selectedIDs
         pendingSkills = skills.filter { selectedIDs.contains($0.id) && !installedIDs.contains($0.id) }
-        hasDuplicateNames = Set(pendingSkills.map(\.name)).count != pendingSkills.count
-        plannedItems = pendingSkills.flatMap { skill in
-            selectedDestinations.compactMap { destination -> Item? in
+        reviewItems = skills.filter { selectedIDs.contains($0.id) }.flatMap { skill in
+            selectedDestinations.map { destination in
                 let item = Item(skill: skill, destination: destination)
-                guard directDestinationID == nil || directDestinationID == destination.id else { return nil }
-                guard !skipped.contains(item.id), checks[destination.id]?.installed.contains(skill.id) != true else { return nil }
+                if checks[destination.id]?.installed.contains(skill.id) == true {
+                    item.status = .covered
+                } else if let issue = skill.installationIssue {
+                    item.status = .blocked
+                    item.error = issue
+                } else if skipped.contains(item.id) {
+                    item.status = .blocked
+                }
                 return item
             }
         }
-        conflicts = plannedItems.filter {
-            checks[$0.destination.id]?.conflicts.contains($0.skill.id) == true && !replacements.contains($0.id)
+        plannedItems = reviewItems.filter { $0.status == .waiting }
+        // 两个所选来源争用同一入口时，用户可跳过其中一项。完全相同的树只写一次。
+        let groups = Dictionary(grouping: plannedItems) { $0.destination.id + "\u{0}" + $0.skill.name }
+        var equivalent = Set<String>()
+        ambiguousItems = []
+        for group in groups.values where group.count > 1 {
+            let files = group[0].skill.files.sorted { $0.path < $1.path }
+            if group.dropFirst().allSatisfy({ $0.skill.files.sorted { $0.path < $1.path } == files }) {
+                equivalent.formUnion(group.dropFirst().map(\.id))
+            } else {
+                ambiguousItems.formUnion(group.map(\.id))
+            }
         }
-        plannedGroups = Self.group(plannedItems)
+        plannedItems.removeAll { equivalent.contains($0.id) }
+        reviewItems.removeAll { equivalent.contains($0.id) }
+        conflicts = plannedItems.filter {
+            ambiguousItems.contains($0.id)
+                || (checks[$0.destination.id]?.conflicts.contains($0.skill.id) == true && !replacements.contains($0.id))
+        }
+        let conflictsByID = Set(conflicts.map(\.id))
+        for item in plannedItems {
+            if conflictsByID.contains(item.id) { item.status = .blocked }
+            if let error = checks[item.destination.id]?.errors[item.skill.id] {
+                item.error = error
+                item.status = .blocked
+            }
+        }
+        reviewGroups = Self.group(reviewItems)
     }
 
     private static func group(_ items: [Item]) -> [ItemGroup] {

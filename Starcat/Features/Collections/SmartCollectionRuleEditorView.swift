@@ -2,56 +2,10 @@
 //  SmartCollectionRuleEditorView.swift
 //  Starcat
 //
-//  用户智能集合可视化规则编辑器（表单 + 实时命中预览）。
-//
-//  设计约束：
-//  - 规则字段 AND 组合，不提供 OR / 嵌套组。
-//  - 预览计数在 Sheet 内部加载，不写回 RepoListView @State（避免 sheet 闪动）。
-//  - Health predicate 为 Pro 能力；免费用户可浏览但保存时弹 Paywall。
+//  智能集合新建与编辑 Sheet。常用筛选常驻，附加条件按需显示。
 //
 
 import SwiftUI
-
-/// 表单输入框统一宽度（label 左 / 输入框右，无 dash 分隔符）。
-///
-/// **为什么不用 SwiftUI Form**：`.formStyle(.grouped)` 会自动把"label Text + Control"识别为 LabeledContent
-/// 并插入 dash 分隔符，该规则覆盖 `HStack` / `Grid + GridRow` 等多种容器，无法关闭。
-/// 因此整个表单改用 `ScrollView + VStack + 自定义 FormSection / FormRow` 实现，
-/// 完全绕开 Form 的隐式布局逻辑。
-private let smartCollectionInputFieldWidth: CGFloat = 400
-
-/// 三态 optional-Bool 过滤（不限 / 是 / 否）。
-private enum SmartCollectionTriState: String, CaseIterable, Identifiable {
-    case any
-    case yes
-    case no
-
-    var id: String { rawValue }
-
-    var labelKey: LocalizedStringKey {
-        switch self {
-        case .any: return "smartCollections.editor.triState.any"
-        case .yes: return "smartCollections.editor.triState.yes"
-        case .no: return "smartCollections.editor.triState.no"
-        }
-    }
-
-    static func from(optional value: Bool?) -> SmartCollectionTriState {
-        switch value {
-        case nil: return .any
-        case .some(true): return .yes
-        case .some(false): return .no
-        }
-    }
-
-    var optionalBool: Bool? {
-        switch self {
-        case .any: return nil
-        case .yes: return true
-        case .no: return false
-        }
-    }
-}
 
 struct SmartCollectionRuleEditorSheet: View {
     enum Mode: Equatable {
@@ -66,560 +20,750 @@ struct SmartCollectionRuleEditorSheet: View {
     @Environment(AppDependencies.self) private var dependencies
     @Environment(HomeViewModel.self) private var viewModel
     @Environment(\.locale) private var locale
+    @Environment(\.starcatInterfaceScale) private var interfaceScale
+    @Environment(\.starcatReduceMotion) private var reduceMotion
 
+    @FocusState private var nameFocused: Bool
+    @FocusState private var conditionSearchFocused: Bool
     @State private var draft: SmartCollectionRule
     @State private var name: String
-    @State private var matchCount: Int?
-    /// 仅首次预览计数前为 true；后续 debounce 刷新静默更新数字，不再闪 spinner。
-    @State private var isLoadingCount = false
-    @State private var previewReloadGeneration = 0
+    @State private var conditions: [SmartCollectionEditorCondition]
+    @State private var lastAddedCondition: SmartCollectionEditorCondition?
+    @State private var conditionSearch = ""
+    @State private var showsConditionPicker = false
+    @State private var showsSummary = false
+    @State private var matchPreview: MatchPreview = .loading(previous: nil)
+    @State private var isSaving = false
     @State private var saveError: String?
     @State private var paywallContext: ProPaywallContext?
+
+    private enum MatchPreview: Equatable {
+        case loading(previous: Int?)
+        case ready(Int)
+        case unavailable
+
+        var count: Int? {
+            switch self {
+            case .loading(let previous): previous
+            case .ready(let count): count
+            case .unavailable: nil
+            }
+        }
+    }
+
+    private enum ScopeSelection: Hashable {
+        case allStars, untagged, language(String), tag(String)
+    }
+
+    private enum Presence: String, CaseIterable, Identifiable {
+        case any, yes, no
+
+        var id: Self { self }
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .any: "smartCollections.editor.triState.any"
+            case .yes: "smartCollections.editor.triState.yes"
+            case .no: "smartCollections.editor.triState.no"
+            }
+        }
+
+        init(_ value: Bool?) {
+            switch value {
+            case nil: self = .any
+            case true?: self = .yes
+            case false?: self = .no
+            }
+        }
+
+        var value: Bool? {
+            switch self {
+            case .any: nil
+            case .yes: true
+            case .no: false
+            }
+        }
+    }
 
     init(mode: Mode, onCancel: @escaping () -> Void, onSaved: @escaping () -> Void) {
         self.mode = mode
         self.onCancel = onCancel
         self.onSaved = onSaved
+
+        let initialDraft: SmartCollectionRule
+        let initialName: String
         switch mode {
-        case .create(_, let rule):
-            _draft = State(initialValue: rule)
-            _name = State(initialValue: "")
+        case .create(let defaultName, let rule):
+            initialDraft = rule
+            initialName = defaultName
         case .edit(let collection):
-            _draft = State(initialValue: collection.rule ?? SmartCollectionRule.baseline)
-            _name = State(initialValue: collection.name)
+            initialDraft = collection.rule ?? .baseline
+            initialName = collection.name
+        }
+        _draft = State(initialValue: initialDraft)
+        _name = State(initialValue: initialName)
+        _conditions = State(initialValue: SmartCollectionEditorCondition.populated(in: initialDraft))
+    }
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var labelWidth: CGFloat { 116 * interfaceScale.multiplier }
+
+    private var titleKey: LocalizedStringKey {
+        switch mode {
+        case .create: "smartCollections.editor.title.create"
+        case .edit: "smartCollections.editor.title.edit"
         }
     }
 
-    private var summaryContext: SmartCollectionRuleSummary.Context {
-        viewModel.smartCollectionSummaryContext()
+    private var saveButtonKey: LocalizedStringKey {
+        switch mode {
+        case .create: "action.create"
+        case .edit: "smartCollections.editor.saveChanges"
+        }
     }
 
-    private var previewTaskID: String {
-        if let encoded = try? SmartCollectionRule.encode(draft) {
-            return encoded
+    /// 阈值输入保留在草稿中，切回语义搜索可继续编辑。计数和保存只提交当前搜索可生效的条件。
+    private var effectiveRule: SmartCollectionRule {
+        var rule = draft
+        if draft.searchMode != .semantic || draft.query?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+            rule.semanticScoreMin = nil
         }
-        // encode 失败时用 scope + 基础字段拼稳定 key，避免 UUID 导致 task 无限重启。
-        return "\(draft.scope)-\(draft.sortRaw)-\(draft.hideArchived)-\(draft.hideForks)"
+        return rule
+    }
+
+    private var countRule: SmartCollectionRule {
+        var rule = effectiveRule
+        rule.sortRaw = SmartCollectionRule.baseline.sortRaw
+        return rule
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                HStack(spacing: 8) {
-                    Image(systemName: "slider.horizontal.3")
-                        .foregroundStyle(.secondary)
-                    Text(modeTitleKey)
+        let previewRule = countRule
+        VStack(spacing: 0) {
+            header
+                .padding(.horizontal, 24)
+                .padding(.vertical, 18)
+
+            VStack(alignment: .leading, spacing: 10) {
+                basicFields
+                Divider()
+                conditionSection
+                Divider()
+                row("list.sort") {
+                    Picker("list.sort", selection: $draft.sortRaw) {
+                        ForEach(RepoSortOption.manageOptions) { option in
+                            Text(option.displayName).tag(option.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(idealWidth: 172, maxWidth: 248, alignment: .leading)
                 }
-                .font(.headline)
-                Spacer()
-                SheetCloseButton(
-                    action: onCancel,
-                    iconFont: .system(size: 16, weight: .medium),
-                    frameSize: 26
-                )
+                if let saveError {
+                    Text(verbatim: saveError)
+                        .font(interfaceScale.font(.caption))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
+            .padding(.horizontal, 24)
             .padding(.bottom, 12)
 
-            ScrollView {
-                LazyVStack(spacing: 16) {
-                    // 名称：不带 Section header（label 行充当）
-                    FormSection(titleKey: nil) {
-                        FormRow {
-                            Text("smartCollections.editor.section.name")
-                                .lineLimit(1)
-                        } control: {
-                            TextField("smartCollections.save.name", text: $name)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: smartCollectionInputFieldWidth)
-                        }
-                    }
-
-                    // 预设模板
-                    FormSection(titleKey: "smartCollections.editor.section.presets") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(SmartCollectionKind.allCases.filter(\.supportsUserRuleTemplate)) { kind in
-                                        Button {
-                                            applyPreset(kind)
-                                        } label: {
-                                            Text(kind.titleKey)
-                                                .font(.caption)
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .focusEffectDisabled()
-                                    }
-                                }
-                            }
-                            Text("smartCollections.editor.presets.hint")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(12)
-                    }
-
-                    // 范围
-                    FormSection(titleKey: "smartCollections.editor.section.scope") {
-                        FormRow {
-                            Text("smartCollections.editor.scope")
-                                .lineLimit(1)
-                        } control: {
-                            scopePicker
-                                .labelsHidden()
-                        }
-                    }
-
-                    // 搜索：不带 Section header（label 行充当）
-                    FormSection(titleKey: nil) {
-                        FormRow {
-                            Text("smartCollections.editor.section.search")
-                                .lineLimit(1)
-                        } control: {
-                            TextField("smartCollections.editor.search.placeholder", text: searchQueryBinding)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: smartCollectionInputFieldWidth)
-                        }
-                        FormRow {
-                            Text("smartCollections.editor.search.mode")
-                                .lineLimit(1)
-                        } control: {
-                            Picker("", selection: $draft.searchModeRaw) {
-                                ForEach(SmartSearchMode.allCases) { mode in
-                                    Text(mode.displayName).tag(mode.rawValue)
-                                }
-                            }
-                            .labelsHidden()
-                        }
-                    }
-
-                    // 筛选
-                    FormSection(titleKey: "smartCollections.editor.section.filters") {
-                        HStack {
-                            Spacer()
-                            Button("smartCollections.editor.importFromToolbar") {
-                                importFromCurrentToolbar()
-                            }
-                            .disabled(viewModel.makeRuleFromCurrentManageFilters() == nil)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.top, 8)
-                        FormRow {
-                            Text("list.filter.status").lineLimit(1)
-                        } control: {
-                            Picker("", selection: statusBinding) {
-                                Label("general.all", systemImage: "tray.full").tag(Optional<RepoStatus>.none)
-                                ForEach(RepoStatus.allCases, id: \.self) { status in
-                                    Label(status.displayName, systemImage: statusIcon(for: status))
-                                        .tag(Optional<RepoStatus>.some(status))
-                                }
-                            }
-                            .labelsHidden()
-                        }
-                        FormRow {
-                            Text("settings.general.hideArchived").lineLimit(1)
-                        } control: {
-                            Toggle("", isOn: $draft.hideArchived).labelsHidden()
-                        }
-                        FormRow {
-                            Text("settings.general.hideForks").lineLimit(1)
-                        } control: {
-                            Toggle("", isOn: $draft.hideForks).labelsHidden()
-                        }
-                        FormRow {
-                            Text("list.sort").lineLimit(1)
-                        } control: {
-                            Picker("", selection: $draft.sortRaw) {
-                                ForEach(RepoSortOption.manageOptions) { option in
-                                    Text(option.displayName).tag(option.rawValue)
-                                }
-                            }
-                            .labelsHidden()
-                        }
-                    }
-
-                    if !viewModel.languageStats.isEmpty {
-                        FormSection(titleKey: nil) {
-                            SmartCollectionMultiSelectField(
-                                titleKey: "smartCollections.editor.section.languages",
-                                showsInlineTitle: true,
-                                selectedIDs: $draft.filterLanguages,
-                                options: viewModel.languageStats.map {
-                                    SmartCollectionMultiSelectOption(
-                                        id: $0.language,
-                                        label: languageOptionLabel(for: $0)
-                                    )
-                                }
-                            )
-                        }
-                    }
-
-                    if !viewModel.tags.isEmpty {
-                        FormSection(titleKey: "smartCollections.editor.section.tags") {
-                            FormRow {
-                                Text("smartCollections.editor.tagMatchMode").lineLimit(1)
-                            } control: {
-                                Picker("", selection: $draft.tagMatchModeRaw) {
-                                    Text("smartCollections.editor.tagMatch.any").tag(SmartCollectionTagMatchMode.any.rawValue)
-                                    Text("smartCollections.editor.tagMatch.all").tag(SmartCollectionTagMatchMode.all.rawValue)
-                                }
-                                .labelsHidden()
-                            }
-                            SmartCollectionMultiSelectField(
-                                titleKey: "smartCollections.editor.tags.include",
-                                selectedIDs: $draft.selectedTagIDs,
-                                options: viewModel.tags.map {
-                                    SmartCollectionMultiSelectOption(id: $0.id, label: $0.name)
-                                }
-                            )
-                            SmartCollectionMultiSelectField(
-                                titleKey: "smartCollections.editor.tags.exclude",
-                                selectedIDs: $draft.excludedTagIDs,
-                                options: viewModel.tags.map {
-                                    SmartCollectionMultiSelectOption(id: $0.id, label: $0.name)
-                                }
-                            )
-                        }
-                    }
-
-                    // 热度
-                    FormSection(titleKey: "smartCollections.editor.section.popularity") {
-                        optionalIntRow(titleKey: "smartCollections.editor.starsMin", value: $draft.starsMin, range: 0...1_000_000)
-                        optionalIntRow(titleKey: "smartCollections.editor.starsMax", value: $draft.starsMax, range: 0...1_000_000)
-                        optionalIntRow(titleKey: "smartCollections.editor.forksMin", value: $draft.forksMin, range: 0...1_000_000)
-                        optionalIntRow(titleKey: "smartCollections.editor.forksMax", value: $draft.forksMax, range: 0...1_000_000)
-                        optionalIntRow(titleKey: "smartCollections.editor.watchersMin", value: $draft.watchersMin, range: 0...1_000_000)
-                        optionalIntRow(titleKey: "smartCollections.editor.watchersMax", value: $draft.watchersMax, range: 0...1_000_000)
-                    }
-
-                    // 活跃度
-                    FormSection(titleKey: "smartCollections.editor.section.activity") {
-                        optionalIntRow(titleKey: "smartCollections.editor.pushedWithinDays", value: $draft.pushedWithinDays, range: 1...3_650)
-                        optionalIntRow(titleKey: "smartCollections.editor.pushedOlderDays", value: $draft.pushedOlderThanDays, range: 1...3_650)
-                        optionalIntRow(titleKey: "smartCollections.editor.starredWithinDays", value: $draft.starredWithinDays, range: 1...3_650)
-                        optionalIntRow(titleKey: "smartCollections.editor.starredOlderDays", value: $draft.starredOlderThanDays, range: 1...3_650)
-                        optionalIntRow(titleKey: "smartCollections.editor.updatedWithinDays", value: $draft.updatedWithinDays, range: 1...3_650)
-                        optionalIntRow(titleKey: "smartCollections.editor.updatedOlderDays", value: $draft.updatedOlderThanDays, range: 1...3_650)
-                        optionalIntRow(titleKey: "smartCollections.editor.createdWithinDays", value: $draft.createdWithinDays, range: 1...3_650)
-                        optionalIntRow(titleKey: "smartCollections.editor.createdOlderDays", value: $draft.createdOlderThanDays, range: 1...3_650)
-                        optionalIntRow(titleKey: "smartCollections.editor.releaseWithinDays", value: $draft.releaseWithinDays, range: 1...3_650)
-                    }
-
-                    // 内容
-                    FormSection(titleKey: "smartCollections.editor.section.content") {
-                        triStatePicker(titleKey: "smartCollections.editor.description", value: $draft.requireDescription)
-                        triStatePicker(titleKey: "smartCollections.editor.homepage", value: $draft.requireHomepage)
-                        triStatePicker(titleKey: "smartCollections.editor.license", value: $draft.requireLicense)
-                        topicsRow
-                        triStatePicker(titleKey: "smartCollections.editor.note", value: $draft.requireNote)
-                    }
-
-                    // 仓库健康度
-                    FormSection(titleKey: "smartCollections.editor.section.repoHealth") {
-                        if dependencies.entitlementGate.isProUser {
-                            optionalIntRow(titleKey: "smartCollections.editor.healthMin", value: $draft.healthScoreMin, range: 0...100)
-                            optionalIntRow(titleKey: "smartCollections.editor.healthMax", value: $draft.healthScoreMax, range: 0...100)
-                            SmartCollectionGradePicker(selectedGrades: $draft.healthGrades)
-                        } else {
-                            Text("smartCollections.editor.health.proLocked")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .padding(12)
-                        }
-                    }
-
-                    // 质量
-                    FormSection(titleKey: "smartCollections.editor.section.quality") {
-                        if dependencies.entitlementGate.isProUser {
-                            optionalIntRow(titleKey: "smartCollections.editor.maintenanceMin", value: $draft.maintenanceScoreMin, range: 0...100)
-                            optionalIntRow(titleKey: "smartCollections.editor.popularityHealthMin", value: $draft.popularityScoreMin, range: 0...100)
-                            optionalIntRow(titleKey: "smartCollections.editor.qualityMin", value: $draft.qualityScoreMin, range: 0...100)
-                            optionalIntRow(titleKey: "smartCollections.editor.securityMin", value: $draft.securityScoreMin, range: 0...100)
-                        } else {
-                            Text("smartCollections.editor.qualityDimensions.proLocked")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .padding(12)
-                        }
-                        optionalIntRow(titleKey: "smartCollections.editor.openSSFMin", value: $draft.openSSFScoreMin, range: 0...10)
-                    }
-
-                    if draft.searchMode == .semantic {
-                        FormSection(titleKey: "smartCollections.editor.section.semantic") {
-                            optionalIntRow(titleKey: "smartCollections.editor.semanticMin", value: $draft.semanticScoreMin, range: 0...100)
-                        }
-                    }
-
-                    // 预览
-                    FormSection(titleKey: "smartCollections.editor.section.preview") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(SmartCollectionRuleValidation.warnings(for: draft), id: \.self) { warning in
-                                Text(warning)
-                                    .font(.caption)
-                                    .foregroundStyle(.orange)
-                            }
-                            SmartCollectionRuleSummaryView(
-                                lines: SmartCollectionRuleSummary.lines(rule: draft, context: summaryContext)
-                            )
-                            SmartCollectionMatchCountRow(
-                                matchCount: matchCount,
-                                isLoadingCount: isLoadingCount
-                            )
-                        }
-                        .padding(12)
-                    }
-                    // 预览命中数会扫当前规则的候选仓库和上下文；只在用户滚到预览区后启动，
-                    // 避免打开 sheet 的首帧同时承担完整计数查询。
-                    .task(id: previewTaskID) {
-                        try? await Task.sleep(for: .milliseconds(500))
-                        guard !Task.isCancelled else { return }
-                        previewReloadGeneration += 1
-                        let generation = previewReloadGeneration
-                        await reloadPreviewCount(expectedGeneration: generation)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-            }
-
-            if let saveError {
-                Text(saveError)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 20)
-            }
-
-            HStack {
-                Spacer()
-                Button("general.cancel", action: onCancel)
-                Button(saveButtonKey, action: save)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            .padding(20)
+            Divider()
+            footer
         }
-        .frame(width: 560, height: 720)
-        .onAppear {
-            if case .create(let defaultName, _) = mode, name.isEmpty {
-                name = defaultName
-            }
+        .font(interfaceScale.font(.body))
+        .pickerStyle(.menu)
+        .frame(width: 612)
+        .defaultFocus($nameFocused, true)
+        .disabled(isSaving)
+        .interactiveDismissDisabled(isSaving)
+        .task(id: previewRule) {
+            await reloadPreview(for: previewRule)
         }
         .sheet(item: $paywallContext) { context in
             ProPaywallSheet.hosted(context: context, dependencies: dependencies)
         }
     }
 
-    private var modeTitleKey: LocalizedStringKey {
-        switch mode {
-        case .create: return "smartCollections.editor.title.create"
-        case .edit: return "smartCollections.editor.title.edit"
+    private var header: some View {
+        HStack(spacing: 12) {
+            Text(titleKey)
+                .font(interfaceScale.font(.workspaceTitle))
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            Menu("smartCollections.editor.compact.applyRules") {
+                Button("smartCollections.editor.importFromToolbar", action: importFromCurrentToolbar)
+                    .disabled(viewModel.makeRuleFromCurrentManageFilters() == nil)
+                Divider()
+                Section("smartCollections.editor.section.presets") {
+                    ForEach(SmartCollectionKind.allCases.filter(\.supportsUserRuleTemplate)) { kind in
+                        Button { applyPreset(kind) } label: { Text(kind.titleKey) }
+                    }
+                }
+            }
+            .fixedSize()
+            .help("smartCollections.editor.presets.hint")
         }
     }
 
-    private var saveButtonKey: LocalizedStringKey {
-        switch mode {
-        case .create: return "smartCollections.save.confirm"
-        case .edit: return "smartCollections.editor.saveChanges"
+    private var basicFields: some View {
+        VStack(spacing: 6) {
+            row("smartCollections.editor.section.name") {
+                TextField("smartCollections.save.name", text: $name)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($nameFocused)
+            }
+            row("smartCollections.editor.section.scope") {
+                scopePicker
+                    .frame(idealWidth: 156, maxWidth: 248, alignment: .leading)
+            }
+            row("smartCollections.editor.section.search") {
+                HStack(spacing: 8) {
+                    TextField("smartCollections.editor.search.placeholder", text: searchQuery)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel(Text("smartCollections.editor.section.search"))
+                    Picker("smartCollections.editor.search.mode", selection: $draft.searchModeRaw) {
+                        ForEach(SmartSearchMode.allCases) { mode in
+                            Text(mode.displayName).tag(mode.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
+            if draft.searchMode == .semantic {
+                row("smartCollections.editor.section.semantic") {
+                    HStack(spacing: 8) {
+                        numberField("smartCollections.editor.semanticMin", value: $draft.semanticScoreMin, range: 0...100)
+                        Text(verbatim: "%").foregroundStyle(.secondary)
+                        if draft.query == nil {
+                            Text("smartCollections.editor.compact.semanticNeedsQuery")
+                                .font(interfaceScale.font(.caption))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            row("list.filter.status") {
+                Picker("list.filter.status", selection: status) {
+                    Text("general.all").tag(Optional<RepoStatus>.none)
+                    ForEach(RepoStatus.allCases, id: \.self) { status in
+                        Text(status.displayName).tag(Optional(status))
+                    }
+                }
+                .labelsHidden()
+                .frame(idealWidth: 156, maxWidth: 216, alignment: .leading)
+            }
+            row("smartCollections.editor.section.languages") {
+                SmartCollectionMultiSelectField(
+                    titleKey: "smartCollections.editor.section.languages",
+                    selectedIDs: $draft.filterLanguages,
+                    options: viewModel.languageStats.map {
+                        SmartCollectionMultiSelectOption(id: $0.language, label: languageLabel($0.language))
+                    }
+                )
+                .frame(width: 156 * interfaceScale.multiplier, alignment: .leading)
+            }
+            row("smartCollections.editor.compact.exclude") {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) { exclusionToggles }
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 4) { exclusionToggles }
+                }
+                .toggleStyle(.checkbox)
+            }
         }
     }
 
     private var scopePicker: some View {
-        Picker("smartCollections.editor.scope", selection: scopeSelectionBinding) {
-            Text("smartCollections.rule.scope.allStars").tag(ScopeSelection.allStars)
-            Text("smartCollections.rule.scope.untagged").tag(ScopeSelection.untagged)
-            ForEach(viewModel.languageStats, id: \.language) { stat in
-                Text(languageOptionLabel(for: stat))
-                    .tag(ScopeSelection.language(stat.language))
+        Picker("smartCollections.editor.section.scope", selection: scope) {
+            Text("smartCollections.editor.compact.allStars").tag(ScopeSelection.allStars)
+            Text("smartCollections.noTags.title").tag(ScopeSelection.untagged)
+            if case .language(let language) = scope.wrappedValue,
+               !viewModel.languageStats.contains(where: { $0.language == language }) {
+                Text(verbatim: languageLabel(language)).tag(ScopeSelection.language(language))
             }
-            ForEach(viewModel.tags) { tag in
-                Text(tag.name).tag(ScopeSelection.tag(tag.id))
+            if case .tag(let id) = scope.wrappedValue, !viewModel.tags.contains(where: { $0.id == id }) {
+                Text("smartCollections.editor.multiSelect.emptyOptions").tag(ScopeSelection.tag(id))
+            }
+            if !viewModel.languageStats.isEmpty {
+                Section("smartCollections.editor.section.languages") {
+                    ForEach(viewModel.languageStats, id: \.language) { stat in
+                        Text(verbatim: languageLabel(stat.language)).tag(ScopeSelection.language(stat.language))
+                    }
+                }
+            }
+            if !viewModel.tags.isEmpty {
+                Section("smartCollections.editor.section.tags") {
+                    ForEach(viewModel.tags) { tag in
+                        Text(verbatim: tag.name).tag(ScopeSelection.tag(tag.id))
+                    }
+                }
+            }
+        }
+        .labelsHidden()
+    }
+
+    @ViewBuilder
+    private var exclusionToggles: some View {
+        Toggle("smartCollections.editor.compact.archived", isOn: $draft.hideArchived)
+        Toggle("smartCollections.editor.compact.fork", isOn: $draft.hideForks)
+    }
+
+    private var conditionSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { conditionHeading }
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 2) { conditionHeading }
+                }
+                Spacer(minLength: 6)
+                Button("smartCollections.editor.compact.addCondition", systemImage: "plus") {
+                    conditionSearch = ""
+                    showsConditionPicker.toggle()
+                }
+                .buttonStyle(.bordered)
+                .fixedSize()
+                .popover(isPresented: $showsConditionPicker) {
+                    conditionPicker
+                        .appLocaleEnvironment()
+                }
+            }
+
+            if conditions.count > 3 {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        conditionRows
+                            .padding(.vertical, 3)
+                            .padding(.trailing, 8)
+                    }
+                    .frame(height: 172 * interfaceScale.multiplier)
+                    .onChange(of: lastAddedCondition, initial: true) { _, condition in
+                        if let condition { proxy.scrollTo(condition, anchor: .bottom) }
+                    }
+                }
+            } else {
+                conditionRows
+            }
+
+            ForEach(SmartCollectionRuleValidation.warnings(for: effectiveRule), id: \.self) { warning in
+                Label {
+                    Text(verbatim: warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                }
+                .font(interfaceScale.font(.caption))
             }
         }
     }
 
-    private enum ScopeSelection: Hashable {
-        case allStars
-        case untagged
-        case language(String)
-        case tag(String)
+    @ViewBuilder
+    private var conditionHeading: some View {
+        Text("smartCollections.editor.compact.conditions")
+            .font(interfaceScale.font(.body, weight: .semibold))
+            .accessibilityAddTraits(.isHeader)
+        Text("smartCollections.editor.compact.allConditions")
+            .font(interfaceScale.font(.caption))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var scopeSelectionBinding: Binding<ScopeSelection> {
+    private var conditionRows: some View {
+        VStack(spacing: 6) {
+            ForEach(conditions) { condition in
+                let title = LocalizedStringKey(condition.definition.titleKey)
+                row(title) {
+                    conditionControl(condition, title: title)
+                        .disabled(condition.definition.requiresPro && !dependencies.entitlementGate.isProUser)
+                    Spacer(minLength: 0)
+                    Button {
+                        removeCondition(condition)
+                    } label: {
+                        Label("common.remove", systemImage: "minus")
+                            .labelStyle(.iconOnly)
+                            .frame(width: 20)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityValue(Text(title))
+                    .help("common.remove")
+                }
+                .id(condition)
+                .transition(.opacity)
+            }
+        }
+    }
+
+    private var conditionPicker: some View {
+        let search = conditionSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = SmartCollectionEditorCondition.allCases.filter { condition in
+            search.isEmpty ||
+                String.l10n(condition.definition.titleKey).localizedStandardContains(search) ||
+                String.l10n(condition.definition.group.titleKey).localizedStandardContains(search)
+        }
+        return VStack(alignment: .leading, spacing: 8) {
+            TextField("smartCollections.editor.compact.findCondition", text: $conditionSearch)
+                .textFieldStyle(.roundedBorder)
+                .focused($conditionSearchFocused)
+
+            if matches.isEmpty {
+                Text("smartCollections.editor.compact.noResults")
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 8)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(SmartCollectionEditorCondition.Group.allCases, id: \.self) { group in
+                            let items = matches.filter { $0.definition.group == group }
+                            if !items.isEmpty {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(LocalizedStringKey(group.titleKey))
+                                        .font(interfaceScale.font(.captionStrong))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 6)
+                                    ForEach(Array(items.enumerated()), id: \.element) { index, condition in
+                                        conditionButton(condition, index: index)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(height: min(CGFloat(matches.count) * 35 + 28, 258) * interfaceScale.multiplier)
+            }
+        }
+        .font(interfaceScale.font(.body))
+        .padding(12)
+        .frame(width: 306)
+        .defaultFocus($conditionSearchFocused, true)
+    }
+
+    private func conditionButton(_ condition: SmartCollectionEditorCondition, index: Int) -> some View {
+        let alreadyAdded = conditions.contains(condition)
+        let locked = condition.definition.requiresPro && !dependencies.entitlementGate.isProUser
+        return Button {
+            addCondition(condition)
+        } label: {
+            HStack(spacing: 6) {
+                Text(LocalizedStringKey(condition.definition.titleKey))
+                Spacer(minLength: 4)
+                if alreadyAdded {
+                    Image(systemName: "checkmark")
+                } else if locked {
+                    Label("settings.pro.direct.pass.plan.pro", systemImage: "lock")
+                        .font(interfaceScale.font(.caption))
+                }
+            }
+            .foregroundStyle(alreadyAdded ? .secondary : .primary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .listRowSurface(index: index)
+        .disabled(alreadyAdded)
+    }
+
+    @ViewBuilder
+    private func conditionControl(_ condition: SmartCollectionEditorCondition, title: LocalizedStringKey) -> some View {
+        switch condition.definition.field {
+        case .selection(let path):
+            selectionControl(condition, path: path, title: title)
+        case .range(let minimum, let maximum, let limit):
+            boundPair(
+                bound("smartCollections.editor.compact.atLeast", value: $draft[dynamicMember: minimum], range: 0...limit),
+                bound("smartCollections.editor.compact.atMost", value: $draft[dynamicMember: maximum], range: 0...limit)
+            )
+        case .time(let within, let olderThan):
+            let recent = bound(
+                "smartCollections.editor.compact.within",
+                value: $draft[dynamicMember: within],
+                range: 1...3_650,
+                unit: "smartCollections.editor.compact.withinUnit"
+            )
+            if let olderThan {
+                boundPair(
+                    recent,
+                    bound(
+                        "smartCollections.editor.compact.olderThan",
+                        value: $draft[dynamicMember: olderThan],
+                        range: 1...3_650,
+                        unit: "smartCollections.editor.compact.olderThanUnit"
+                    )
+                )
+            } else {
+                recent
+            }
+        case .presence(let path):
+            Picker(title, selection: Binding(
+                get: { Presence(draft[keyPath: path]) },
+                set: { draft[keyPath: path] = $0.value }
+            )) {
+                ForEach(Presence.allCases) { presence in
+                    Text(presence.title).tag(presence)
+                }
+            }
+            .labelsHidden()
+            .fixedSize()
+        case .text(let path):
+            TextField(title, text: Binding(
+                get: { draft[keyPath: path] ?? "" },
+                set: { newValue in
+                    let value = String(newValue.prefix(80))
+                    draft[keyPath: path] = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
+                }
+            ))
+            .textFieldStyle(.roundedBorder)
+        case .minimum(let path, let limit):
+            numberField(title, value: $draft[dynamicMember: path], range: 0...limit)
+        }
+    }
+
+    private func selectionControl(
+        _ condition: SmartCollectionEditorCondition,
+        path: WritableKeyPath<SmartCollectionRule, [String]>,
+        title: LocalizedStringKey
+    ) -> some View {
+        let options = condition == .healthGrades
+            ? ["A", "B", "C", "D", "E"].map { SmartCollectionMultiSelectOption(id: $0, label: $0) }
+            : viewModel.tags.map { SmartCollectionMultiSelectOption(id: $0.id, label: $0.name) }
+        return HStack(spacing: 8) {
+            SmartCollectionMultiSelectField(
+                titleKey: title,
+                selectedIDs: $draft[dynamicMember: path],
+                options: options
+            )
+            .frame(width: 134 * interfaceScale.multiplier)
+            if condition == .includeTags {
+                Picker("smartCollections.editor.tagMatchMode", selection: $draft.tagMatchModeRaw) {
+                    Text("smartCollections.editor.tagMatch.any").tag(SmartCollectionTagMatchMode.any.rawValue)
+                    Text("smartCollections.editor.tagMatch.all").tag(SmartCollectionTagMatchMode.all.rawValue)
+                }
+                .labelsHidden()
+            }
+        }
+    }
+
+    private func row<Control: View>(
+        _ title: LocalizedStringKey,
+        @ViewBuilder control: () -> Control
+    ) -> some View {
+        HStack(spacing: 12) {
+            Text(title)
+                .frame(width: labelWidth, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
+            HStack(spacing: 8, content: control)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(minHeight: 28)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(title))
+    }
+
+    private func bound(
+        _ title: LocalizedStringKey,
+        value: Binding<Int?>,
+        range: ClosedRange<Int>,
+        unit: LocalizedStringKey? = nil
+    ) -> some View {
+        HStack(spacing: 6) {
+            Text(title).foregroundStyle(.secondary)
+            numberField(title, value: value, range: range)
+            if let unit {
+                Text(unit).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func boundPair<First: View, Second: View>(_ first: First, _ second: Second) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                first
+                second
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 4) {
+                first
+                second
+            }
+        }
+    }
+
+    private func numberField(_ title: LocalizedStringKey, value: Binding<Int?>, range: ClosedRange<Int>) -> some View {
+        TextField(title, text: Binding(
+            get: { value.wrappedValue.map(String.init) ?? "" },
+            set: { input in
+                let digits = input.compactMap(\.wholeNumberValue).filter { (0...9).contains($0) }
+                let text = digits.prefix(String(range.upperBound).count).map(String.init).joined()
+                value.wrappedValue = Int(text).map { min(max($0, range.lowerBound), range.upperBound) }
+            }
+        ), prompt: Text("smartCollections.editor.multiSelect.none"))
+        .textFieldStyle(.roundedBorder)
+        .multilineTextAlignment(.trailing)
+        .monospacedDigit()
+        .frame(width: 70 * interfaceScale.multiplier)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Button { showsSummary.toggle() } label: {
+                HStack(spacing: 7) {
+                    if let count = matchPreview.count {
+                        Text(String(format: String.l10n("smartCollections.panel.countFormat"), locale: locale, Int64(count)))
+                            .monospacedDigit()
+                            .contentTransition(reduceMotion ? .identity : .numericText())
+                    } else if matchPreview == .unavailable {
+                        Text("smartCollections.editor.compact.previewUnavailable")
+                    } else {
+                        ProgressView().controlSize(.small)
+                        Text("settings.localai.model.status.loading")
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(interfaceScale.font(.captionSmall, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+            }
+            .buttonStyle(.borderless)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: matchPreview.count)
+            .help("smartCollections.rule.summaryTitle")
+            .popover(isPresented: $showsSummary) {
+                SmartCollectionRuleSummaryView(
+                    lines: SmartCollectionRuleSummary.lines(rule: effectiveRule, context: viewModel.smartCollectionSummaryContext())
+                )
+                .appLocaleEnvironment()
+            }
+            Spacer(minLength: 8)
+            Button("general.cancel", role: .cancel, action: onCancel)
+                .keyboardShortcut(.cancelAction)
+            Button(saveButtonKey, action: save)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(trimmedName.isEmpty)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 13)
+        .background(.bar)
+    }
+
+    private var scope: Binding<ScopeSelection> {
         Binding(
             get: {
                 switch draft.scope {
-                case .allStars: return .allStars
-                case .untagged: return .untagged
-                case .language(let lang): return .language(lang ?? "")
-                case .tag(let id): return .tag(id)
+                case .allStars: .allStars
+                case .untagged: .untagged
+                case .language(let language): .language(language ?? "")
+                case .tag(let id): .tag(id)
                 }
             },
             set: { selection in
                 switch selection {
                 case .allStars: draft.scope = .allStars
                 case .untagged: draft.scope = .untagged
-                case .language(let lang):
-                    draft.scope = .language(lang.isEmpty ? nil : lang)
+                case .language(let language): draft.scope = .language(language.isEmpty ? nil : language)
                 case .tag(let id): draft.scope = .tag(id)
                 }
             }
         )
     }
 
-    private var searchQueryBinding: Binding<String> {
+    private var searchQuery: Binding<String> {
         Binding(
             get: { draft.query ?? "" },
             set: { draft.query = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         )
     }
 
-    private var statusBinding: Binding<RepoStatus?> {
-        Binding(
-            get: { draft.status },
-            set: { draft.statusRaw = $0?.rawValue }
-        )
+    private var status: Binding<RepoStatus?> {
+        Binding(get: { draft.status }, set: { draft.statusRaw = $0?.rawValue })
     }
 
-    private var topicContainsBinding: Binding<String> {
-        Binding(
-            get: { draft.topicContains ?? "" },
-            set: { newValue in
-                let filtered = String(newValue.prefix(80))
-                let trimmed = filtered.trimmingCharacters(in: .whitespacesAndNewlines)
-                draft.topicContains = trimmed.isEmpty ? nil : trimmed
-            }
-        )
+    private func languageLabel(_ language: String) -> String {
+        language.isEmpty
+            ? String.l10n("smartCollections.rule.scope.uncategorizedLanguage")
+            : LanguageDisplayName.shortened(for: language)
     }
 
-    private var topicsRow: some View {
-        FormRow {
-            Text("smartCollections.editor.topics")
-                .lineLimit(1)
-        } control: {
-            TextField("", text: topicContainsBinding)
-                .textFieldStyle(.roundedBorder)
-                .frame(width: smartCollectionInputFieldWidth)
+    private func addCondition(_ condition: SmartCollectionEditorCondition) {
+        showsConditionPicker = false
+        guard !conditions.contains(condition) else { return }
+        guard !condition.definition.requiresPro || authorizeHealthFilters() else { return }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
+            lastAddedCondition = condition
+            conditions.append(condition)
         }
     }
 
-    private func languageOptionLabel(for stat: LanguageStat) -> String {
-        if stat.language.isEmpty {
-            return String.l10n("smartCollections.rule.scope.uncategorizedLanguage")
+    private func removeCondition(_ condition: SmartCollectionEditorCondition) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
+            if lastAddedCondition == condition { lastAddedCondition = nil }
+            conditions.removeAll { $0 == condition }
+            condition.remove(from: &draft)
         }
-        return LanguageDisplayName.shortened(for: stat.language)
     }
 
     private func applyPreset(_ kind: SmartCollectionKind) {
-        let preservedName = name
         draft = SmartCollectionRule.template(for: kind)
-        if case .create = mode,
-           preservedName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        lastAddedCondition = nil
+        conditions = SmartCollectionEditorCondition.populated(in: draft)
+        if case .create = mode, trimmedName.isEmpty {
             name = SmartCollectionRule.defaultName(for: kind)
         }
     }
 
-    private func triStatePicker(titleKey: LocalizedStringKey, value: Binding<Bool?>) -> some View {
-        FormRow {
-            Text(titleKey).lineLimit(1)
-        } control: {
-            Picker("", selection: Binding(
-                get: { SmartCollectionTriState.from(optional: value.wrappedValue) },
-                set: { value.wrappedValue = $0.optionalBool }
-            )) {
-                ForEach(SmartCollectionTriState.allCases) { state in
-                    Text(state.labelKey).tag(state)
-                }
-            }
-            .labelsHidden()
-        }
-    }
-
-    private func optionalIntRow(
-        titleKey: LocalizedStringKey,
-        value: Binding<Int?>,
-        range: ClosedRange<Int>
-    ) -> some View {
-        FormRow {
-            Text(titleKey)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-        } control: {
-            TextField("smartCollections.editor.optionalPlaceholder", text: optionalIntTextBinding(value, range: range))
-                .textFieldStyle(.roundedBorder)
-                .frame(width: smartCollectionInputFieldWidth)
-                .multilineTextAlignment(.trailing)
-        }
-    }
-
-    private func optionalIntTextBinding(_ value: Binding<Int?>, range: ClosedRange<Int>) -> Binding<String> {
-        Binding(
-            get: {
-                value.wrappedValue.map(String.init) ?? ""
-            },
-            set: { newValue in
-                let maxDigits = String(range.upperBound).count
-                let filtered = String(newValue.filter(\.isNumber).prefix(maxDigits))
-                if filtered.isEmpty {
-                    value.wrappedValue = nil
-                    return
-                }
-                if let parsed = Int(filtered) {
-                    value.wrappedValue = min(max(parsed, range.lowerBound), range.upperBound)
-                }
-            }
-        )
-    }
-
-    private func statusIcon(for status: RepoStatus) -> String {
-        switch status {
-        case .unread: return "envelope.badge"
-        case .read: return "envelope.open"
-        case .using: return "checkmark.seal"
-        }
-    }
-
-    private func reloadPreviewCount(expectedGeneration: Int) async {
-        guard !Task.isCancelled else { return }
-
-        let isInitialLoad = matchCount == nil
-        if isInitialLoad {
-            isLoadingCount = true
-        }
-        defer {
-            if isInitialLoad {
-                isLoadingCount = false
-            }
-        }
-
-        guard let count = try? await viewModel.countRepos(matching: draft) else { return }
-        guard !Task.isCancelled, expectedGeneration == previewReloadGeneration else { return }
-        matchCount = count
-    }
-
-    /// 用 Manage toolbar 当前筛选覆盖 scope / 搜索 / 状态 / 标签 / 隐藏项 / 排序；保留高级 predicate。
+    /// 当前列表快照只替换基础筛选。标签包含项来自列表，其他附加项沿用草稿。
     private func importFromCurrentToolbar() {
         guard let toolbarRule = viewModel.makeRuleFromCurrentManageFilters() else { return }
         draft = toolbarRule.mergingAdvanced(from: draft)
+        if draft.selectedTagIDs.isEmpty {
+            conditions.removeAll { $0 == .includeTags }
+        } else if !conditions.contains(.includeTags) {
+            conditions.append(.includeTags)
+        }
+    }
+
+    /// SwiftUI 在规则变化时取消旧任务。保留上一个计数，旧任务结束时也不能覆盖当前预览。
+    private func reloadPreview(for rule: SmartCollectionRule) async {
+        guard !Task.isCancelled else { return }
+        matchPreview = .loading(previous: matchPreview.count)
+        let result: MatchPreview
+        do {
+            try await Task.sleep(for: .milliseconds(500))
+            let count = try await viewModel.countRepos(matching: rule)
+            result = .ready(count)
+        } catch {
+            result = .unavailable
+        }
+        guard !Task.isCancelled, rule == countRule else { return }
+        matchPreview = result
+    }
+
+    private func authorizeHealthFilters() -> Bool {
+        do {
+            try dependencies.entitlementGate.requirePro(.repoHealth)
+            return true
+        } catch let error as EntitlementGateError {
+            paywallContext = ProPaywallContext(feature: error.feature, message: error.localizedDescription)
+        } catch {
+            saveError = error.localizedDescription
+        }
+        return false
     }
 
     private func save() {
-        if draft.usesProPredicates {
-            do {
-                try dependencies.entitlementGate.requirePro(.repoHealth)
-            } catch let error as EntitlementGateError {
-                paywallContext = ProPaywallContext(feature: error.feature, message: error.localizedDescription)
-                return
-            } catch {
-                saveError = error.localizedDescription
-                return
-            }
-        }
+        let savedName = trimmedName
+        guard !isSaving, !savedName.isEmpty else { return }
+        let rule = effectiveRule
+        guard !rule.usesProPredicates || authorizeHealthFilters() else { return }
 
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else { return }
-
+        saveError = nil
+        isSaving = true
         Task {
+            defer { isSaving = false }
             do {
                 switch mode {
                 case .create:
@@ -627,19 +771,19 @@ struct SmartCollectionRuleEditorSheet: View {
                     let existing = try await dependencies.smartCollectionRepository.fetchAll()
                     let collection = UserSmartCollection(
                         id: UUID().uuidString,
-                        name: trimmedName,
+                        name: savedName,
                         icon: "line.3.horizontal.decrease.circle",
                         color: nil,
-                        ruleJSON: try SmartCollectionRule.encode(draft),
+                        ruleJSON: try SmartCollectionRule.encode(rule),
                         sortOrder: existing.count,
                         createdAt: now,
                         updatedAt: now
                     )
                     try await dependencies.smartCollectionRepository.create(collection)
                 case .edit(let collection):
-                    try await viewModel.updateUserSmartCollectionRule(id: collection.id, rule: draft)
-                    if collection.name != trimmedName {
-                        try await viewModel.renameUserSmartCollection(id: collection.id, name: trimmedName)
+                    try await viewModel.updateUserSmartCollectionRule(id: collection.id, rule: rule)
+                    if collection.name != savedName {
+                        try await viewModel.renameUserSmartCollection(id: collection.id, name: savedName)
                     }
                 }
                 await viewModel.refreshSidebar()
@@ -650,84 +794,5 @@ struct SmartCollectionRuleEditorSheet: View {
                 saveError = error.localizedDescription
             }
         }
-    }
-}
-
-// MARK: - 自定义 Form 组件（替代 SwiftUI Form）
-
-/// 自定义分组容器：圆角背景 + 可选 header。
-///
-/// **替代 SwiftUI Form 的原因**：`.formStyle(.grouped)` 自动把"label Text + Control"识别为
-/// LabeledContent 并插入 dash 分隔符，该规则覆盖 `HStack` / `Grid + GridRow`，且无法关闭。
-/// 自己实现 Section + Row 才能保证视觉一致。
-private struct FormSection<Content: View>: View {
-    let titleKey: LocalizedStringKey?
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let titleKey {
-                Text(titleKey)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
-            }
-            VStack(spacing: 0) {
-                content
-            }
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(nsColor: .controlBackgroundColor))
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
-            )
-        }
-    }
-}
-
-/// 单行：label 左 / 控件右，底部自带 Divider（被 FormSection 的 clipShape 裁掉最后一行的多余 Divider）。
-private struct FormRow<Label: View, Control: View>: View {
-    @ViewBuilder let label: () -> Label
-    @ViewBuilder let control: () -> Control
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 12) {
-                label()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                control()
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-
-            Divider().padding(.leading, 12)
-        }
-    }
-}
-
-// MARK: - 共享命中数行（SmartCollectionSheets 亦使用）
-
-struct SmartCollectionMatchCountRow: View {
-    let matchCount: Int?
-    let isLoadingCount: Bool
-
-    @Environment(\.locale) private var locale
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if let matchCount {
-                Text(String(format: String.l10n("smartCollections.rule.matchCountFormat"), locale: locale, matchCount))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .animation(.easeInOut(duration: 0.15), value: matchCount)
-            } else if isLoadingCount {
-                ProgressView()
-                    .controlSize(.small)
-            }
-        }
-        .frame(minHeight: 22, alignment: .leading)
     }
 }

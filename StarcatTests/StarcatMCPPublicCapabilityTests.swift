@@ -14,19 +14,24 @@ import Testing
 @MainActor
 @Suite("Starcat public capabilities")
 struct StarcatMCPPublicCapabilityTests {
-    @Test("目录名称唯一，写入与生成默认预览，Schema 禁止未知参数")
+    @Test("目录名称唯一，有预览的工具默认预览，Schema 禁止未知参数")
     func catalogContract() throws {
         let specs = StarcatMCPPublicCatalog.specs
+        let explicitGistWrites: Set<String> = ["refresh_gists", "create_gist", "update_gist", "delete_gist", "set_gist_star"]
         #expect(Set(specs.map(\.name)).count == specs.count)
         #expect(specs.count >= 30)
         for spec in specs {
             #expect(["read", "write"].contains(spec.permission))
             #expect(spec.schema.objectValue?["additionalProperties"]?.boolValue == false)
-            if spec.permission != "read" {
+            if explicitGistWrites.contains(spec.name) {
+                #expect(spec.permission == "write")
+                #expect(spec.properties["dry_run"] == nil)
+            } else if spec.permission == "write" {
                 #expect(spec.properties["dry_run"]?.objectValue?["default"]?.boolValue == true)
             }
             #expect(spec.tool.name == "starcat.\(spec.name)")
         }
+        #expect(explicitGistWrites.isSubset(of: Set(specs.map(\.name))))
     }
 
     @Test("默认读、默认关闭写；唯一开关覆盖全部写种类并即时生效")
@@ -238,6 +243,25 @@ struct StarcatMCPPublicCapabilityTests {
                 "destination": .string("/tmp/client")
             ]), schema: spec.schema)
         }
+    }
+
+    @Test("部署、批量分配和外部条目导入仅在 Direct 提供，写操作默认预览")
+    func managedPlacementContract() throws {
+        let names = ["deploy_repo_skill", "set_skill_assignments", "import_discovered_skill", "rollback_skill"]
+        let direct = StarcatMCPPublicCatalog.specs(for: .direct)
+        let sandbox = StarcatMCPPublicCatalog.specs(for: .appStore)
+        for name in names {
+            let spec = try #require(direct.first { $0.name == name })
+            #expect(spec.permission == "write" && spec.task)
+            #expect(!sandbox.contains { $0.name == name })
+            let fields = try #require(spec.schema.objectValue?["properties"]?.objectValue)
+            #expect(fields["dry_run"]?.objectValue?["default"] == .bool(true))
+            #expect(fields["path"] == nil)
+        }
+        let spec = try #require(direct.first { $0.name == "set_skill_assignments" })
+        let input: Value = .object(["entry_ids": .array([.string(UUID().uuidString)]),
+            "target_ids": .array([.string("known")]), "action": .string("assign"), "mode": .string("copy")])
+        try StarcatMCPInputValidator.validate(input, schema: spec.schema)
     }
 
     @Test("System One schema 兼容 Jev state，写权限默认 dry run")

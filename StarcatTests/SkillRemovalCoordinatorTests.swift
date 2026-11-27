@@ -96,6 +96,25 @@ struct SkillRemovalCoordinatorTests {
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: foreign.path) == fixture.content.path)
     }
 
+    @Test("移除本机库时保留独立副本，包括用户修改")
+    func preservesIndependentCopy() async throws {
+        let fixture = try await AssignmentFixture.make()
+        defer { fixture.base.remove() }
+        let services = try services(fixture)
+        let target = try #require(try await services.assignments.targets().first)
+        let assign = try await services.assignments.prepare(entryID: fixture.entry.id, action: .assign, targetID: target.id, mode: .copy)
+        #expect(await services.assignments.execute(assign).isSuccess)
+        let directory = URL(fileURLWithPath: target.id).appendingPathComponent("sample")
+        let extra = directory.appendingPathComponent("notes.txt")
+        try Data("local".utf8).write(to: extra)
+        let remove = try await services.removals.prepare(entryID: fixture.entry.id)
+        #expect(remove.assignments.isEmpty)
+        #expect(remove.preservedCopies?.map(\.targetPath) == [directory.path])
+        #expect(await services.removals.execute(remove).result.isSuccess)
+        #expect(try String(contentsOf: extra, encoding: .utf8) == "local")
+        #expect(try await fixture.base.store.snapshot().assignments.isEmpty)
+    }
+
     @Test("本地修改阻断预览和旧计划执行，尚未卸载分配")
     func preservesLocalChanges() async throws {
         let fixture = try await AssignmentFixture.make()

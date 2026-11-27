@@ -37,7 +37,7 @@ def main() -> None:
     for filename in [
         "StarcatMCPAppOperations.swift", "StarcatMCPLocalOperations.swift",
         "StarcatMCPRAGOperations.swift", "StarcatMCPAgentOperations.swift",
-        "StarcatMCPCodeGraphOperations.swift",
+        "StarcatMCPCodeGraphOperations.swift", "StarcatMCPGistOperations.swift",
     ]:
         source = read(directory + filename)
         catalog += "\n" + source

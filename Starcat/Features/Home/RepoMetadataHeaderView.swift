@@ -740,7 +740,7 @@ struct RepoShareButton: View {
         }
         .task(id: "\(repo.fullName)|\(dependencies.settings.customServiceURL(for: .sharing) ?? "")|\(taskStore.latestCompletion?.id.uuidString ?? "")") {
             // 重新进入详情、重启或其它窗口发布成功时，从同一持久记录恢复空心 / 实心状态。
-            let existing = await dependencies.shareAPI.cachedRepoShare(fullName: repo.fullName)
+            let existing = await dependencies.shareAPI.cachedRepoShare(fullName: repo.fullName, repositoryID: repo.id > 0 ? repo.id : nil)
             guard !Task.isCancelled else { return }
             hasExistingShare = existing != nil
         }
@@ -853,6 +853,7 @@ struct RepoShareTaskSheet: View {
             Spacer(minLength: 8)
 
             SheetCloseButton(action: { dismiss() })
+                .keyboardShortcut(.cancelAction)
         }
     }
 
@@ -988,7 +989,6 @@ struct RepoShareTaskSheet: View {
                 Button("repo.share.success.close") {
                     dismiss()
                 }
-                .keyboardShortcut(.cancelAction)
             }
         }
     }

@@ -228,6 +228,7 @@ struct StarcatApp: App {
             }
         }
         .commandsRemoved()
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(
             width: SkillWorkspaceWindowMetrics.defaultContentSize.width,
             height: SkillWorkspaceWindowMetrics.defaultContentSize.height

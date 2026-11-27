@@ -274,7 +274,7 @@ struct WeeklyDetailScaffoldShell: View {
         let isCurrent = { !Task.isCancelled && RepoDetailDatabaseScope(dependencies) == scope }
         let sourceCount = displayRepo?.id == item.ghRepoId ? displayRepo?.subscribersCount : nil
         // 1a) 本地查找 — id 精确匹配 优先(仅当 fullName 与当前 project 同源)
-        if let cached = displayRepo, cached.id > 0 {
+        if item.ghRepoId > 0 {
             do {
                 if var local = try await dependencies.repoRepository.findById(item.ghRepoId) {
                     guard isCurrent() else { return }
@@ -284,7 +284,7 @@ struct WeeklyDetailScaffoldShell: View {
                     return
                 }
             } catch {
-                AppLog.sync.error("weekly: local repo findById(\(cached.id, privacy: .public)) failed: \(error.localizedDescription, privacy: .public)")
+                AppLog.sync.error("weekly: local repo findById(\(item.ghRepoId, privacy: .public)) failed: \(error.localizedDescription, privacy: .public)")
             }
         }
 
@@ -293,7 +293,7 @@ struct WeeklyDetailScaffoldShell: View {
             if var local = try await dependencies.repoRepository.findByOwnerName(
                 owner: item.owner,
                 name: item.name
-            ) {
+            ), item.ghRepoId <= 0 || item.ghRepoId == local.id {
                 guard isCurrent() else { return }
                 if local.id == item.ghRepoId {
                     local.subscribersCount = local.subscribersCount ?? sourceCount

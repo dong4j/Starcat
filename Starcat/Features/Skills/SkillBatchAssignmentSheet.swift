@@ -11,8 +11,10 @@ import SwiftUI
 struct SkillBatchAssignmentSheet: View {
     let viewModel: SkillWorkspaceViewModel
     let entryIDs: [UUID]
+    var initialTargetIDs: Set<String> = []
     let close: () -> Void
     @State private var action = SkillAssignmentAction.assign
+    @State private var mode = SkillAssignmentMode.link
     @State private var targets: [SkillAssignmentTarget] = []
     @State private var targetIDs: Set<String> = []
     @State private var rows: [SkillBatchAssignmentRow] = []
@@ -39,6 +41,15 @@ struct SkillBatchAssignmentSheet: View {
                 }
                 .disabled(isBusy)
                 if action == .assign {
+                    Picker("skills.assignment.mode.title", selection: $mode) {
+                        ForEach(SkillAssignmentMode.allCases) { mode in
+                            Text(LocalizedStringKey(mode.titleKey)).tag(mode)
+                        }
+                    }
+                    .disabled(isBusy)
+                }
+                ScrollView {
+                    VStack(alignment: .leading) {
                     Text("skills.batch.targets").font(.headline)
                     ForEach(Array(targets.enumerated()), id: \.element.id) { index, target in
                         Toggle(isOn: Binding(
@@ -55,14 +66,19 @@ struct SkillBatchAssignmentSheet: View {
                         .listRowSurface(index: index, isSelected: targetIDs.contains(target.id))
                     }
                     if targets.isEmpty { Text("skills.assignment.noTargets").foregroundStyle(.secondary) }
+                    }
                 }
-                Spacer()
             } else {
                 HStack {
                     Text(LocalizedStringKey(action.titleKey)).font(.headline)
                     Spacer()
-                    Text(verbatim: "\(rows.filter { $0.result != nil }.count)/\(rows.count)").monospacedDigit()
+                    Text(rows.count, format: .number).monospacedDigit().foregroundStyle(.secondary)
                 }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { resultCounts }
+                    VStack(alignment: .leading, spacing: 4) { resultCounts }
+                }
+                .font(.caption)
                 List(Array(rows.enumerated()), id: \.element.id) { index, row in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
@@ -81,6 +97,10 @@ struct SkillBatchAssignmentSheet: View {
                             }
                             Text(verbatim: URL(fileURLWithPath: target.resolvedParent).appendingPathComponent(row.name).path)
                                 .font(.caption.monospaced()).foregroundStyle(.secondary)
+                        }
+                        if let affected = row.plan?.affectedLinkTargets {
+                            Text(verbatim: affected.map(\.names).joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                         if let message = row.result?.message {
                             Text(verbatim: message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
@@ -101,7 +121,7 @@ struct SkillBatchAssignmentSheet: View {
                 } else {
                     Button("common.close", action: close).keyboardShortcut(.cancelAction)
                     if rows.isEmpty {
-                        Button("skills.batch.review", action: prepare).disabled(action == .assign && targetIDs.isEmpty)
+                        Button("skills.batch.review", action: prepare).disabled(targetIDs.isEmpty)
                     } else if isReview {
                         Button("skills.batch.confirm", action: execute).disabled(!rows.contains(where: \.isReady))
                     } else if rows.contains(where: { $0.result?.canRetry == true }) {
@@ -112,7 +132,10 @@ struct SkillBatchAssignmentSheet: View {
         }
         .padding(20)
         .task {
-            do { targets = try await viewModel.libraryEnvironment?.assignments.targets() ?? [] }
+            do {
+                targets = try await viewModel.libraryEnvironment?.assignments.targets() ?? []
+                targetIDs = initialTargetIDs.intersection(targets.map(\.id))
+            }
             catch { message = error.localizedDescription }
         }
         .onDisappear { if !isRunning { work?.cancel() } }
@@ -121,15 +144,39 @@ struct SkillBatchAssignmentSheet: View {
     /// 服务在 Direct 环境内惰性创建；预览与执行复用同一单项协调器。
     private var service: SkillBatchAssignmentService? { viewModel.libraryEnvironment?.batchAssignments }
 
+    @ViewBuilder private var resultCounts: some View {
+        if isReview {
+            count("skills.batch.ready", rows.count(where: \.isReady))
+        }
+        let changed = rows.count { $0.result?.status == .succeeded }
+        if changed > 0 { count("skills.operation.result.succeeded", changed) }
+        count("skills.workspace.coverage.covered", rows.count { $0.result?.status == .alreadySatisfied })
+        count("skills.workspace.filter.attention", rows.count { $0.result?.isSuccess == false && $0.result?.status != .cancelled })
+        let stopped = rows.count { $0.result?.status == .cancelled }
+        if stopped > 0 { count("skills.operation.result.cancelled", stopped) }
+    }
+
+    private func count(_ label: LocalizedStringKey, _ value: Int) -> some View {
+        HStack(spacing: 4) {
+            Text(label)
+            Text(value, format: .number).monospacedDigit()
+        }
+        .fixedSize()
+        .foregroundStyle(.secondary)
+    }
+
     private func prepare() {
         guard let service, !isBusy else { return }
         let action = action
         let targetIDs = targetIDs
+        let mode = mode
         isBusy = true
         work = Task {
             defer { isBusy = false }
             do {
-                let prepared = try await service.prepare(entryIDs: entryIDs, action: action, targetIDs: targetIDs)
+                let prepared = try await service.prepare(
+                    entryIDs: entryIDs, action: action, targetIDs: targetIDs, mode: action == .assign ? mode : nil
+                )
                 guard !Task.isCancelled else { return }
                 rows = prepared
                 isReview = true

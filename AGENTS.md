@@ -401,6 +401,14 @@ Section {
 > 单一入口：根目录 [`DESIGN.md`](DESIGN.md)
 > 任何新增或修改 UI 的任务，必须先读 `DESIGN.md`，再读相关 Swift 代码和 `docs/5-规范/*.md`。`DESIGN.md` 负责约束 Starcat 的整体视觉语言（主窗口三栏 / Agent 工作台 / 知识库 RAG 工作台），`docs/5-规范/*.md` 仍是具体强制规则来源。
 
+### 原型绘制工具（强制）
+
+- 本项目的原型统一使用 `/Applications/Pen.app` 自带的 `pencil` MCP。开始前用 `codex mcp get pencil --json`（或当前 Agent 的 MCP 配置）核对服务可用、启动程序位于 `Pen.app` 应用包内，并以 `--app desktop` 连接。
+- 写入前用 `get_app_state` 核对返回的文档 URI 等于目标 `.pen`。多个已保存画布同时打开时，可通过同一桌面 MCP 的 `tools/call` 向 `get_app_state` 传入目标 `uri`，逐文件核对后绘制和保存。若版本不支持定向回读或回读不符，再切换目标标签复核。若目标文件尚未创建且桌面 MCP 未提供新建入口，由维护者在 Pen.app 保存并打开后继续。
+- 用 MCP 的 `execute` 绘制和编辑图层，用 `save` 将画布保存为可编辑的 `.pen`，再通过 MCP 回读检查目标文件及画板。需要预览图时从同一画布导出。
+- 禁止用独立 `@pen.dev/cli`、`@pencil.dev/cli` 或同名 `pen`、`pencil`、`pencli` 命令代替桌面 MCP，也不要为绘制原型要求维护者执行 `pen login`。如果工具不可用或找不到目标画布，先检查桌面连接和文档 URI，仍有阻塞时说明具体原因。
+- 本条授权范围仅涵盖通过 Pen MCP 操作设计文档。键鼠、屏幕和应用窗口操作仍遵循铁律 #5。
+
 ### UI 颜色规范：适配明暗主题（强制，2026-06-14 起生效）
 
 > 单一信任源：[`docs/5-规范/UI-颜色规范.md`](docs/5-规范/UI-颜色规范.md)

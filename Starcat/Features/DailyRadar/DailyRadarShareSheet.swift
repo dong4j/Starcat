@@ -40,6 +40,7 @@ struct DailyRadarShareSheet: View {
             }
             Spacer(minLength: 12)
             SheetCloseButton(action: { dismiss() })
+                .keyboardShortcut(.cancelAction)
         }
     }
 

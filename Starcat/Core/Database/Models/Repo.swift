@@ -19,6 +19,10 @@ enum RepoAccessState: String, Codable, Sendable {
     case unavailable
 }
 
+extension Notification.Name {
+    static let repoAccessDidChange = Notification.Name("repoAccessDidChange")
+}
+
 /// 仓库元数据。
 ///
 /// 该结构 1:1 映射 `repos` 表，字段顺序与 schema 保持一致以便阅读。
@@ -40,8 +44,16 @@ struct Repo: Codable, FetchableRecord, MutablePersistableRecord, Identifiable, E
 
     var owner: String
     var name: String
-    /// `owner/name`，GitHub 全名，已建唯一索引。
+    /// `owner/name`。GitHub 可以把相同路径分配给另一个 ID，本地历史仍保留旧路径。
     var fullName: String
+    var localStoragePath: String? = nil
+
+    /// 问答和手工编辑的上下文沿用首次落盘的目录；网络请求和展示始终使用 GitHub 当前名称。
+    var localStorageAddress: (owner: String, name: String) {
+        let parts = localStoragePath?.split(separator: "/", maxSplits: 1)
+        guard let parts, parts.count == 2 else { return (owner, name) }
+        return (String(parts[0]), String(parts[1]))
+    }
 
     var description: String?
     var language: String?
@@ -67,7 +79,7 @@ struct Repo: Codable, FetchableRecord, MutablePersistableRecord, Identifiable, E
     /// 本地视角：用户当前是否仍 star 着该 repo。取消 star 后设为 false 而非删除（保留笔记/标签）。
     var isStarred: Bool
 
-    /// 本地记录的远程可访问性。该字段不参与知识库归属，只用于 UI 标记“已失效/不可访问”。
+    /// 当前账号最近获得的仓库访问证据，独立于 Star 和知识库归属。
     var accessState: RepoAccessState = .accessible
     /// 最近一次判定不可访问的原因，保留原始错误摘要方便诊断。
     var accessReason: String? = nil
@@ -118,6 +130,7 @@ struct Repo: Codable, FetchableRecord, MutablePersistableRecord, Identifiable, E
         case owner
         case name
         case fullName = "full_name"
+        case localStoragePath = "local_storage_path"
         case description
         case language
         case starsCount = "stars_count"

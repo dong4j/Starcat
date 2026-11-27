@@ -236,6 +236,7 @@ struct GitHubRepoDTO: Decodable, Equatable {
     let cloneUrl: String?
     let sshUrl: String?
     let isPrivate: Bool
+    let visibility: String?
     let fork: Bool
     let archived: Bool
     let pushedAt: String?
@@ -297,7 +298,8 @@ struct GitHubRepoDTO: Decodable, Equatable {
         score: Double?,
         parent: GitHubForkParentDTO? = nil,
         subscribersCount: Int? = nil,
-        hasDiscussions: Bool? = nil
+        hasDiscussions: Bool? = nil,
+        visibility: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -317,6 +319,7 @@ struct GitHubRepoDTO: Decodable, Equatable {
         self.cloneUrl = cloneUrl
         self.sshUrl = sshUrl
         self.isPrivate = isPrivate
+        self.visibility = visibility
         self.fork = fork
         self.archived = archived
         self.pushedAt = pushedAt
@@ -350,6 +353,7 @@ struct GitHubRepoDTO: Decodable, Equatable {
         case sshUrl
         // `private` 在 JSON 里就是 "private"，避免 Swift 关键字
         case isPrivate = "private"
+        case visibility
         case fork
         case archived
         case pushedAt

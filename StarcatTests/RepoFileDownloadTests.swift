@@ -620,6 +620,25 @@ private struct RequiredFileToken: GitHubTokenProviding {
 @Suite("RepoFileBrowserViewModel")
 @MainActor
 struct RepoFileBrowserViewModelTests {
+    @Test("失联仓库的文件窗口不请求目录树、分支或下载")
+    func unavailableRepositorySkipsFileRequests() async throws {
+        let database = try InMemoryDatabaseManager()
+        try await database.insertRepoFixture(id: 123, owner: "o", name: "demo")
+        let repository = GRDBRepoRepository(database: database)
+        try await repository.updateAccessState(repoId: 123, state: .unavailable, reason: "404", checkedAt: .now)
+        let source = try #require(try await repository.findById(123))
+        let client = MockGitHubAPIClient()
+        client.repoHandler = { _, _ in
+            Issue.record("已确认失联的仓库不应再核验路径")
+            throw NetworkError.notFound
+        }
+        let model = RepoFileBrowserViewModel(target: .init(repo: source), apiClient: client, source: source)
+        await model.loadTree()
+        await model.loadBranches()
+        #expect(model.nodes.isEmpty && model.branches.isEmpty && !model.canDownload)
+        #expect(model.phase == .failed(String.l10n("repo.files.error.notFound")))
+    }
+
 
     @Test("首次自动阅读与下载勾选独立，刷新保留手动阅读，切分支重新选择 README",
           arguments: ["README_CN.md", "README.md"])

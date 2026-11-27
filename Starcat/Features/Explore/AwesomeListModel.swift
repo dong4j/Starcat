@@ -25,6 +25,18 @@ struct AwesomeListQuery: Hashable, Sendable {
     var wikiAvailability: [Int64: Bool] = [:]
     var healthIDs: Set<Int64> = []
     var openSSFIDs: Set<Int64> = []
+
+    /// 保留用户条件，去掉可在同一个条件下后台更新的筛选证据。
+    var presentation: Self {
+        var query = self
+        query.skillRevision = 0
+        query.starredIDs = []
+        query.libraryIDs = []
+        query.wikiAvailability = [:]
+        query.healthIDs = []
+        query.openSSFIDs = []
+        return query
+    }
 }
 
 /// 任务身份引用数据修订而非遍历仓库，更不能在 body 中构造候选 Repo 或格式化日期。
@@ -32,6 +44,10 @@ struct AwesomeListIdentity: Hashable, Sendable {
     let revision: UInt64
     let sourceID: String?
     var query: AwesomeListQuery
+
+    var presentation: Self {
+        Self(revision: 0, sourceID: sourceID, query: query.presentation)
+    }
 }
 
 /// SwiftUI 只消费已完成的投影；任务取消和代际检查共同阻止旧搜索覆盖新选择。
@@ -46,6 +62,8 @@ final class AwesomeListModel {
     private(set) var isUpdating = false
     private(set) var projectionRevision: UInt64 = 0
     private var matching: [AwesomeDisplayItem] = []
+    private var visibleLimit = ListPaginationPolicy.repoCardPageSize
+    private var pageWindows = RepoCardPageWindows<AwesomeListIdentity>()
     private var generation: UInt64 = 0
     var total: Int { matching.count }
     var hasMore: Bool { rows.count < matching.count }
@@ -64,11 +82,10 @@ final class AwesomeListModel {
         defer { if generation == expected { isUpdating = false } }
         let result = await Self.project(
             repositories: repositories, resources: resources,
-            query: identity.query, skillPresence: skillPresence
+            identity: identity, skillPresence: skillPresence
         )
         guard !Task.isCancelled, generation == expected else { return }
-        let limit = self.identity?.sourceID == identity.sourceID && self.identity?.query == identity.query
-            ? max(rows.count, AwesomeStore.repositoryPageSize) : AwesomeStore.repositoryPageSize
+        visibleLimit = pageWindows[identity.presentation]
         self.identity = identity
         matching = result.items
         skillCandidates = result.candidates
@@ -76,14 +93,16 @@ final class AwesomeListModel {
             if case .repository(let repo) = $0 { return repo.id }
             return nil
         }
-        publishRows(limit: limit)
+        publishRows(limit: visibleLimit)
         projectionRevision &+= 1
     }
 
     /// 本地展示分页不重新筛选或排序，也不触发数据库和网络读取。
     func loadMore() {
-        guard hasMore else { return }
-        publishRows(limit: rows.count + AwesomeStore.repositoryPageSize)
+        guard hasMore, !isUpdating, let identity else { return }
+        visibleLimit = rows.count + AwesomeStore.repositoryPageSize
+        pageWindows.remember(visibleLimit, for: identity.presentation)
+        appendRows(matching[rows.count..<min(visibleLimit, matching.count)])
     }
 
     /// 账户切换不能复用上一账户的派生结果，包含正在后台计算的旧查询。
@@ -96,36 +115,42 @@ final class AwesomeListModel {
         repositoryIDs = []
         skillCandidates = []
         matching = []
+        visibleLimit = AwesomeStore.repositoryPageSize
+        pageWindows = RepoCardPageWindows()
         isUpdating = false
         projectionRevision &+= 1
     }
 
     private func publishRows(limit: Int) {
-        let visible = Array(matching.prefix(limit))
-        if identity?.sourceID != nil, identity?.query.sort == .original, identity?.query.section == nil {
-            var order: [String] = []
-            var grouped: [String: [AwesomeDisplayItem]] = [:]
-            for item in visible {
-                let path = item.sectionPath.joined(separator: " / ")
-                let title = path.isEmpty ? String.l10n("awesome.section.other") : path
-                if grouped[title] == nil { order.append(title) }
-                grouped[title, default: []].append(item)
+        rows = []
+        groups = []
+        rowIndices = [:]
+        appendRows(matching.prefix(limit))
+    }
+
+    private func appendRows(_ page: ArraySlice<AwesomeDisplayItem>) {
+        let groupsBySection = identity?.sourceID != nil && identity?.query.sort == .original
+            && identity?.query.section == nil
+        let resultsTitle = String.l10n("awesome.section.results")
+        for item in page {
+            let title = groupsBySection ? item.sectionTitle : resultsTitle
+            if groups.last?.title != title {
+                groups.append(AwesomeSectionGroup(title: title, items: []))
             }
-            groups = order.map { AwesomeSectionGroup(title: $0, items: grouped[$0] ?? []) }
-        } else {
-            groups = [AwesomeSectionGroup(title: String.l10n("awesome.section.results"), items: visible)]
+            groups[groups.count - 1].items.append(item)
+            rowIndices[item.id] = rows.count
+            rows.append(item)
         }
-        rows = groups.flatMap(\.items)
-        rowIndices = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($0.element.id, $0.offset) })
     }
 
     /// @concurrent 明确离开 MainActor；日期与证据保持值语义，不把可变 formatter 传进任务。
     @concurrent nonisolated private static func project(
         repositories: [AwesomeRepositoryItem],
         resources: [AwesomeResourceItem],
-        query: AwesomeListQuery,
+        identity: AwesomeListIdentity,
         skillPresence: [Int64: RepoSkillPresence]
     ) async -> Projection {
+        let query = identity.query
         let term = query.search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let candidates = repositories.filter { repo in
             guard !Task.isCancelled,
@@ -173,6 +198,17 @@ final class AwesomeListModel {
                 let order = $0.title.localizedCaseInsensitiveCompare($1.title)
                 return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
             }
+        }
+        if identity.sourceID != nil, query.sort == .original, query.section == nil {
+            // 先确定完整章节顺序。截页后归组会把新页里的旧章节插到已经显示的行前面。
+            var sectionOrder: [String] = []
+            var sectionItems: [String: [AwesomeDisplayItem]] = [:]
+            for item in items {
+                let title = item.sectionTitle
+                if sectionItems[title] == nil { sectionOrder.append(title) }
+                sectionItems[title, default: []].append(item)
+            }
+            items = sectionOrder.flatMap { sectionItems[$0] ?? [] }
         }
         return Projection(items: items, candidates: candidates)
     }

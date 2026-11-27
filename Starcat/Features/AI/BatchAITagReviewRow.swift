@@ -62,7 +62,7 @@ struct BatchAITagReviewRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, AIOrganizationLayout.reviewRowHorizontalPadding)
         .padding(.vertical, 8)
         .background(rowBackground)
         .contentShape(Rectangle())

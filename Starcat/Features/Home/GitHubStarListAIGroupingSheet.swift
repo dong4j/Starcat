@@ -12,6 +12,11 @@ import SwiftUI
 import ThinkingOrbsKit
 
 struct GitHubStarListAIGroupingSheet: View {
+    enum EscapeTarget: Equatable {
+        case ruleEditor
+        case workspace
+    }
+
     let session: GitHubStarListAIGroupingSession
     let preflightContext: GitHubStarListAIGroupingPreflightContext
     let onClose: () -> Void
@@ -24,12 +29,29 @@ struct GitHubStarListAIGroupingSheet: View {
     @State private var presentation: GitHubStarListAIGroupingPresentationStore
     @State private var showApplyConfirmation = false
     @State private var showDiscardConfirmation = false
+    @FocusState private var isTitleFocused: Bool
     /// 与标签整理一致，本次人工整理默认仍需确认；开关只在当前窗口生命周期内生效。
     @State private var autoConfirmEnabled = false
     /// 创建表单使用轻量 SwiftUI sheet；外层固定 AppKit sheet 不再参与它的尺寸协商。
     @State private var showCreateGroupSheet = false
+    @State private var editingGroup: GitHubStarListAIPreflightGroupDisplay?
+    @State private var ruleInstruction = ""
+    @State private var ruleSaveTask: Task<Void, Never>?
+    @State private var isFinishingRuleEdit = false
     /// 首帧事件每次窗口生命周期只记一次，避免视图重算重复记录。
     @State private var hasMarkedFirstFrame = false
+
+    private var escapeTarget: EscapeTarget? {
+        Self.escapeTarget(
+            isPresentingDialog: showCreateGroupSheet || showApplyConfirmation || showDiscardConfirmation,
+            isEditingRule: editingGroup != nil
+        )
+    }
+
+    private var escapeAction: (() -> Void)? {
+        guard escapeTarget != nil else { return nil }
+        return { handleEscape() }
+    }
 
     init(
         session: GitHubStarListAIGroupingSession,
@@ -60,6 +82,8 @@ struct GitHubStarListAIGroupingSheet: View {
         .frame(width: AIOrganizationLayout.windowSize.width, height: AIOrganizationLayout.windowSize.height)
         .font(interfaceScale.font(.body))
         .clipped()
+        // 准备页与结果页各有搜索框；默认焦点交给跨页保留的标题，⌘F 再聚焦当前搜索。
+        .defaultFocus($isTitleFocused, true)
         .background {
             GitHubStarListAIGroupingPresentationObserver(
                 session: session,
@@ -71,6 +95,8 @@ struct GitHubStarListAIGroupingSheet: View {
             hasMarkedFirstFrame = true
             PerformanceTracer.shared.mark(.gitHubStarListAIGroupingFirstFrame)
         }
+        .workspaceEscapeAction(escapeAction)
+        .onDisappear { finishRuleEditing() }
         .sheet(isPresented: $showCreateGroupSheet) {
             GitHubStarListEditorSheet(
                 list: nil,
@@ -126,6 +152,10 @@ struct GitHubStarListAIGroupingSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("githubStarLists.aiGrouping.title")
                     .font(interfaceScale.font(.panelTitle))
+                    .focusable()
+                    .focused($isTitleFocused)
+                    .focusEffectDisabled()
+                    .accessibilityAddTraits(.isHeader)
                 Text("githubStarLists.aiGrouping.subtitle.organize")
                     .font(interfaceScale.font(.caption))
                     .foregroundStyle(.secondary)
@@ -167,10 +197,11 @@ struct GitHubStarListAIGroupingSheet: View {
                     onResume: session.resumeAnalysis,
                     onContinue: session.continueManual,
                     onStop: session.stopAnalysis,
-                    onClose: onClose
+                    onClose: closeWorkspace,
+                    closeShortcut: nil
                 )
             } else {
-                SheetCloseButton(action: onClose)
+                SheetCloseButton(action: closeWorkspace)
             }
         }
         .padding(.horizontal, 14)
@@ -189,8 +220,12 @@ struct GitHubStarListAIGroupingSheet: View {
             GitHubStarListAIGroupingPreflightView(
                 snapshot: snapshot,
                 session: session,
+                editingGroup: editingGroup,
+                onEditRule: openRuleEditor,
+                onCloseRule: { finishRuleEditing() },
                 autoConfirmEnabled: $autoConfirmEnabled,
-                showCreateGroupSheet: $showCreateGroupSheet
+                showCreateGroupSheet: $showCreateGroupSheet,
+                ruleInstruction: Binding(get: { ruleInstruction }, set: updateRuleInstruction)
             )
         } else {
             reviewWorkspace
@@ -199,6 +234,81 @@ struct GitHubStarListAIGroupingSheet: View {
 
     private var snapshot: GitHubStarListAIGroupingPresentationSnapshot {
         presentation.snapshot
+    }
+
+    /// 工作区始终使用同一套 Esc 绑定，编辑框的出入场只切换动作，不转移快捷键。
+    static func escapeTarget(isPresentingDialog: Bool, isEditingRule: Bool) -> EscapeTarget? {
+        guard !isPresentingDialog else { return nil }
+        return isEditingRule ? .ruleEditor : .workspace
+    }
+
+    private func handleEscape() {
+        switch escapeTarget {
+        case .ruleEditor:
+            finishRuleEditing()
+        case .workspace:
+            closeWorkspace()
+        case nil:
+            break
+        }
+    }
+
+    private func openRuleEditor(_ group: GitHubStarListAIPreflightGroupDisplay) {
+        guard editingGroup == nil else { return }
+        ruleInstruction = session.rulesByListID[group.id]?.instruction ?? group.list.instruction
+        editingGroup = group
+    }
+
+    private func updateRuleInstruction(_ instruction: String) {
+        guard let editingGroup, !isFinishingRuleEdit else { return }
+        ruleInstruction = instruction
+        let previousSave = ruleSaveTask
+        previousSave?.cancel()
+        ruleSaveTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            // 若上一次写入已经开始，先等它完成，最后输入的内容才会成为已保存规则。
+            await previousSave?.value
+            guard !Task.isCancelled else { return }
+            await persistRule(instruction, for: editingGroup)
+        }
+    }
+
+    /// Esc、面板关闭、开始整理和关闭窗口都先补存防抖期间的最后一次输入。
+    private func finishRuleEditing(then action: (() -> Void)? = nil) {
+        guard !isFinishingRuleEdit else { return }
+        guard let editingGroup else {
+            action?()
+            return
+        }
+        isFinishingRuleEdit = true
+        let instruction = ruleInstruction
+        let pendingSave = ruleSaveTask
+        pendingSave?.cancel()
+        Task {
+            await pendingSave?.value
+            await persistRule(instruction, for: editingGroup)
+            presentation.synchronizeImmediately(from: session)
+            self.editingGroup = nil
+            ruleSaveTask = nil
+            isFinishingRuleEdit = false
+            isTitleFocused = true
+            action?()
+        }
+    }
+
+    private func persistRule(_ instruction: String, for group: GitHubStarListAIPreflightGroupDisplay) async {
+        let currentRule = session.rulesByListID[group.id]
+        let normalized = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized != (currentRule?.instruction ?? "") else { return }
+        await session.saveRule(
+            listID: group.id,
+            instruction: normalized,
+            autoApplyEnabled: currentRule?.autoApplyEnabled ?? group.autoApplyEnabled
+        )
+    }
+
+    private func closeWorkspace() {
+        finishRuleEditing(then: onClose)
     }
 
     private var reviewWorkspace: some View {
@@ -352,12 +462,12 @@ struct GitHubStarListAIGroupingSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: interfaceScale.scaled(24))
 
-            TextField("githubStarLists.aiGrouping.search.tab", text: $store.searchText)
-                .textFieldStyle(.roundedBorder)
-                .font(interfaceScale.font(.caption))
-                .controlSize(.small)
-                .frame(width: 128)
-                .layoutPriority(1)
+            RepoWorkspaceSearchField(
+                placeholder: "githubStarLists.aiGrouping.search.tab",
+                text: $store.searchText
+            )
+            .frame(width: AIOrganizationLayout.searchFieldWidth)
+            .layoutPriority(1)
 
             if shouldShowRetryAll(for: store.filter) {
                 Button(retryAllTitleKey) {
@@ -390,18 +500,20 @@ struct GitHubStarListAIGroupingSheet: View {
     private var footer: some View {
         if presentation.snapshot.totalCount == 0 {
             HStack(spacing: 10) {
-                Label("githubStarLists.aiGrouping.privacy", systemImage: "lock.shield")
+                Label("githubStarLists.aiGrouping.preflight.localRulesNote", systemImage: "lock.shield")
                     .font(interfaceScale.font(.caption))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button("action.close", action: onClose)
+                Button("action.close", action: closeWorkspace)
                 Button {
-                    Task {
-                        await session.startManual(
-                            autoConfirmEnabled: autoConfirmEnabled,
-                            confidenceThreshold: settings.githubStarListAutoGroupingSettings.confidenceThreshold
-                        )
+                    finishRuleEditing {
+                        Task {
+                            await session.startManual(
+                                autoConfirmEnabled: autoConfirmEnabled,
+                                confidenceThreshold: settings.githubStarListAutoGroupingSettings.confidenceThreshold
+                            )
+                        }
                     }
                 } label: {
                     Label("githubStarLists.aiGrouping.start", systemImage: "sparkles")

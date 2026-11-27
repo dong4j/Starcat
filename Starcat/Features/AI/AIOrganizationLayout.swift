@@ -17,6 +17,9 @@ enum AIOrganizationLayout {
     static let padding: CGFloat = 12
     static let gap: CGFloat = 10
     static let innerWidth = windowSize.width - padding * 2
+    static let reviewRowHorizontalPadding: CGFloat = 16
+    /// 给放大镜、占位提示和 ⌘F 留足空间，覆盖大字号下最长的分组搜索译文。
+    static let searchFieldWidth: CGFloat = 248
     static let summaryHeight: CGFloat = 56
     static let summaryCardWidth = (innerWidth - 8 * 3) / 4
     static let panelHeight = contentHeight - padding * 2 - summaryHeight - gap

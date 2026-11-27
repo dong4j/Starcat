@@ -20,6 +20,7 @@ struct SkillUpdateReviewSheet: View {
     @State private var manifest = 1
     @State private var result: SkillOperationResult?
     @State private var message: String?
+    @State private var hasNoRollback = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -30,8 +31,12 @@ struct SkillUpdateReviewSheet: View {
             }
             if let preview {
                 Text(verbatim: preview.content.plan.entry.manifestName).font(.title3)
-                if let commit = preview.content.plan.revision.upstreamCommit {
-                    Text(verbatim: commit).font(.caption.monospaced()).foregroundStyle(.secondary)
+                HStack(alignment: .top, spacing: 16) {
+                    if let current = viewModel.items.first(where: { $0.id == entryID })?.revision {
+                        version("skills.update.local", identity: current)
+                    }
+                    version("skills.update.remote", identity: preview.content.plan.revision.upstreamCommit
+                            ?? preview.content.plan.revision.contentDigest)
                 }
                 if preview.hasLocalChanges {
                     Text("skills.update.localChanges").font(.caption).foregroundStyle(.secondary)
@@ -45,7 +50,11 @@ struct SkillUpdateReviewSheet: View {
                         Section("skills.assignment.title") {
                             ForEach(Array(preview.assignments.enumerated()), id: \.element.id) { index, assignment in
                                 VStack(alignment: .leading) {
-                                    Text(verbatim: assignment.target.names)
+                                    HStack(alignment: .firstTextBaseline) {
+                                        Text(verbatim: assignment.target.names)
+                                        Spacer()
+                                        Text(LocalizedStringKey(assignment.mode.titleKey)).foregroundStyle(.secondary)
+                                    }
                                     Text(verbatim: assignment.targetPath).font(.caption.monospaced()).foregroundStyle(.secondary)
                                 }
                                 .listRowSurface(index: index)
@@ -70,6 +79,9 @@ struct SkillUpdateReviewSheet: View {
             } else {
                 Spacer()
                 if isBusy { ListLoadingSkeleton(rowCount: 5, rowHeight: 48) }
+                if hasNoRollback {
+                    ContentUnavailableView("skills.update.noRollback", systemImage: "clock.arrow.circlepath")
+                }
                 Spacer()
             }
             if let result {
@@ -85,7 +97,7 @@ struct SkillUpdateReviewSheet: View {
                     if preview.hasLocalChanges {
                         Button("skills.update.keepCopy") { saveCopy(preview) }.disabled(isBusy)
                     }
-                    Button("skills.update.confirm") { execute(preview) }
+                    Button(rollback ? "skills.update.rollback" : "skills.update.confirm") { execute(preview) }
                         .disabled(isBusy || (preview.hasLocalChanges && !approvedLocalChanges))
                 }
             }
@@ -99,12 +111,23 @@ struct SkillUpdateReviewSheet: View {
                     else { try await service.prepare(entryID: entryID) }
                 if Task.isCancelled { await service.discard(prepared) }
                 else { preview = prepared }
-            } catch { message = error.localizedDescription }
+            } catch SkillOperationError.rollbackUnavailable {
+                hasNoRollback = true
+            } catch {
+                message = error.localizedDescription
+            }
         }
         .onDisappear {
             if let preview, let service = viewModel.libraryEnvironment?.contentUpdates {
                 Task { await service.discard(preview) }
             }
+        }
+    }
+
+    private func version(_ label: LocalizedStringKey, identity: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(verbatim: String(identity.prefix(12))).font(.caption.monospaced()).help(identity).textSelection(.enabled)
         }
     }
 

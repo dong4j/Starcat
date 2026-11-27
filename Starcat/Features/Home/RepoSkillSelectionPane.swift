@@ -29,8 +29,8 @@ struct RepoSkillSelectionPane: View {
         func key(isExport: Bool) -> String {
             switch self {
             case .all: "repo.skills.list.all"
-            case .pending: isExport ? "repo.skills.list.toExport" : "repo.skills.list.pending"
-            case .installed: isExport ? "repo.skills.install.exported" : "repo.skills.list.installed"
+            case .pending: isExport ? "repo.skills.list.toExport" : "skills.workspace.coverage.available"
+            case .installed: isExport ? "repo.skills.install.exported" : "skills.workspace.coverage.covered"
             }
         }
 
@@ -239,11 +239,17 @@ private struct SkillRow: View {
                             .font(interfaceScale.font(.captionSmall, weight: .semibold))
                             .foregroundStyle(Color.green)
                             .help(LocalizedStringKey(session.isExport ? "repo.skills.install.exported" : "repo.skills.install.installed"))
-                    } else if session.coverage(of: skill.id) > 0 {
+                    } else if !session.isExport && !session.selectedDestinations.isEmpty {
                         Text(verbatim: "\(session.coverage(of: skill.id))/\(session.selectedDestinations.count)")
                             .font(interfaceScale.font(.captionSmall))
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
+                    }
+                    if let libraries = session.librariesBySkill[skill.id], !libraries.isEmpty {
+                        Image(systemName: "shippingbox")
+                            .foregroundStyle(.secondary)
+                            .font(interfaceScale.font(.captionSmall))
+                            .help(Text("repo.skills.library.present") + Text(verbatim: " · " + libraries.joined(separator: ", ")))
                     }
                     if let issue = skill.installationIssue {
                         Image(systemName: "exclamationmark.triangle.fill")

@@ -23,12 +23,12 @@ extension StarcatMCPPublicFacade {
         let repo = try await resolve(arguments, app: app)
         if name == "get_code_analysis" {
             if arguments["engine"]?.stringValue == "codeflow" {
-                guard let project = try CodeFlowStorage().existingProject(owner: repo.owner, name: repo.name) else {
+                guard let project = try CodeFlowStorage().existingProject(owner: repo.localStorageAddress.owner, name: repo.localStorageAddress.name, repositoryID: repo.id) else {
                     return .object(["cache_hit": .bool(false)])
                 }
                 return .object(["cache_hit": .bool(true), "metadata": try StarcatMCPJSON.value(project.metadata)])
             }
-            guard let project = try CodebaseMemoryStorage().existingProject(owner: repo.owner, name: repo.name) else {
+            guard let project = try CodebaseMemoryStorage().existingProject(owner: repo.localStorageAddress.owner, name: repo.localStorageAddress.name, repositoryID: repo.id) else {
                 return .object(["cache_hit": .bool(false)])
             }
             return .object(["cache_hit": .bool(true), "metadata": try StarcatMCPJSON.value(project.metadata)])
@@ -39,7 +39,7 @@ extension StarcatMCPPublicFacade {
         }
         return try tasks.start(kind: name) {
             if name == "prepare_codeflow" {
-                let model = CodeFlowViewModel(repo: repo)
+                let model = CodeFlowViewModel(repo: repo, repositoryAccess: app.repositoryAccessService)
                 model.selectedBranchName = branch
                 let project = try await model.prepareAndWait(maximumArchiveBytes: app.settings.aiRepoContextMaximumArchiveMB * 1_000_000)
                 let artifactID = UUID().uuidString.lowercased()
@@ -51,6 +51,7 @@ extension StarcatMCPPublicFacade {
                                 "retention_seconds": .int(3600)])
             }
             let model = CodebaseMemoryViewModel(repo: repo)
+            model.repositoryAccess = app.repositoryAccessService
             model.selectedBranchName = branch
             let project = try await model.indexAndWait(maximumArchiveBytes: app.settings.aiRepoContextMaximumArchiveMB * 1_000_000)
             return .object(["indexed": .bool(true), "metadata": try StarcatMCPJSON.value(project.metadata)])

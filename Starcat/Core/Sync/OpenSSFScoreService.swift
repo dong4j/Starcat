@@ -16,17 +16,20 @@ actor OpenSSFScoreService {
     private let api: OpenSSFScoreAPI
     private let repository: any OpenSSFScoreRepositoryProtocol
     private let healthRefreshHandler: (@Sendable (Repo) async -> Void)?
+    private let repositoryAccess: RepositoryAccessService?
     private let rateLimiter = OpenSSFScoreRateLimiter(maxRequestsPerSecond: 5)
     private var inFlight: [Int64: Task<OpenSSFScoreRecord, Error>] = [:]
 
     init(
         api: OpenSSFScoreAPI,
         repository: any OpenSSFScoreRepositoryProtocol,
-        healthRefreshHandler: (@Sendable (Repo) async -> Void)? = nil
+        healthRefreshHandler: (@Sendable (Repo) async -> Void)? = nil,
+        repositoryAccess: RepositoryAccessService? = nil
     ) {
         self.api = api
         self.repository = repository
         self.healthRefreshHandler = healthRefreshHandler
+        self.repositoryAccess = repositoryAccess
     }
 
     func cachedRecord(for repoId: Int64) async throws -> OpenSSFScoreRecord? {
@@ -54,9 +57,20 @@ actor OpenSSFScoreService {
             try await rateLimiter.waitForTurn()
             let now = Date()
             let existing = try await repository.record(for: repo.id)
+            let current: Repo
+            do {
+                current = try await repositoryAccess?.accessibleRepository(repo) ?? repo
+            } catch NetworkError.notFound {
+                if let existing { return existing }
+                throw NetworkError.notFound
+            }
+            guard ProjectPrivacyPolicy.allowsPublicService(for: current) else {
+                if let existing { return existing }
+                throw NetworkError.notFound
+            }
             let record: OpenSSFScoreRecord
             do {
-                let response = try await api.fetch(owner: repo.owner, repo: repo.name)
+                let response = try await api.fetch(owner: current.owner, repo: current.name)
                 record = .success(
                     repoId: repo.id,
                     payload: response.payload,

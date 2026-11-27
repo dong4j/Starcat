@@ -45,6 +45,7 @@ enum SkillAgentProfile {
             var root = existing[path] ?? SkillLibraryRoot(
                 configuredPath: path, agentIDs: [], scope: .global
             )
+            root.scope = .global
             root.agentIDs = consumers[path, default: []].sorted()
             return root
         }
@@ -52,10 +53,46 @@ enum SkillAgentProfile {
         result.append(existing[managedPath] ?? SkillLibraryRoot(
             configuredPath: managedPath, agentIDs: [], scope: .managed
         ))
+        for path in externalRoots(home: home, environment: environment) where path != managedPath {
+            result.removeAll { $0.configuredPath == path }
+            var root = existing[path] ?? SkillLibraryRoot(configuredPath: path, agentIDs: [], scope: .external)
+            root.scope = .external
+            root.agentIDs = []
+            result.append(root)
+        }
         return result
     }
 
+    /// 资料库根只参与发现，始终没有 Agent 写入目标。
+    static func externalRoots(home: URL, environment: [String: String]) -> [String] {
+        let config = environment["XDG_CONFIG_HOME"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
+            ?? home.appendingPathComponent(".config")
+        return [
+            home.appendingPathComponent(".cc-switch/skills").standardizedFileURL.path,
+            config.appendingPathComponent("magpie/library/skills").standardizedFileURL.path
+        ]
+    }
+
+    /// 用户可能把整个 Agent 目录链接到第三方资料库；保护的是解析后的目录边界。
+    static func isExternalLibrary(_ directory: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                                  environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        let path = directory.resolvingSymlinksInPath().standardizedFileURL.path
+        return externalRoots(home: home, environment: environment).contains {
+            let root = URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path
+            return path == root || path.hasPrefix(root + "/")
+        }
+    }
+
+    static func managerName(at root: SkillLibraryRoot) -> String? {
+        switch root.scope {
+        case .managed: "Starcat"
+        case .external: root.configuredPath.hasSuffix("/.cc-switch/skills") ? "CC Switch" : "Magpie"
+        case .global: nil
+        }
+    }
+
     static func displayName(for identifier: String) -> String {
-        RepoSkillTargetPreset(rawValue: identifier)?.agent.name ?? identifier
+        if identifier == RepoSkillTargetPreset.agents.rawValue { return "~/.agents/skills" }
+        return RepoSkillTargetPreset(rawValue: identifier)?.agent.name ?? identifier
     }
 }

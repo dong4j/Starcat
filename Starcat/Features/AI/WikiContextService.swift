@@ -62,6 +62,7 @@ final class WikiContextService {
 
     private let cache: DiskWikiCache
     private let fetcher: WikiStatusFetching
+    private let repoRepository: (any RepoRepositoryProtocol)?
 
     /// 同一 `(owner, repo)` 的并发去重：排队和执行阶段都只能存在一份请求。
     private var inFlightRefreshes: [WikiRepoKey: Task<Void, Never>] = [:]
@@ -73,11 +74,13 @@ final class WikiContextService {
     init(
         cache: DiskWikiCache,
         fetcher: WikiStatusFetching,
-        maximumConcurrentRefreshes: Int = 2
+        maximumConcurrentRefreshes: Int = 2,
+        repoRepository: (any RepoRepositoryProtocol)? = nil
     ) {
         self.cache = cache
         self.fetcher = fetcher
         self.maximumConcurrentRefreshes = max(1, maximumConcurrentRefreshes)
+        self.repoRepository = repoRepository
     }
 
     // MARK: - 同步只读：bootstrap / 设置页 / chat 第一条用
@@ -143,7 +146,7 @@ final class WikiContextService {
     /// 同步阻塞版本：拉一次最新结果并返回 `[WikiLink]`，抛错暴露给调用方。
     /// 首版没有 UI 入口调用此方法，留作"详情页强制刷新"未来接入。
     func refresh(owner: String, repo: String, isPrivate: Bool = false) async throws -> [WikiLink] {
-        guard !isPrivate else { return [] }
+        guard !isPrivate, try await allowsRefresh(owner: owner, name: repo) else { return [] }
         let items = try await fetcher.fetchStatus(owner: owner, repo: repo)
         let snapshot = WikiCacheSnapshot(
             owner: owner,
@@ -174,6 +177,8 @@ final class WikiContextService {
 
     private func performRefresh(_ request: RefreshRequest) async {
         do {
+            guard try await allowsRefresh(owner: request.key.owner, name: request.key.repo) else { return }
+            try Task.checkCancellation()
             let items = try await fetcher.fetchStatus(owner: request.key.owner, repo: request.key.repo)
             try Task.checkCancellation()
             guard request.generation == refreshGeneration else { return }
@@ -195,6 +200,12 @@ final class WikiContextService {
             // 网络失败静默：wiki 是辅助上下文，挂了不影响对话主流程。
             AppLog.ai.info("Wiki context: refresh failed owner=\(request.key.owner, privacy: .public) repo=\(request.key.repo, privacy: .public) error=\(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    /// A queued request can outlive a change of repository access or visibility.
+    private func allowsRefresh(owner: String, name: String) async throws -> Bool {
+        guard let known = try await repoRepository?.findByOwnerName(owner: owner, name: name) else { return true }
+        return ProjectPrivacyPolicy.allowsPublicService(for: known)
     }
 
     private func drainRefreshQueue() {

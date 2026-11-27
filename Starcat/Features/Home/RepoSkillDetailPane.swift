@@ -16,6 +16,7 @@ struct RepoSkillDetailPane: View {
     @Binding var isPreviewExpanded: Bool
     @Binding var isInspectorPresented: Bool
     @Binding var previewedFile: RepoSkillFile?
+    @Binding var evaluationItem: SkillEvaluationPanelItem?
 
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @Environment(\.colorScheme) private var colorScheme
@@ -39,7 +40,6 @@ struct RepoSkillDetailPane: View {
     @State private var installationIssueToast: String?
     @State private var aiInstallToast: String?
     @State private var aiInstallToastRevision = 0
-    @State private var evaluationItem: SkillEvaluationPanelItem?
     @State private var evaluationTask: SkillEvaluationPanelTaskLink?
 
     /// 只共享翻译服务与设置；窗口拥有自己的 VM，翻译 Skill 不会打断主窗口的 README。
@@ -48,7 +48,8 @@ struct RepoSkillDetailPane: View {
         translationService: any ReadmeTranslationServiceProtocol,
         tab: Binding<Tab>,
         isPreviewExpanded: Binding<Bool>, isInspectorPresented: Binding<Bool>,
-        previewedFile: Binding<RepoSkillFile?>
+        previewedFile: Binding<RepoSkillFile?>,
+        evaluationItem: Binding<SkillEvaluationPanelItem?>
     ) {
         self.skill = skill
         self.session = session
@@ -56,6 +57,7 @@ struct RepoSkillDetailPane: View {
         _isPreviewExpanded = isPreviewExpanded
         _isInspectorPresented = isInspectorPresented
         _previewedFile = previewedFile
+        _evaluationItem = evaluationItem
         _translationVM = State(initialValue: ReadmeTranslationViewModel(service: translationService))
     }
 
@@ -182,7 +184,12 @@ struct RepoSkillDetailPane: View {
         .overlay {
             // 仓库阅读区已由 AppKit sheet 承载，评估借用当前栏的尺寸与注入环境。
             if let evaluationItem {
-                SkillEvaluationPanel(items: [evaluationItem], service: dependencies.skillEvaluation, rememberedTask: $evaluationTask) {
+                SkillEvaluationPanel(
+                    items: [evaluationItem],
+                    service: dependencies.skillEvaluation,
+                    rememberedTask: $evaluationTask,
+                    allowsEscapeShortcut: !isInspectorPresented
+                ) {
                     self.evaluationItem = nil
                 }
                 .transition(.opacity)

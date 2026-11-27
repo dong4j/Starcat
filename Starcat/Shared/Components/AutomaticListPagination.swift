@@ -50,11 +50,32 @@ enum ListPaginationPolicy {
     }
 }
 
+/// 只记最近查询的展开上限。列表回切按当前来源重建这些行，位置恢复不依赖缓存整页对象。
+struct RepoCardPageWindows<Query: Hashable> {
+    private var limits: [Query: Int] = [:]
+    private var order: [Query] = []
+
+    subscript(query: Query) -> Int { limits[query] ?? ListPaginationPolicy.repoCardPageSize }
+
+    mutating func remember(_ limit: Int, for query: Query) {
+        limits[query] = max(self[query], limit)
+        order.removeAll { $0 == query }
+        order.append(query)
+        if order.count > 24 { limits[order.removeFirst()] = nil }
+    }
+}
+
 struct RepoCardPaginationPage: Equatable, Sendable {
     let identity: String
     let visibleItemCount: Int
     let loadedItemCount: Int
     let hasMore: Bool
+    var position = 0
+    var sourceRevision = 0
+}
+
+enum RepoCardAppendStatus: Equatable {
+    case idle, loading, failed
 }
 
 /// 中栏列表内同一页可能有多个尾部行同时可见。共享一个请求闸门，首个回调消费当前页，其余回调等待新快照。
@@ -62,16 +83,19 @@ struct RepoCardPaginationPage: Equatable, Sendable {
 final class RepoCardPaginationGate {
     private(set) var page: RepoCardPaginationPage?
     private var isLoading = false
+    private var allowsAutomaticRequest = true
     private var didRequestPage = false
+    private var retryingPage: RepoCardPaginationPage?
 
-    func update(_ page: RepoCardPaginationPage?, isLoading: Bool) {
+    func update(_ page: RepoCardPaginationPage?, isLoading: Bool, allowsAutomaticRequest: Bool = true) {
         if self.page != page { didRequestPage = false }
         self.page = page
         self.isLoading = isLoading
+        self.allowsAutomaticRequest = allowsAutomaticRequest
     }
 
     func claim(_ page: RepoCardPaginationPage, appearingIndex: Int?) -> Bool {
-        guard self.page == page, !isLoading, !didRequestPage else { return false }
+        guard self.page == page, allowsAutomaticRequest, !isLoading, !didRequestPage else { return false }
         if let appearingIndex {
             guard ListPaginationPolicy.shouldPrefetch(
                 appearingIndex: appearingIndex, itemCount: page.visibleItemCount, hasMore: page.hasMore
@@ -83,6 +107,18 @@ final class RepoCardPaginationGate {
         }
         didRequestPage = true
         return true
+    }
+
+    /// 失败保留页位置。明确点击可重试同一页，滚动仍使用一次性自动闸门。
+    func claimRetry(_ page: RepoCardPaginationPage) -> Bool {
+        guard self.page == page, page.hasMore, !isLoading, retryingPage != page else { return false }
+        retryingPage = page
+        didRequestPage = true
+        return true
+    }
+
+    func finishRetry(_ page: RepoCardPaginationPage) {
+        if retryingPage == page { retryingPage = nil }
     }
 }
 
@@ -116,27 +152,58 @@ private struct RepoCardPaginationContainer: ViewModifier {
     let page: RepoCardPaginationPage
     let isLoading: Bool
     let fillsFilteredWindow: Bool
+    let appendStatus: RepoCardAppendStatus
     let action: @MainActor () async -> Void
+    @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var gate = RepoCardPaginationGate()
 
     private struct Inputs: Equatable {
         let page: RepoCardPaginationPage
         let isLoading: Bool
+        let appendStatus: RepoCardAppendStatus
     }
 
     func body(content: Content) -> some View {
-        let context = RepoCardPaginationContext(page: page, isLoading: isLoading, gate: gate, action: action)
+        let allowsAutomaticRequest = !isLoading && appendStatus != .failed
+        let context = RepoCardPaginationContext(page: page, isLoading: !allowsAutomaticRequest, gate: gate, action: action)
         content
             .environment(\.repoCardPaginationContext, context)
-            .onChange(of: Inputs(page: page, isLoading: isLoading), initial: true) { _, state in
-                gate.update(state.page, isLoading: state.isLoading)
-                if fillsFilteredWindow, !isLoading, ListPaginationPolicy.shouldFillVisibleWindow(
+            .onChange(of: Inputs(page: page, isLoading: isLoading, appendStatus: appendStatus), initial: true) { _, state in
+                gate.update(state.page, isLoading: state.isLoading, allowsAutomaticRequest: state.appendStatus != .failed)
+                if fillsFilteredWindow, allowsAutomaticRequest, ListPaginationPolicy.shouldFillVisibleWindow(
                     visibleItemCount: page.visibleItemCount, hasMore: page.hasMore
                 ) {
                     context.request(appearingIndex: nil)
                 }
             }
             .onDisappear { gate.update(nil, isLoading: false) }
+            .overlay(alignment: .bottomTrailing) {
+                // 反馈固定在视口边缘，出现和收起都不参与原生列表的文档高度。
+                if appendStatus != .idle, page.hasMore {
+                    Group {
+                        if appendStatus == .failed {
+                            Button("action.retry") {
+                                Task {
+                                    guard gate.claimRetry(page) else { return }
+                                    await action()
+                                    gate.finishRetry(page)
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(isLoading)
+                        } else if reduceMotion {
+                            Image(systemName: "hourglass")
+                                .accessibilityLabel(Text("repo.recommendations.loadingMore"))
+                        } else {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                    }
+                    .padding(8)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(12)
+                }
+            }
     }
 }
 
@@ -317,15 +384,20 @@ extension View {
         isLoading: Bool,
         identity: String,
         fillsFilteredWindow: Bool = false,
+        position: Int = 0,
+        sourceRevision: Int = 0,
+        appendStatus: RepoCardAppendStatus = .idle,
         action: @escaping @MainActor () async -> Void
     ) -> some View {
         modifier(RepoCardPaginationContainer(
             page: RepoCardPaginationPage(
                 identity: identity, visibleItemCount: visibleItemCount,
-                loadedItemCount: loadedItemCount, hasMore: hasMore
+                loadedItemCount: loadedItemCount, hasMore: hasMore,
+                position: position, sourceRevision: sourceRevision
             ),
             isLoading: isLoading,
             fillsFilteredWindow: fillsFilteredWindow,
+            appendStatus: appendStatus,
             action: action
         ))
     }

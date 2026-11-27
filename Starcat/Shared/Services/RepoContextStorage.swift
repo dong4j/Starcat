@@ -829,8 +829,8 @@ final class RepoContextStorage {
                     for project in sourceProjects {
                         let target = projectDirectory(
                             root: destinationRoot,
-                            owner: project.metadata.owner,
-                            repo: project.metadata.repo
+                            owner: project.directoryURL.deletingLastPathComponent().lastPathComponent,
+                            repo: project.directoryURL.lastPathComponent
                         )
                         let temporary = target
                             .deletingLastPathComponent()

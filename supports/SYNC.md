@@ -92,6 +92,8 @@ cd supports
 
 ### 新增独立仓库登记
 
+`starcat-atlas/` 在本地独立 `main` 上开发，Raw 和私有缓存留在本机。现阶段没有远端，`clone-all.sh` 中暂未加入 URL；远端建立后再补登记。
+
 `starcat-ai-events/` 已于 2026-11-06 从本地 MVP 改名，远端
 `starcat-app/starcat-ai-events` 为 Private。独立 `starcat-ai-events-api/` 仅聚合部署。
 两项目需组织授权访问；不把 Private 仓宣传为匿名可 clone 的公开服务。

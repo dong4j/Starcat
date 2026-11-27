@@ -2,11 +2,7 @@
 //  SmartCollectionMultiSelectField.swift
 //  Starcat
 //
-//  智能集合规则编辑器用的 Popover 多选字段。
-//
-//  **为什么不用 Menu + Button**：
-//  SwiftUI `Menu` 点任意项后会立刻 dismiss，多选必须反复打开下拉 —— 反人类。
-//  `Popover + Toggle` 可连续勾选，点外部或 Esc 才关闭（与 SearchCenter 内容类型字段一致）。
+//  原生按钮与可搜索的多选 Popover，供语言、标签和健康等级复用。
 //
 
 import SwiftUI
@@ -16,151 +12,106 @@ struct SmartCollectionMultiSelectOption: Identifiable, Hashable, Sendable {
     let label: String
 }
 
-/// Popover 多选：语言 / 标签等长列表。
+/// 使用复选框让每次勾选即时写入草稿，用户可以在同一次打开时连续选择。
 struct SmartCollectionMultiSelectField: View {
     let titleKey: LocalizedStringKey
-    var showsInlineTitle: Bool = true
     @Binding var selectedIDs: [String]
     let options: [SmartCollectionMultiSelectOption]
 
+    @Environment(\.starcatInterfaceScale) private var interfaceScale
+    @FocusState private var searchFocused: Bool
     @State private var isPresented = false
+    @State private var search = ""
 
     var body: some View {
-        if showsInlineTitle {
-            HStack(alignment: .center, spacing: 12) {
-                Text(titleKey)
-                    .font(.callout)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                popoverButton
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-        } else {
-            popoverButton
-        }
-    }
-
-    private var popoverButton: some View {
         Button {
+            search = ""
             isPresented.toggle()
         } label: {
-            fieldLabel
+            HStack(spacing: 6) {
+                Text(verbatim: displayText)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(interfaceScale.font(.captionSmall, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+        .buttonStyle(.bordered)
+        .accessibilityLabel(Text(titleKey))
+        .accessibilityValue(Text(verbatim: displayText))
+        .help(displayText)
+        .popover(isPresented: $isPresented) {
             selectionPopover
                 .appLocaleEnvironment()
         }
     }
 
-    private var fieldLabel: some View {
-        HStack(spacing: 6) {
-            Text(displayText)
-                .font(.system(size: 12))
-                .foregroundStyle(selectedIDs.isEmpty ? .secondary : .primary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(Color(nsColor: .textBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
-        )
-        .contentShape(Rectangle())
-    }
-
     private var selectionPopover: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                if options.isEmpty {
-                    Text("smartCollections.editor.multiSelect.emptyOptions")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
-                        Toggle(option.label, isOn: toggleBinding(for: option.id))
-                            .padding(5)
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = query.isEmpty ? options : options.filter { $0.label.localizedStandardContains(query) }
+        return VStack(alignment: .leading, spacing: 8) {
+            if !options.isEmpty {
+                TextField("smartCollections.editor.compact.findOption", text: $search)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($searchFocused)
+            }
+            if matches.isEmpty {
+                Text(options.isEmpty
+                     ? "smartCollections.editor.multiSelect.emptyOptions"
+                     : "smartCollections.editor.compact.noResults")
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 6)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(matches.enumerated()), id: \.element.id) { index, option in
+                            Toggle(isOn: selection(for: option.id)) {
+                                Text(verbatim: option.label)
+                            }
+                            .toggleStyle(.checkbox)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .listRowSurface(index: index, isSelected: selectedIDs.contains(option.id))
+                        }
                     }
                 }
+                .frame(height: min(CGFloat(matches.count) * 30, 228) * interfaceScale.multiplier)
             }
-            .padding(14)
+            if !selectedIDs.isEmpty {
+                Divider()
+                Button("smartCollections.editor.multiSelect.none") {
+                    selectedIDs.removeAll()
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
-        .frame(maxHeight: 280)
+        .font(interfaceScale.font(.body))
+        .padding(12)
+        .frame(width: 284)
+        .defaultFocus($searchFocused, true)
     }
 
     private var displayText: String {
-        if selectedIDs.isEmpty {
+        guard !selectedIDs.isEmpty else {
             return String.l10n("smartCollections.editor.multiSelect.none")
         }
-        let labelMap = Dictionary(uniqueKeysWithValues: options.map { ($0.id, $0.label) })
-        let labels = selectedIDs.compactMap { labelMap[$0] ?? $0 }
-        return labels.joined(separator: String.l10n("smartCollections.rule.listSeparator"))
+        let labels = Dictionary(uniqueKeysWithValues: options.map { ($0.id, $0.label) })
+        return selectedIDs.map { labels[$0] ?? $0 }
+            .joined(separator: String.l10n("smartCollections.rule.listSeparator"))
     }
 
-    private func toggleBinding(for id: String) -> Binding<Bool> {
+    private func selection(for id: String) -> Binding<Bool> {
         Binding(
             get: { selectedIDs.contains(id) },
             set: { isOn in
-                if isOn {
-                    if !selectedIDs.contains(id) {
-                        selectedIDs.append(id)
-                    }
-                } else {
+                if isOn, !selectedIDs.contains(id) {
+                    selectedIDs.append(id)
+                } else if !isOn {
                     selectedIDs.removeAll { $0 == id }
-                }
-            }
-        )
-    }
-}
-
-/// 健康度 A–E：仅 5 档，用 macOS `.button` Toggle 横排，无需下拉。
-///
-/// 布局与 `FormRow` 一致（label 左 / 控件右，整行铺满），不再用 `LabeledContent` 以避免内容居中。
-struct SmartCollectionGradePicker: View {
-    @Binding var selectedGrades: [String]
-
-    private static let grades = ["A", "B", "C", "D", "E"]
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text("smartCollections.editor.healthGrades")
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 6) {
-                ForEach(Self.grades, id: \.self) { grade in
-                    Toggle(grade, isOn: gradeBinding(grade))
-                        .toggleStyle(.button)
-                        .controlSize(.small)
-                }
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-    }
-
-    private func gradeBinding(_ grade: String) -> Binding<Bool> {
-        Binding(
-            get: { selectedGrades.contains(grade) },
-            set: { isOn in
-                if isOn {
-                    if !selectedGrades.contains(grade) {
-                        selectedGrades.append(grade)
-                    }
-                } else {
-                    selectedGrades.removeAll { $0 == grade }
                 }
             }
         )

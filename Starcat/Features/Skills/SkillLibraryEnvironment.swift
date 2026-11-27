@@ -24,6 +24,7 @@ final class SkillLibraryEnvironment {
     let updates: SkillUpdateService
     let contentUpdates: SkillContentUpdateService
     let batchUpdates: SkillBatchUpdateService
+    let repositoryDeployment: SkillRepositoryDeployment
     private weak var viewModel: SkillWorkspaceViewModel?
     private let scan: Scanner
     private let roots: Roots
@@ -65,8 +66,14 @@ final class SkillLibraryEnvironment {
             updateRequests: updateRequests
         )
         self.imports = imports
-        let assignments = try SkillAssignmentCoordinator(store: store, operations: operations, distributionGate: distributionGate)
+        let assignments = try SkillAssignmentCoordinator(store: store, operations: operations, imports: imports, distributionGate: distributionGate)
         self.assignments = assignments
+        self.repositoryDeployment = SkillRepositoryDeployment(
+            store: store, imports: imports, assignments: assignments, scanner: scanner,
+            externalRoots: SkillAgentProfile.externalRoots(home: home, environment: environment).map {
+                SkillLibraryRoot(configuredPath: $0, agentIDs: [], scope: .external)
+            }
+        )
         self.removals = try SkillRemovalCoordinator(
             store: store, operations: operations, assignments: assignments, distributionGate: distributionGate
         )
@@ -170,7 +177,7 @@ final class SkillLibraryEnvironment {
             guard accepts(run) else { return }
             let cached = try await store.snapshot()
             guard accepts(run) else { return }
-            viewModel?.applySnapshot(cached.workspaceItems, state: .loading)
+            if viewModel?.items.isEmpty == true { viewModel?.applySnapshot(cached.workspaceItems, state: .loading) }
             let configured = await roots(cached.roots)
             guard accepts(run) else { return }
             let generation = await store.beginScan()
@@ -216,7 +223,11 @@ final class SkillLibraryEnvironment {
             let state: SkillWorkspaceLoadState = if problems.isEmpty { .ready }
                 else if snapshot.entries.isEmpty { .failed(problems.joined(separator: "\n")) }
                 else { .partial(problems.joined(separator: "\n")) }
-            viewModel?.applySnapshot(snapshot.workspaceItems, state: state)
+            let targets = try await assignments.targets()
+            let observations = await assignments.observations(for: snapshot.assignments)
+            let items = await snapshot.workspaceItems(for: targets, paths: store.paths)
+            guard accepts(run) else { return }
+            viewModel?.applySnapshot(items, state: state, targets: targets, observations: observations, roots: snapshot.roots)
         } catch {
             if accepts(run) { viewModel?.setLoadState(.failed(error.localizedDescription)) }
         }
@@ -244,6 +255,73 @@ final class SkillLibraryEnvironment {
 }
 
 extension SkillLibrarySnapshot {
+    /// 每轮只列一次各目标的直接子项。仅当同名入口与本体路径不同时才读取文件比较，
+    /// 结果随快照发布，滚动列表和打开分配表不会触发逐单元格磁盘访问。
+    @concurrent
+    func workspaceItems(for targets: [SkillAssignmentTarget], paths: SkillLibraryPaths) async -> [SkillLibraryItem] {
+        var items = workspaceItems
+        let repeatedNames = Set(Dictionary(grouping: items, by: \.name).filter { $0.value.count > 1 }.keys)
+        var occupied: [String: [(targetID: String, url: URL)]] = [:]
+        for target in targets {
+            let root = URL(fileURLWithPath: target.resolvedParent, isDirectory: true)
+            for child in (try? FileManager.default.contentsOfDirectory(
+                at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+            )) ?? [] {
+                occupied[child.lastPathComponent, default: []].append((target.id, child))
+            }
+        }
+        var fingerprints: [String: SkillDirectoryFingerprint] = [:]
+        var unreadablePaths: Set<String> = []
+        var contentDigests: [String: String] = [:]
+        func fingerprint(_ path: String) async -> SkillDirectoryFingerprint? {
+            if let known = fingerprints[path] { return known }
+            guard !unreadablePaths.contains(path) else { return nil }
+            let value = try? await SkillFilePrimitives.fingerprint(URL(fileURLWithPath: path))
+            if let value { fingerprints[path] = value }
+            else { unreadablePaths.insert(path) }
+            return value
+        }
+        let owned = Dictionary(grouping: assignments, by: \.entryID)
+        for index in items.indices {
+            guard !Task.isCancelled else { break }
+            let item = items[index]
+            let present = item.locations.filter { $0.state == .present }
+            let entryDirectory = paths.entryDirectory(item.id)
+            let source: String?
+            if item.managementKind == .managed {
+                source = entryDirectory.appendingPathComponent("content").appendingPathComponent(item.name).path
+                items[index].hasRollback = SkillFilePrimitives.exists(entryDirectory.appendingPathComponent("rollback.json"))
+            } else {
+                source = present.first?.resolvedPath
+            }
+            guard let source else { continue }
+            if repeatedNames.contains(item.name) {
+                if let cached = contentDigests[source] {
+                    items[index].verifiedContentDigest = cached
+                } else if let content = await fingerprint(source),
+                          let digest = try? content.groupingDigest(at: URL(fileURLWithPath: source)) {
+                    items[index].verifiedContentDigest = digest
+                    contentDigests[source] = digest
+                }
+            }
+            guard let candidates = occupied[item.name] else { continue }
+            let ownTargets = Set(owned[item.id, default: []].map(\.target.id))
+            let ownPaths = Set(present.map { $0.physicalEntry ?? $0.path })
+            for candidate in candidates where !ownTargets.contains(candidate.targetID) && !ownPaths.contains(candidate.url.path) {
+                let path = candidate.url.resolvingSymlinksInPath().standardizedFileURL.path
+                if source == path {
+                    items[index].otherTargets[candidate.targetID] = .matching
+                } else if let expected = await fingerprint(source), let actual = await fingerprint(path),
+                          actual.matchesContent(of: expected, installedAt: URL(fileURLWithPath: path)) {
+                    items[index].otherTargets[candidate.targetID] = .matching
+                } else {
+                    items[index].otherTargets[candidate.targetID] = .conflicting
+                }
+            }
+        }
+        return items
+    }
+
     /// 先按关系 ID 建索引再投影，避免列表每一行分别查询数据库或重复遍历全库。
     var workspaceItems: [SkillLibraryItem] {
         let rootsByID = Dictionary(uniqueKeysWithValues: roots.map { ($0.id, $0) })
@@ -264,10 +342,20 @@ extension SkillLibrarySnapshot {
                 managementKind: entry.managementKind,
                 source: source.map { [$0.canonicalLocator, $0.subdirectory].filter { !$0.isEmpty }.joined(separator: "/") },
                 locations: found.map { location in
-                    SkillLibraryLocationSummary(
+                    let root = rootsByID[location.rootID]
+                    let physicalEntry = root.flatMap { root -> String? in
+                        guard let resolved = root.resolvedPath,
+                              location.lexicalPath.hasPrefix(root.configuredPath + "/")
+                        else { return nil }
+                        return resolved + location.lexicalPath.dropFirst(root.configuredPath.count)
+                    }
+                    return SkillLibraryLocationSummary(
                         path: location.lexicalPath,
-                        agentNames: (rootsByID[location.rootID]?.agentIDs ?? []).map(SkillAgentProfile.displayName),
-                        resolvedPath: location.resolvedPath, state: location.scanState
+                        agentNames: (root?.agentIDs ?? []).map(SkillAgentProfile.displayName),
+                        resolvedPath: location.resolvedPath, state: location.scanState, kind: location.kind,
+                        physicalEntry: physicalEntry,
+                        libraryName: root.flatMap { SkillAgentProfile.managerName(at: $0) },
+                        isManagedRoot: root?.scope == .managed
                     )
                 },
                 diagnostic: diagnostics.isEmpty ? nil : diagnostics.joined(separator: "\n"),

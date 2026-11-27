@@ -227,6 +227,33 @@ struct LocalSkillScannerTests {
         #expect(second.map(\.id) == first.map(\.id))
     }
 
+    @Test("两个第三方库只读发现，独立内容与多个 Agent 的链接分别显示")
+    func discoversExternalLibraries() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        try fixture.skill(".cc-switch/skills/tdd", name: "tdd")
+        try fixture.skill("xdg/magpie/library/skills/tdd", name: "tdd")
+        for parent in [".agents/skills", ".claude/skills"] {
+            try fixture.directory(parent)
+            try FileManager.default.createSymbolicLink(
+                at: fixture.url(parent + "/tdd"), withDestinationURL: fixture.url("xdg/magpie/library/skills/tdd")
+            )
+        }
+        let store = try fixture.store()
+        let roots = SkillAgentProfile.roots(
+            home: fixture.base, environment: ["XDG_CONFIG_HOME": fixture.url("xdg").path],
+            detectedPresets: [.codex, .claudeCode], previous: [], managed: store.paths.managed
+        )
+        #expect(roots.filter { $0.scope == .external }.allSatisfy { $0.agentIDs.isEmpty })
+        let updated = try await scan(roots, store: store)
+        #expect(try await store.apply(updated))
+        let items = try await store.snapshot().workspaceItems
+        #expect(items.count == 2)
+        let magpie = try #require(items.first { $0.externalLibraries == ["Magpie"] })
+        #expect(magpie.locations.count == 3 && magpie.coveredAgents.count == 2)
+        #expect(items.first(where: { $0.externalLibraries == ["CC Switch"] })?.coveredAgents.isEmpty == true)
+    }
+
     private func scan(
         _ roots: [SkillLibraryRoot], store: SkillLibraryStore, limits: SkillScanLimits = SkillScanLimits()
     ) async throws -> SkillScanReport {

@@ -48,8 +48,8 @@ protocol CodeFlowArchiveDownloading: Sendable {
 }
 
 protocol CodeFlowGitHubProviding: Sendable {
-    func branches(owner: String, repo: String) async throws -> [CodeFlowBranch]
-    func branch(owner: String, repo: String, name: String) async throws -> CodeFlowBranch
+    func branches(repo: Repo) async throws -> [CodeFlowBranch]
+    func branch(repo: Repo, name: String) async throws -> CodeFlowBranch
 }
 
 /// CodeFlow 使用独立轻量请求器，避免扩大 GitHubAPIClientProtocol 后让全部测试 mock 跟着改。
@@ -71,11 +71,11 @@ struct URLSessionCodeFlowGitHubClient: CodeFlowArchiveDownloading, CodeFlowGitHu
         self.tokenProvider = tokenProvider
     }
 
-    func branches(owner: String, repo: String) async throws -> [CodeFlowBranch] {
+    func branches(repo: Repo) async throws -> [CodeFlowBranch] {
         var page = 1
         var result: [CodeFlowBranch] = []
         while true {
-            let url = try apiURL(owner: owner, repo: repo, suffix: "branches", queryItems: [
+            let url = try apiURL(repo: repo, suffix: "branches", queryItems: [
                 URLQueryItem(name: "per_page", value: "100"),
                 URLQueryItem(name: "page", value: String(page))
             ])
@@ -91,9 +91,9 @@ struct URLSessionCodeFlowGitHubClient: CodeFlowArchiveDownloading, CodeFlowGitHu
         return result
     }
 
-    func branch(owner: String, repo: String, name: String) async throws -> CodeFlowBranch {
+    func branch(repo: Repo, name: String) async throws -> CodeFlowBranch {
         let encodedBranch = Self.encodePathComponent(name)
-        let url = try apiURL(owner: owner, repo: repo, suffix: "branches/\(encodedBranch)")
+        let url = try apiURL(repo: repo, suffix: "branches/\(encodedBranch)")
         let (data, response) = try await request(url: url)
         if response.statusCode == 404 { throw CodeFlowError.branchNotFound(name) }
         guard (200...299).contains(response.statusCode) else {
@@ -122,16 +122,20 @@ struct URLSessionCodeFlowGitHubClient: CodeFlowArchiveDownloading, CodeFlowGitHu
     }
 
     private func apiURL(
-        owner: String,
-        repo: String,
+        repo: Repo,
         suffix: String,
         queryItems: [URLQueryItem] = []
     ) throws -> URL {
         var components = URLComponents(string: "https://api.github.com")!
-        components.percentEncodedPath = "/repos/\(Self.encodePathComponent(owner))/\(Self.encodePathComponent(repo))/\(suffix)"
+        components.percentEncodedPath = "\(Self.repositoryPath(repo))/\(suffix)"
         components.queryItems = queryItems.isEmpty ? nil : queryItems
         guard let url = components.url else { throw CodeFlowError.invalidGitHubURL }
         return url
+    }
+
+    /// 已解析的仓库只按 GitHub ID 取资源。外部来源没有 ID 的临时条目继续按名称解析。
+    static func repositoryPath(_ repo: Repo) -> String {
+        repo.id > 0 ? "/repositories/\(repo.id)" : "/repos/\(encodePathComponent(repo.owner))/\(encodePathComponent(repo.name))"
     }
 
     /// 分支名允许包含 `/`，必须按单个 path component 编码，不能直接拼进 URL path。
@@ -226,7 +230,7 @@ struct CodeFlowRunner {
         guard html.contains(token) else { throw CodeFlowError.invalidTemplate }
         html = html.replacingOccurrences(of: token, with: archiveData.base64EncodedString())
 
-        let storedGenerationCount = try storage.existingProject(owner: repo.owner, name: repo.name)?
+        let storedGenerationCount = try storage.existingProject(owner: repo.localStorageAddress.owner, name: repo.localStorageAddress.name, repositoryID: repo.id)?
             .metadata.generation.generationCount
         let previousCount = previousGenerationCount ?? storedGenerationCount ?? 0
         let finishedAt = Date()
@@ -262,11 +266,11 @@ struct CodeFlowRunner {
                 integrationVersion: 1
             )
         )
-        return try storage.write(pageHTML: html, metadata: metadata, owner: repo.owner, name: repo.name)
+        return try storage.write(pageHTML: html, metadata: metadata, owner: repo.localStorageAddress.owner, name: repo.localStorageAddress.name)
     }
 
-    func existingProject(owner: String, name: String) throws -> CodeFlowStoredProject? {
-        try storage.existingProject(owner: owner, name: name)
+    func existingProject(owner: String, name: String, repositoryID: Int64? = nil) throws -> CodeFlowStoredProject? {
+        try storage.existingProject(owner: owner, name: name, repositoryID: repositoryID)
     }
 
     func deleteVisualization(owner: String, name: String) throws {
@@ -292,7 +296,8 @@ struct CodeFlowRunner {
             lastExecution: .init(startedAt: startedAt, finishedAt: Date(), steps: steps),
             generator: old.generator
         )
-        return try storage.updateMetadata(metadata, owner: old.repository.owner, name: old.repository.name)
+        return try storage.updateMetadata(metadata, owner: project.directoryURL.deletingLastPathComponent().lastPathComponent,
+                                          name: project.directoryURL.lastPathComponent)
     }
 
     func archiveFileURL(owner: String, name: String, commitSHA: String) throws -> URL {

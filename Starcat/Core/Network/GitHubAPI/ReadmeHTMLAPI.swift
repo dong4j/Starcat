@@ -17,6 +17,17 @@ import Foundation
 
 extension GitHubAPIClient {
 
+    /// Use the stable ID when attaching content to an existing local repository row.
+    func repositoryReadme(
+        for repo: Repo, markdown: Bool, ifNoneMatch: String?, ifModifiedSince: String?, requestTimeout: TimeInterval?
+    ) async throws -> BytesResponse {
+        try await getBytes(
+            path: "/repositories/\(repo.id)/readme",
+            accept: markdown ? "application/vnd.github.raw" : "application/vnd.github.html",
+            ifNoneMatch: ifNoneMatch, ifModifiedSince: ifModifiedSince, requestTimeout: requestTimeout
+        )
+    }
+
     /// 拉取 README HTML 片段。
     /// 详细 doc 见 `GitHubAPIClientProtocol.readmeHTML(...)`。
     func readmeHTML(

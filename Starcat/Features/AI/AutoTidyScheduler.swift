@@ -356,8 +356,8 @@ final class AutoTidyScheduler {
                     offset: 0
                 )
                 : []
-            untagged = try await untaggedResult
-            ungrouped = try await ungroupedResult
+            untagged = try await untaggedResult.filter { $0.accessState == .accessible }
+            ungrouped = try await ungroupedResult.filter { $0.accessState == .accessible }
         } catch {
             AppLog.ai.error("[autoTidy] load candidate repos failed: \(error.localizedDescription, privacy: .public)")
             return

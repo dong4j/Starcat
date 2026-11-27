@@ -456,11 +456,7 @@ final class ReadmeViewModel {
             defer { self.isRefreshing = false }
             var didTrackReadmeOpened = false
 
-            // 第一阶段：读本地缓存
-            //
-            // HOM-201 P0-1（2026-06-14）：传 repo 而非 repoId,让 ReadmeAPI 在 manage 表
-            // 未命中时兜底查 `trending_readmes`（按 fullName）并 promote 到 manage 表
-            // ——用户在 trending 详情读过 README + star + 切到 manage 详情时零网络复用。
+            // 第一阶段读 ID 关联的本地缓存，离线和仓库不可访问时仍可阅读。
             let cached: Readme?
             do {
                 cached = try await selectedAPI?.cachedReadme(for: repo)
@@ -569,7 +565,7 @@ final class ReadmeViewModel {
 
             case .notFound:
                 self.availability.markNotFound(repoId: requestedId)
-                self.state = .empty
+                if !hasUsableCache { self.state = .empty }
 
             case .failed(let error):
                 // 未登录被 GitHub 拒绝（匿名配额耗尽 403→rateLimited / 401 / clientError 403）→ 引导登录

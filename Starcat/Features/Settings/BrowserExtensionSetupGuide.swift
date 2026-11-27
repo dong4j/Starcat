@@ -56,6 +56,7 @@ struct BrowserExtensionSetupGuide: View {
                     .foregroundStyle(.primary)
                 Spacer(minLength: 12)
                 SheetCloseButton { dismiss() }
+                    .keyboardShortcut(.cancelAction)
             }
 
             Text(browser.instructionsKey)

@@ -152,16 +152,28 @@ private struct RecommendationEvidenceHeader: View {
         }
     }
 
+    /// 固定图标宽度，切换反馈时不会挤动展开箭头。
     @ViewBuilder
     private var feedbackButton: some View {
-        if entry.feedback(starredIDs: dependencies.starredRegistry.ids) == .dismissed {
-            Button("recommendations.history.restore") {
-                Task { await dependencies.dailyRecommendationStore.restoreInterest(entry.id) }
+        let isDismissed = entry.feedback(starredIDs: dependencies.starredRegistry.ids) == .dismissed
+        if isDismissed || !dependencies.starredRegistry.contains(ghRepoId: entry.id) {
+            let title = isDismissed
+                ? Text("recommendations.history.restore")
+                : Text("recommendations.history.dismissed")
+            Button {
+                Task {
+                    if isDismissed {
+                        await dependencies.dailyRecommendationStore.restoreInterest(entry.id)
+                    } else {
+                        await dependencies.dailyRecommendationStore.dismiss(entry.id)
+                    }
+                }
+            } label: {
+                Image(systemName: isDismissed ? "heart.fill" : "heart.slash")
+                    .frame(width: 20)
             }
-        } else if !dependencies.starredRegistry.contains(ghRepoId: entry.id) {
-            Button("recommendations.history.dismissed") {
-                Task { await dependencies.dailyRecommendationStore.dismiss(entry.id) }
-            }
+            .help(title)
+            .accessibilityLabel(title)
         }
     }
 }
@@ -181,7 +193,11 @@ struct RecommendationEvidenceText: View {
             content: Self.attributedContent(
                 markdown: markdown,
                 avatars: avatars,
-                fontSize: MarkdownTypography.bodyFontSize(scale: interfaceScale, adjustment: markdownSettings?.readmeFontSizeAdjustment ?? 0)
+                fontSize: MarkdownTypography.bodyFontSize(
+                    scale: interfaceScale,
+                    adjustment: markdownSettings?.readmeFontSizeAdjustment ?? 0,
+                    baseline: .compact
+                )
             ),
             onOpen: { openURL($0) }
         )

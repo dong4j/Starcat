@@ -9,12 +9,15 @@
 import AppKit
 import SwiftUI
 
-/// 使用原生 Sidebar 与内容分栏承载列表和阅读区，复用 Starcat 的窗口与栏宽偏好。
+private enum SkillWorkspacePage { case library, comparison, scan, market }
+
+/// 两条原生分隔条用于导航、目录与阅读区，复用 Starcat 的窗口与栏宽偏好。
 struct SkillWorkspaceView: View {
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @Bindable var viewModel: SkillWorkspaceViewModel
     @Bindable var chromeState: WorkspaceChromeState
     @State private var columnWidths: WorkspaceColumnWidthPersistence
+    @State private var page = SkillWorkspacePage.library
 
     /// 测试注入独立栏宽缓存，避免原生布局回归覆盖用户真实偏好。
     init(
@@ -30,38 +33,38 @@ struct SkillWorkspaceView: View {
     }
 
     var body: some View {
-        // 阅读区需要 480–1100pt，属于主内容而非窄 Inspector。两层控制器在宽 Inspector
-        // 下会反复协商 min/max size；用原生 HSplitView 分配内容尺寸，避免这条反馈路径。
-        NavigationSplitView(columnVisibility: WorkspaceColumnVisibility.leftBinding(
-            for: chromeState, reduceMotion: reduceMotion
-        )) {
-            SkillLibrarySidebar(viewModel: viewModel)
-                .navigationSplitViewColumnWidth(
-                    min: columnWidths.layout.left.minimum,
-                    ideal: columnWidths.initialLeftColumnWidth,
-                    max: columnWidths.layout.left.maximum
-                )
-                .background {
-                    GeometryReader { proxy in
-                        Color.clear.onChange(of: proxy.size.width, initial: true) { _, width in
-                            columnWidths.scheduleLeftWidthPersistence(
-                                width, isCollapsed: chromeState.isLeftColumnCollapsed
-                            )
+        // NavigationSplitView 在 macOS 26 自动插入第二条侧栏工具栏。原生分隔条保留
+        // 拖拽与栏宽记忆，顶栏由每列自己提供；系统仍拥有窗口按钮和拖动区域。
+        HSplitView {
+            if !chromeState.isLeftColumnCollapsed {
+                GeometryReader { proxy in
+                    SkillLibrarySidebar(viewModel: viewModel, page: $page, toggleSidebar: toggleSidebar)
+                        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                        .clipped()
+                        .onChange(of: proxy.size.width, initial: true) { _, width in
+                            columnWidths.scheduleLeftWidthPersistence(width, isCollapsed: chromeState.isLeftColumnCollapsed)
                         }
-                    }
                 }
-        } detail: {
+                .frame(minWidth: columnWidths.layout.left.minimum,
+                       idealWidth: columnWidths.leftColumnWidthForPresentation,
+                       maxWidth: columnWidths.layout.left.maximum)
+                .background(SkillColumnWidthRestorer(preferredWidth: columnWidths.leftColumnWidthForPresentation, isSidebar: true))
+                .ignoresSafeArea(.container, edges: .top)
+            }
             HSplitView {
                 GeometryReader { proxy in
-                    SkillLibraryList(viewModel: viewModel)
+                    SkillLibraryList(viewModel: viewModel, chrome: chromeState,
+                                     showComparison: { page = .comparison }, showScan: { page = .scan }, toggleSidebar: toggleSidebar)
                         .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                         .clipped()
                 }
-                .frame(minWidth: 280, idealWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: 274, idealWidth: 364, maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea(.container, edges: .top)
 
-                if chromeState.isRightColumnPresented {
+                if chromeState.isRightColumnPresented || viewModel.batch != nil {
                     GeometryReader { proxy in
-                        SkillDetailView(viewModel: viewModel)
+                        SkillDetailView(viewModel: viewModel, chrome: chromeState, presentsBatch: page == .library,
+                                        showComparison: { page = .comparison })
                             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                             .clipped()
                     }
@@ -80,12 +83,29 @@ struct SkillWorkspaceView: View {
                             }
                         }
                     }
-                    .background(SkillDetailWidthRestorer(
-                        preferredWidth: columnWidths.rightColumnWidthForPresentation
+                    .background(SkillColumnWidthRestorer(
+                        preferredWidth: columnWidths.rightColumnWidthForPresentation, isSidebar: false
                     ))
+                    .ignoresSafeArea(.container, edges: .top)
                 }
             }
             .background(WorkspaceSplitCollapsePolicy(transition: chromeState.columnTransition))
+            .opacity(page == .library ? 1 : 0)
+            .accessibilityHidden(page != .library)
+            .allowsHitTesting(page == .library)
+            .overlay {
+                switch page {
+                case .comparison:
+                    SkillAssignmentMatrix(viewModel: viewModel, sidebarHidden: chromeState.isLeftColumnCollapsed) { page = .library }
+                case .scan, .market:
+                    SkillWorkspaceDirectoryPage(viewModel: viewModel, isMarket: page == .market,
+                                               sidebarHidden: chromeState.isLeftColumnCollapsed) { page = .library }
+                case .library: EmptyView()
+                }
+            }
+            .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.18), value: page)
+            // AppKit 给每个分栏单独创建 hosting view，窗口级设置无法消除这一层的标题栏避让。
+            .ignoresSafeArea(.container, edges: .top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
@@ -96,20 +116,35 @@ struct SkillWorkspaceView: View {
         .onChange(of: chromeState.isRightColumnPresented) { _, _ in
             columnWidths.cancelPendingPersistence()
         }
+        .onChange(of: viewModel.navigation) { _, _ in
+            if viewModel.batch == nil { page = .library }
+        }
+        .onChange(of: viewModel.placementRequestID) { _, _ in
+            if viewModel.batch == nil {
+                page = .library
+                chromeState.isRightColumnPresented = true
+            }
+        }
         .onDisappear {
             columnWidths.persistLastMeasuredWidths()
             columnWidths.cancelPendingPersistence()
         }
     }
+
+    private func toggleSidebar() {
+        WorkspaceColumnVisibility.leftBinding(for: chromeState, reduceMotion: reduceMotion).wrappedValue =
+            chromeState.isLeftColumnCollapsed ? .all : .detailOnly
+    }
 }
 
 /// HSplitView 重新插入阅读栏时可能只采用最小宽度；每次创建只恢复一次有效宽度。
 /// 后续拖动与缩窗交回原生分栏，不把测量结果持续反向绑定到分隔条。
-private struct SkillDetailWidthRestorer: NSViewRepresentable {
+private struct SkillColumnWidthRestorer: NSViewRepresentable {
     let preferredWidth: CGFloat
+    let isSidebar: Bool
 
     func makeNSView(context: Context) -> ProbeView {
-        ProbeView(preferredWidth: preferredWidth)
+        ProbeView(preferredWidth: preferredWidth, isSidebar: isSidebar)
     }
 
     func updateNSView(_ view: ProbeView, context: Context) {}
@@ -117,11 +152,14 @@ private struct SkillDetailWidthRestorer: NSViewRepresentable {
     /// 只沿阅读栏自己的祖先查找内容分栏，不访问其他窗口或替换系统 delegate。
     final class ProbeView: NSView {
         private let preferredWidth: CGFloat
+        private let isSidebar: Bool
         private var didRestoreWidth = false
 
-        init(preferredWidth: CGFloat) {
+        init(preferredWidth: CGFloat, isSidebar: Bool) {
             self.preferredWidth = preferredWidth
+            self.isSidebar = isSidebar
             super.init(frame: .zero)
+            identifier = NSUserInterfaceItemIdentifier(isSidebar ? "skills.sidebarContent" : "skills.readingContent")
         }
 
         required init?(coder: NSCoder) {
@@ -137,10 +175,15 @@ private struct SkillDetailWidthRestorer: NSViewRepresentable {
                 if let split = current as? NSSplitView,
                    split.isVertical, split.arrangedSubviews.count == 2 {
                     didRestoreWidth = true
-                    split.setPosition(
-                        split.bounds.width - preferredWidth - split.dividerThickness,
-                        ofDividerAt: 0
-                    )
+                    split.identifier = NSUserInterfaceItemIdentifier(isSidebar ? "skills.sidebarSplit" : "skills.readingSplit")
+                    // 嵌套分栏先分配外侧，再恢复阅读栏。在 SwiftUI 的首轮 layout 内同步
+                    // 写分隔条，会被稍后同一轮的初始宽度覆盖；之后拖动完全交回 AppKit。
+                    DispatchQueue.main.async { [weak self, weak split] in
+                        guard let self, let split, self.window != nil, split.arrangedSubviews.count == 2 else { return }
+                        split.setPosition(self.isSidebar ? self.preferredWidth :
+                                            split.bounds.width - self.preferredWidth - split.dividerThickness,
+                                          ofDividerAt: 0)
+                    }
                     return
                 }
                 ancestor = current.superview
@@ -155,163 +198,260 @@ private struct SkillDetailWidthRestorer: NSViewRepresentable {
 private struct SkillLibrarySidebar: View {
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @Environment(\.locale) private var locale
+    @Environment(\.starcatReduceMotion) private var reduceMotion
     @Bindable var viewModel: SkillWorkspaceViewModel
+    @Binding var page: SkillWorkspacePage
+    let toggleSidebar: () -> Void
     @Namespace private var selectionSpace
+    @State private var showsMoreAgents = false
+
+    private var sortedAgents: [String] {
+        let preferred = ["Claude Code", "Codex", "Cursor"]
+        return preferred.filter { viewModel.agentNames.contains($0) }
+            + viewModel.agentNames.filter { !preferred.contains($0) }
+    }
+
+    private var primaryAgents: [String] {
+        let base = Array(sortedAgents.prefix(3))
+        if let current = viewModel.currentAgent, !base.contains(current), !showsMoreAgents {
+            return base + [current]
+        }
+        return base
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Label("skills.workspace.title", systemImage: "square.stack.3d.up")
-                .font(interfaceScale.font(.workspaceTitle))
-                .padding(16)
-
-            List(selection: $viewModel.navigation) {
-                Section("skills.workspace.library") {
-                    ForEach(Array(SkillWorkspaceFilter.allCases.enumerated()), id: \.element.id) { index, filter in
-                        HStack {
-                            Label(LocalizedStringKey(filter.titleKey), systemImage: filter.systemImage)
-                            Spacer(minLength: 8)
-                            Text(viewModel.filterCounts[filter, default: 0], format: .number.locale(locale))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                        }
-                        .listRowSurface(
-                            index: index,
-                            isSelected: viewModel.navigation == .library(filter),
-                            selectionNamespace: selectionSpace
-                        )
-                        .tag(SkillWorkspaceNavigation.library(filter))
-                        .listRowBackground(Color.clear)
-                    }
-                }
-                if !viewModel.agentNames.isEmpty {
-                    Section("skills.workspace.agents") {
-                        ForEach(Array(viewModel.agentNames.enumerated()), id: \.element) { index, name in
-                            Label(name, systemImage: "terminal")
-                                .listRowSurface(index: index,
-                                                isSelected: viewModel.navigation == .agent(name),
-                                                selectionNamespace: selectionSpace)
-                                .tag(SkillWorkspaceNavigation.agent(name))
-                                .listRowBackground(Color.clear)
-                        }
-                    }
-                }
-                if !viewModel.sources.isEmpty {
-                    Section("skills.workspace.sources") {
-                        ForEach(Array(viewModel.sources.enumerated()), id: \.element) { index, source in
-                            Label(source, systemImage: "arrow.triangle.branch")
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .listRowSurface(index: index,
-                                                isSelected: viewModel.navigation == .source(source),
-                                                selectionNamespace: selectionSpace)
-                                .tag(SkillWorkspaceNavigation.source(source))
-                                .listRowBackground(Color.clear)
-                        }
-                    }
-                }
+            HStack {
+                Spacer()
+                SkillBarButton(title: "workspace.chrome.hideLeft", symbol: "sidebar.left", action: toggleSidebar)
             }
-            .listStyle(.sidebar)
+            .padding(.trailing, 12)
+            .frame(height: 58)
+
+            Text("skills.workspace.title")
+                .font(interfaceScale.font(.workspaceTitle))
+                .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 25)
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    sectionTitle("skills.workspace.library")
+                    scopeRow(.all, index: 0)
+                    scopeRow(.attention, index: 1)
+                    scopeRow(.updates, index: 2)
+                    if !sortedAgents.isEmpty {
+                        sectionTitle("skills.workspace.agents").padding(.top, 26)
+                        ForEach(Array(primaryAgents.enumerated()), id: \.element) { index, name in
+                            agentRow(name, index: index)
+                        }
+                        if sortedAgents.count > 3 {
+                            Button {
+                                withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78)) {
+                                    showsMoreAgents.toggle()
+                                }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: showsMoreAgents ? "chevron.down" : "chevron.right")
+                                        .frame(width: 18)
+                                    Text(showsMoreAgents ? "githubStarLists.aiGrouping.showLess" : "repo.skills.agents.more")
+                                    Spacer()
+                                }
+                                .font(interfaceScale.font(.body)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 11).frame(height: 34).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).focusEffectDisabled()
+                            if showsMoreAgents {
+                                ForEach(Array(sortedAgents.dropFirst(3).enumerated()), id: \.element) { index, name in
+                                    agentRow(name, index: index + 3)
+                                }
+                            }
+                        }
+                    }
+                    sectionTitle("agent.workspace.section.discovery").padding(.top, 26)
+                    Button {
+                        page = .market
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "storefront").frame(width: 18)
+                            Text("skills.workspace.market.title")
+                            Spacer()
+                        }
+                        .font(interfaceScale.font(.bodyEmphasis))
+                        .padding(.horizontal, 11).frame(height: 34)
+                        .listRowSurface(index: 0, isSelected: page == .market, selectionNamespace: selectionSpace)
+                    }
+                    .buttonStyle(.plain).focusEffectDisabled()
+                    .accessibilityAddTraits(page == .market ? .isSelected : [])
+                }
+                .padding(.horizontal, 10)
+            }
+            .onMoveCommand { direction in
+                guard direction == .up || direction == .down else { return }
+                let scopes: [SkillWorkspaceNavigation] = [.library(.all), .library(.attention), .library(.updates)]
+                let agents = (showsMoreAgents ? sortedAgents : primaryAgents).map(SkillWorkspaceNavigation.agent)
+                let choices = scopes + agents
+                guard !choices.isEmpty else { return }
+                let current = choices.firstIndex(of: viewModel.navigation ?? .library(.all)) ?? 0
+                let next = direction == .down ? min(current + 1, choices.count - 1)
+                    : direction == .up ? max(current - 1, 0) : current
+                page = .library
+                viewModel.navigation = choices[next]
+            }
+            Divider()
+            Button { page = .scan } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "viewfinder").frame(width: 18).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("skills.workspace.scan.title").font(interfaceScale.font(.bodyEmphasis))
+                        HStack(spacing: 4) {
+                            if viewModel.loadState.message != nil {
+                                Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+                                Text("skills.workspace.filter.attention")
+                            } else {
+                                Text(viewModel.scanRoots.count, format: .number.locale(locale))
+                                Text("repo.files.tab.folders")
+                            }
+                        }
+                        .font(interfaceScale.font(.captionSmall)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 13)
+                .contentShape(Rectangle())
+                .listRowSurface(isSelected: page == .scan, selectionNamespace: selectionSpace)
+            }
+            .buttonStyle(.plain).focusEffectDisabled()
+            .accessibilityAddTraits(page == .scan ? .isSelected : [])
+            .disabled(viewModel.scanRoots.isEmpty)
         }
+        .background(SkillWorkspaceSurface.sidebar)
+    }
+
+    private func sectionTitle(_ title: LocalizedStringKey) -> some View {
+        Text(title).font(interfaceScale.font(.captionStrong)).foregroundStyle(.secondary)
+            .padding(.horizontal, 11).padding(.bottom, 7)
+    }
+
+    private func scopeRow(_ filter: SkillWorkspaceFilter, index: Int) -> some View {
+        Button { page = .library; viewModel.navigation = .library(filter) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: filter.systemImage).frame(width: 18)
+                Text(LocalizedStringKey(filter == .all ? "skills.workspace.all" : filter.titleKey))
+                Spacer(minLength: 4)
+                Text(viewModel.filterCounts[filter, default: 0], format: .number.locale(locale))
+                    .monospacedDigit().foregroundStyle(.secondary)
+            }
+            .font(interfaceScale.font(.bodyEmphasis))
+            .padding(.horizontal, 11).frame(height: 34)
+            .listRowSurface(index: index, isSelected: page == .library && viewModel.navigation == .library(filter),
+                            selectionNamespace: selectionSpace)
+        }
+        .buttonStyle(.plain).focusEffectDisabled()
+        .accessibilityAddTraits(page == .library && viewModel.navigation == .library(filter) ? .isSelected : [])
+    }
+
+    private func agentRow(_ name: String, index: Int) -> some View {
+        Button { page = .library; viewModel.navigation = .agent(name) } label: {
+            HStack(spacing: 10) {
+                SkillWorkspaceAgentIcon(name: name).frame(width: 18)
+                Text(verbatim: name).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .font(interfaceScale.font(.bodyEmphasis))
+            .padding(.horizontal, 11).frame(height: 34)
+            .listRowSurface(index: index, isSelected: page == .library && viewModel.navigation == .agent(name),
+                            selectionNamespace: selectionSpace)
+        }
+        .buttonStyle(.plain).focusEffectDisabled()
+        .accessibilityAddTraits(page == .library && viewModel.navigation == .agent(name) ? .isSelected : [])
     }
 }
 
 /// 搜索和筛选只消费快照；刷新失败时保留列表，不将错误根伪装成空库。
 private struct SkillLibraryList: View {
     @Environment(\.starcatInterfaceScale) private var interfaceScale
+    @Environment(\.locale) private var locale
     @Environment(AppDependencies.self) private var dependencies: AppDependencies?
     @Bindable var viewModel: SkillWorkspaceViewModel
+    @Bindable var chrome: WorkspaceChromeState
+    let showComparison: () -> Void
+    let showScan: () -> Void
+    let toggleSidebar: () -> Void
     @State private var isCheckingUpdates = false
     @State private var updateMessage: String?
     @State private var evaluationTask: SkillEvaluationPanelTaskLink?
+    @State private var hasNarrowHeader = false
     @Environment(\.starcatReduceMotion) private var reduceMotion
+    @Namespace private var selectionSpace
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
+        VStack(alignment: .leading, spacing: 0) {
+            SkillWorkspaceBar(compact: hasNarrowHeader && chrome.isLeftColumnCollapsed) {
+                if chrome.isLeftColumnCollapsed {
+                    SkillBarButton(title: "workspace.chrome.showLeft", symbol: "sidebar.left", action: toggleSidebar)
+                        .padding(.leading, 70)
+                }
                 title.font(interfaceScale.font(.panelTitle))
+                    .lineLimit(1).truncationMode(.tail).layoutPriority(1)
                 Spacer(minLength: 8)
-                if let dependencies, dependencies.distributionGate.isAvailable(.externalToolBridge) {
-                    Button {
-                        presentEvaluation(dependencies)
-                    } label: {
-                        Label("skills.evaluation.action", systemImage: "checklist")
-                            .labelStyle(.iconOnly)
-                    }
-                    .help("skills.evaluation.action")
-                    .accessibilityLabel(Text("skills.evaluation.action"))
-                    .disabled(viewModel.selectedIDs.isEmpty || viewModel.libraryEnvironment == nil)
-                }
-                Button("skills.batch.title") {
-                    let ids = viewModel.visibleItems.filter { viewModel.selectedIDs.contains($0.id) }.map(\.id)
-                    SkillReviewWindowController.present(titleKey: "skills.batch.title") { close in
-                        if let dependencies {
-                            SkillBatchAssignmentSheet(viewModel: viewModel, entryIDs: ids, close: close)
-                                .appHostEnvironment(dependencies)
-                        } else {
-                            SkillBatchAssignmentSheet(viewModel: viewModel, entryIDs: ids, close: close)
-                                .appLocaleEnvironment()
-                        }
+                if chrome.isRightColumnCollapsed {
+                    SkillBarButton(title: "workspace.chrome.showRight", symbol: "sidebar.right") {
+                        WorkspaceColumnVisibility.toggleRight(in: chrome, reduceMotion: reduceMotion)
                     }
                 }
-                .disabled(viewModel.selectedIDs.isEmpty || viewModel.libraryEnvironment == nil)
-                Button {
-                    viewModel.importPresentation = .manual
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .buttonStyle(.plain).focusEffectDisabled()
-                .help("skills.import.title").accessibilityLabel(Text("skills.import.title"))
-                .disabled(viewModel.libraryEnvironment == nil)
-                SyncIconButton(
-                    isRefreshing: viewModel.loadState == .loading,
-                    tooltip: String.l10n("repo.skills.scan.refresh"),
-                    action: viewModel.refreshLibrary
-                )
+                SkillBarButton(title: "skills.workspace.compare", symbol: "tablecells", action: showComparison)
+                    .disabled(viewModel.placementTargets.isEmpty)
+                if !hasNarrowHeader || !chrome.isLeftColumnCollapsed { importButton }
             }
-
-            TextField("repo.skills.search", text: $viewModel.searchText)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel(Text("repo.skills.search"))
-
-            HStack {
-                Button("skills.update.batch.title") {
-                    let ids = viewModel.visibleItems.filter { viewModel.selectedIDs.contains($0.id) }.map(\.id)
-                    SkillReviewWindowController.present(titleKey: "skills.update.batch.title", size: CGSize(width: 760, height: 740)) { close in
-                        if let dependencies {
-                            SkillBatchUpdateSheet(viewModel: viewModel, entryIDs: ids, close: close).appHostEnvironment(dependencies)
-                        } else {
-                            SkillBatchUpdateSheet(viewModel: viewModel, entryIDs: ids, close: close).appLocaleEnvironment()
-                        }
-                    }
-                }
-                .disabled(viewModel.selectedIDs.isEmpty || viewModel.libraryEnvironment == nil)
-                Button("skills.update.check") {
-                    guard let service = viewModel.libraryEnvironment?.updates else { return }
-                    isCheckingUpdates = true
-                    Task {
-                        defer { isCheckingUpdates = false }
-                        do { try await service.check() } catch { updateMessage = error.localizedDescription }
-                        viewModel.refreshLibrary()
-                    }
-                }
-                .disabled(isCheckingUpdates || viewModel.libraryEnvironment == nil)
-                if isCheckingUpdates { ProgressView().controlSize(.small) }
-                if let updateMessage { Text(verbatim: updateMessage).font(.caption).foregroundStyle(.secondary) }
-            }
-
             Divider()
 
-            if let message = viewModel.loadState.message, !viewModel.items.isEmpty {
-                Label {
-                    Text(verbatim: message).lineLimit(2).textSelection(.enabled)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle")
+            VStack(alignment: .leading, spacing: 10) {
+                RepoWorkspaceSearchField(placeholder: "repo.skills.search", text: $viewModel.searchText)
+                if viewModel.currentAgent != nil {
+                    Picker("skills.assignment.title", selection: $viewModel.agentCoverage) {
+                        ForEach([SkillAgentCoverage.covered, .available, .attention]) { status in
+                            Text(LocalizedStringKey(status.titleKey)).tag(status)
+                        }
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
+                } else {
+                    HStack {
+                        filters
+                        Spacer()
+                        Text("awesome.sort.name").font(interfaceScale.font(.caption)).foregroundStyle(.secondary)
+                    }
                 }
-                .foregroundStyle(.secondary)
-                .font(interfaceScale.font(.caption))
+                if viewModel.navigation == .library(.updates) {
+                    HStack {
+                        Button("skills.update.check") {
+                            guard let service = viewModel.libraryEnvironment?.updates else { return }
+                            isCheckingUpdates = true
+                            Task {
+                                defer { isCheckingUpdates = false }
+                                do { try await service.check() } catch { updateMessage = error.localizedDescription }
+                                viewModel.refreshLibrary()
+                            }
+                        }
+                        .disabled(isCheckingUpdates || viewModel.libraryEnvironment == nil)
+                        if isCheckingUpdates { ProgressView().controlSize(.small) }
+                        if let updateMessage { Text(verbatim: updateMessage).font(.caption).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+            .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 12)
+
+            if let message = viewModel.loadState.message, !viewModel.items.isEmpty, viewModel.scanRoots.isEmpty {
+                DisclosureGroup {
+                    Text(verbatim: message).font(interfaceScale.font(.caption))
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                } label: {
+                    Label("repo.skills.scan.incomplete", systemImage: "exclamationmark.triangle")
+                        .font(interfaceScale.font(.caption)).lineLimit(1)
+                }
+                .disclosureGroupStyle(SettingsDisclosureGroupStyle(accessibilityLabel: Text("repo.skills.scan.incomplete")))
+                .foregroundStyle(.secondary).padding(.horizontal, 14).padding(.bottom, 8)
             }
             if viewModel.loadState == .loading && viewModel.items.isEmpty {
-                ListLoadingSkeleton(rowHeight: 88, showsIcon: false)
+                ListLoadingSkeleton(rowHeight: 64, showsIcon: true)
                     .frame(maxHeight: .infinity, alignment: .top)
             } else if case .failed(let message) = viewModel.loadState, viewModel.items.isEmpty {
                 ContentUnavailableView {
@@ -321,29 +461,89 @@ private struct SkillLibraryList: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.visibleItems.isEmpty {
-                ContentUnavailableView(
-                    "repo.skills.list.empty",
-                    systemImage: "square.stack.3d.up",
-                    description: Text(LocalizedStringKey(viewModel.searchText.isEmpty
-                        ? "skills.workspace.empty.description"
-                        : "skills.workspace.search.empty"))
-                )
+                ContentUnavailableView {
+                    Label("repo.skills.list.empty", systemImage: "square.stack.3d.up")
+                } description: {
+                    Text(LocalizedStringKey(viewModel.searchText.isEmpty
+                        ? "skills.workspace.empty.description" : "skills.workspace.search.empty"))
+                } actions: {
+                    if viewModel.currentAgent != nil, viewModel.agentCoverage == .covered,
+                       !viewModel.currentTargetIDs.isEmpty {
+                        Button("skills.workspace.coverage.available") { viewModel.agentCoverage = .available }
+                    }
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(selection: $viewModel.selectedIDs) {
                     ForEach(Array(viewModel.visibleItems.enumerated()), id: \.element.id) { index, item in
-                        SkillLibraryRow(item: item)
-                            .listRowSurface(index: index, isSelected: viewModel.selectedIDs.contains(item.id))
+                        SkillLibraryRow(
+                            item: item, members: viewModel.members(of: item),
+                            hasOtherVariants: !viewModel.otherVariants(of: item).isEmpty,
+                            coverage: viewModel.currentAgent.map { viewModel.coverage(of: item, for: $0) }
+                        )
+                            .listRowSurface(index: index, isSelected: viewModel.selectedIDs.contains(item.id),
+                                            selectionNamespace: viewModel.selectedIDs.count == 1 ? selectionSpace : nil)
+                            .background(SkillListSelectionAppearance())
+                            .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                             .tag(item.id)
                     }
                 }
-                .listStyle(.inset)
-                // 原生多选 List 保留身份，避免每次分类切换重建全部行与滚动宿主。
+                .listStyle(.plain).scrollContentBackground(.hidden)
                 .stableDetailTransition(value: viewModel.navigation)
+            }
+            Divider()
+            SkillWorkspaceBar {
+                HStack(spacing: 4) {
+                    Text(viewModel.visibleItems.count, format: .number.locale(locale))
+                    Text(verbatim: "Skill")
+                }
+                .font(interfaceScale.font(.caption)).foregroundStyle(.secondary)
+                Spacer()
+                if hasNarrowHeader && chrome.isLeftColumnCollapsed { importButton }
+                if chrome.isLeftColumnCollapsed && viewModel.loadState.message != nil && !viewModel.scanRoots.isEmpty {
+                    SkillBarButton(title: "repo.skills.scan.incomplete", symbol: "exclamationmark.triangle", action: showScan)
+                }
+                if let dependencies, dependencies.distributionGate.isAvailable(.externalToolBridge) {
+                    SkillBarButton(title: "skills.evaluation.action", symbol: "checklist") {
+                        presentEvaluation(dependencies)
+                    }
+                    .disabled(viewModel.selectedIDs.isEmpty || viewModel.libraryEnvironment == nil)
+                }
+                SyncIconButton(isRefreshing: viewModel.loadState == .loading,
+                               tooltip: String.l10n("repo.skills.scan.refresh"), action: viewModel.refreshLibrary)
             }
         }
         .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.18), value: viewModel.items.isEmpty)
-        .padding(16)
+        .background(SkillWorkspaceSurface.catalog)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 340 } action: { hasNarrowHeader = $0 }
+    }
+
+    private var importButton: some View {
+        SkillBarButton(title: "skills.import.title", symbol: "plus") { viewModel.importPresentation = .manual }
+            .disabled(viewModel.libraryEnvironment == nil)
+    }
+
+    private var filters: some View {
+        Menu {
+            Picker("skills.workspace.library", selection: $viewModel.ownershipFilter) {
+                Text("repo.skills.list.all").tag(SkillLibraryManagementKind?.none)
+                Text("skills.workspace.filter.managed").tag(SkillLibraryManagementKind?.some(.managed))
+                Text("skills.workspace.filter.external").tag(SkillLibraryManagementKind?.some(.external))
+            }
+            Picker("skills.workspace.sources", selection: $viewModel.sourceFilter) {
+                Text("repo.skills.list.all").tag(String?.none)
+                ForEach(viewModel.sources, id: \.self) { source in
+                    Text(verbatim: source).tag(Optional(source))
+                }
+            }
+        } label: {
+            Label(viewModel.ownershipFilter != nil || viewModel.sourceFilter != nil
+                  ? "skills.workspace.sources" : "weekly.filter.source.all", systemImage: "slider.horizontal.3")
+                .font(interfaceScale.font(.captionStrong))
+        }
+        .menuStyle(.borderedButton)
     }
 
     /// 与现有批量入口一样冻结选中的可见条目，多选顺序沿用目录列表。
@@ -352,7 +552,10 @@ private struct SkillLibraryList: View {
             SkillEvaluationPanelItem(target: .library($0.id), name: $0.name, source: $0.source)
         }
         guard !items.isEmpty else { return }
-        SkillReviewWindowController.present(titleKey: "skills.evaluation.title") { close in
+        SkillReviewWindowController.present(
+            titleKey: "skills.evaluation.title", size: SkillReviewWindowController.evaluationSize,
+            compactSize: SkillReviewWindowController.compactEvaluationSize
+        ) { close in
             SkillEvaluationPanel(items: items, service: dependencies.skillEvaluation, rememberedTask: $evaluationTask, close: close)
                 .onChange(of: dependencies.databaseScopeRevision) { close() }
                 .appHostEnvironment(dependencies)
@@ -361,6 +564,7 @@ private struct SkillLibraryList: View {
 
     private var title: Text {
         switch viewModel.navigation ?? .library(.all) {
+        case .library(.all): Text("skills.workspace.all")
         case .library(let filter): Text(LocalizedStringKey(filter.titleKey))
         case .agent(let name), .source(let name): Text(verbatim: name)
         }
@@ -371,34 +575,66 @@ private struct SkillLibraryList: View {
 private struct SkillLibraryRow: View {
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     let item: SkillLibraryItem
+    let members: [SkillLibraryItem]
+    let hasOtherVariants: Bool
+    let coverage: SkillAgentCoverage?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(verbatim: item.name)
-                    .font(interfaceScale.font(.rowTitle))
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                if item.diagnostic != nil {
-                    Image(systemName: "exclamationmark.circle")
-                        .accessibilityLabel(Text("skills.workspace.filter.attention"))
-                        .foregroundStyle(.secondary)
-                } else if item.hasUpdate {
-                    Image(systemName: "arrow.down.circle")
-                        .accessibilityLabel(Text("skills.workspace.filter.updates"))
-                        .foregroundStyle(.secondary)
+        HStack(alignment: .center, spacing: 11) {
+            SkillWorkspaceIcon(name: item.name, size: 38)
+            ViewThatFits(in: .horizontal) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        name.fixedSize()
+                        Spacer(minLength: 6)
+                        badge.fixedSize()
+                    }
+                    source
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    name
+                    HStack {
+                        source
+                        Spacer(minLength: 4)
+                        badge
+                    }
                 }
             }
-            Text(verbatim: item.summary)
-                .font(interfaceScale.font(.body))
-                .lineLimit(2)
-                .foregroundStyle(.secondary)
-            Text(LocalizedStringKey(item.managementKind == .managed
-                ? "skills.workspace.filter.managed"
-                : "skills.detail.external"))
-                .font(interfaceScale.font(.caption))
-                .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 6)
+        .padding(.horizontal, 10).frame(minHeight: 64)
+        .contentShape(Rectangle())
+        .help(item.summary)
+    }
+
+    /// 徽章在窄栏让到第二行，名称始终占据第一行的可用宽度。
+    private var name: some View {
+        Text(verbatim: item.name).font(interfaceScale.font(.rowTitle)).lineLimit(1)
+    }
+
+    private var source: some View {
+        Text(verbatim: origin).font(interfaceScale.font(.caption))
+            .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(origin)
+    }
+
+    @ViewBuilder private var badge: some View {
+        if item.diagnostic != nil || coverage == .attention {
+            SkillWorkspaceBadge(title: "skills.workspace.filter.attention", tint: .orange)
+        } else if item.hasUpdate {
+            SkillWorkspaceBadge(title: "skills.workspace.filter.updates", tint: .accentColor)
+        } else if hasOtherVariants {
+            SkillWorkspaceBadge(title: "skills.workspace.sameName")
+        } else if members.count > 1 {
+            HStack(spacing: 3) {
+                Text(members.count, format: .number)
+                Text("skills.workspace.contentRoots")
+            }
+            .font(interfaceScale.font(.captionSmall)).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+
+    private var origin: String {
+        let origins = Set(members.map(\.workspaceOrigin)).sorted()
+        return origins.joined(separator: " · ")
     }
 }

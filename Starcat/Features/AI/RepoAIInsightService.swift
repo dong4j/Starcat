@@ -241,6 +241,7 @@ final class RepoAIInsightService {
     private let externalContextProvider: ExternalSearchContextProvider
     private let entitlementGate: EntitlementGate?
     private let tagSuggestionRouter: DecisionTagSuggestionRouter?
+    private let repositoryAccess: RepositoryAccessService?
     private var repositoryInsightsContextProvider:
         (any RepositoryInsightsAIContextProviding)?
 
@@ -308,6 +309,7 @@ final class RepoAIInsightService {
             (any RepositoryInsightsAIContextProviding)? = nil,
         entitlementGate: EntitlementGate? = nil,
         tagSuggestionRouter: DecisionTagSuggestionRouter? = nil,
+        repositoryAccess: RepositoryAccessService? = nil,
         onSummaryGenerated: (@MainActor (Repo) -> Void)? = nil
     ) {
         self.summaryRepository = summaryRepository
@@ -319,6 +321,7 @@ final class RepoAIInsightService {
         self.repositoryInsightsContextProvider = repositoryInsightsContextProvider
         self.entitlementGate = entitlementGate
         self.tagSuggestionRouter = tagSuggestionRouter
+        self.repositoryAccess = repositoryAccess
         self.onSummaryGenerated = onSummaryGenerated
     }
 
@@ -427,6 +430,8 @@ final class RepoAIInsightService {
         onExternalContextProgress: (@MainActor (RepoAIExternalContextProgress) -> Void)? = nil,
         onSummaryDelta: (@MainActor (String) -> Void)? = nil
     ) async throws -> RepoAIInsightGeneration {
+        let repo = try await repositoryAccess?.accessibleRepository(repo) ?? repo
+        guard repo.accessState == .accessible else { throw NetworkError.notFound }
         try enforceGenerationEntitlement(includeSummary: includeSummary, includeTags: includeTags)
         // 必须在 makeSource（ZIP / XML）之前完成配置校验：没配好服务商时不应浪费下载。
         // Jev 已接管标签时只预检摘要；LLM 标签客户端等到 Jev 判断确实需要新标签时再创建。
@@ -639,6 +644,8 @@ final class RepoAIInsightService {
         purpose: AITagSuggestionPurpose = .reuseFirst,
         policy: AITagGenerationPolicy = .manualReview
     ) async throws -> [Int64: [AITagSuggestion]] {
+        let repos = try await currentGenerationTargets(repos)
+        guard !repos.isEmpty else { return [:] }
         if purpose == .newOnly {
             return try await generateLLMTagSuggestions(
                 for: repos,
@@ -845,6 +852,7 @@ final class RepoAIInsightService {
         existingListIDsByRepo: [Int64: Set<String>],
         existingListNamesByRepo: [Int64: [String]]
     ) async throws -> [Int64: [GitHubStarListAISuggestion]] {
+        let repos = try await currentGenerationTargets(repos)
         try enforceGenerationEntitlement(includeSummary: false, includeTags: true)
         try ensureGenerationClientsReady(includeSummary: false, includeTags: true)
 
@@ -927,6 +935,22 @@ final class RepoAIInsightService {
             )
         }
         return validated
+    }
+
+    /// Drafts and scheduler inputs are snapshots. Filter with current local access evidence before
+    /// preparing remote context or submitting IDs/text to a generation provider.
+    private func currentGenerationTargets(_ repos: [Repo]) async throws -> [Repo] {
+        var eligible: [Repo] = []
+        for repo in repos {
+            do {
+                let current = try await repositoryAccess?.accessibleRepository(repo) ?? repo
+                if current.accessState == .accessible { eligible.append(current) }
+            } catch NetworkError.notFound {
+                continue
+            }
+        }
+        if eligible.isEmpty, !repos.isEmpty { throw NetworkError.notFound }
+        return eligible
     }
 
     /// 与仓库对话（HOM-150）。

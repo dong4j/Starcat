@@ -98,8 +98,9 @@ struct SharedSnapshotService: @unchecked Sendable {
 
     func branches(repo: Repo) async throws -> [CodeFlowBranch] {
         guard !repo.isPrivate else { throw SharedSnapshotError.privateRepository }
+        guard repo.accessState == .accessible else { throw SharedSnapshotError.requestFailed(statusCode: 404) }
         do {
-            return try await github.branches(owner: repo.owner, repo: repo.name)
+            return try await github.branches(repo: repo)
         } catch let error as CodeFlowError {
             throw Self.mapCodeFlowError(error)
         }
@@ -107,8 +108,9 @@ struct SharedSnapshotService: @unchecked Sendable {
 
     func resolveBranch(repo: Repo, name: String) async throws -> CodeFlowBranch {
         guard !repo.isPrivate else { throw SharedSnapshotError.privateRepository }
+        guard repo.accessState == .accessible else { throw SharedSnapshotError.requestFailed(statusCode: 404) }
         do {
-            return try await github.branch(owner: repo.owner, repo: repo.name, name: name)
+            return try await github.branch(repo: repo, name: name)
         } catch let error as CodeFlowError {
             throw Self.mapCodeFlowError(error)
         }
@@ -142,12 +144,11 @@ struct SharedSnapshotService: @unchecked Sendable {
 
         // 只有确认本地 ZIP 不可复用后才进入门控。单仓摘要在这里展示下载步骤并提供
         // 3 秒取消缓冲；CodeFlow / RAG 等调用方不传闭包，行为与性能保持不变。
+        guard repo.accessState == .accessible else { throw SharedSnapshotError.requestFailed(statusCode: 404) }
         try await beforeDownload?()
 
-        let encodedOwner = Self.encodePathComponent(repo.owner)
-        let encodedName = Self.encodePathComponent(repo.name)
         let encodedSHA = Self.encodePathComponent(commitSHA)
-        guard let downloadURL = URL(string: "https://api.github.com/repos/\(encodedOwner)/\(encodedName)/zipball/\(encodedSHA)") else {
+        guard let downloadURL = URL(string: "https://api.github.com\(URLSessionCodeFlowGitHubClient.repositoryPath(repo))/zipball/\(encodedSHA)") else {
             throw SharedSnapshotError.invalidGitHubURL
         }
         let (data, response): (Data, HTTPURLResponse)

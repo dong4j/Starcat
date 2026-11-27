@@ -244,6 +244,7 @@ struct RepositoryUnstarDataChoiceSheet: View {
             Button("general.cancel", role: .cancel) {
                 dismiss()
             }
+            .keyboardShortcut(.cancelAction)
             .controlSize(.large)
             .disabled(isWorking)
 

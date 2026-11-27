@@ -292,6 +292,7 @@ final class RepoShareTaskStore {
     /// 因此用户切换列表选择不会改变正在执行任务的 owner/name 或统计字段。
     private static func makeRequest(repo: Repo, insight: RepoAIInsight) -> ShareRepoRequest {
         let repoDTO = ShareRepoDTO(
+            repositoryID: repo.id > 0 ? repo.id : nil,
             fullName: repo.fullName,
             description: repo.description,
             language: repo.language,
@@ -327,7 +328,7 @@ extension AppDependencies {
     func makeRepoShareOperations(reusesCachedShare: Bool = true) -> RepoShareOperations {
         if reusesCachedShare {
             return RepoShareOperations(
-                cachedShare: { await self.shareAPI.cachedRepoShare(fullName: $0.fullName) },
+                cachedShare: { await self.shareAPI.cachedRepoShare(fullName: $0.fullName, repositoryID: $0.id > 0 ? $0.id : nil) },
                 cachedInsight: { try await self.repoAIInsightService.cachedInsightFast(for: $0) },
                 generateInsight: { (try await self.repoAIInsightService.generateInsight(for: $0)).insight },
                 createShare: { try await self.shareAPI.shareRepo(request: $0) }

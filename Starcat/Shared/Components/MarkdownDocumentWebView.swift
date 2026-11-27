@@ -34,6 +34,10 @@ struct MarkdownDocumentWebView: View {
     let markdown: String
     var baseURL: URL? = nil
     var resourcePolicy: ReadmeResourcePolicy = .repository
+    var bodyBaseline: MarkdownTypography.BodyBaseline = .standard
+    /// 外层负责整页交接时可以接管骨架和入场，正文仍按自身文档身份等待 WebKit。
+    var presentsLoadingState = true
+    var onContentReady: ((String) -> Void)? = nil
 
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var document: Document?
@@ -42,48 +46,65 @@ struct MarkdownDocumentWebView: View {
 
     private struct Document {
         let id: String
+        let source: String
         let html: String
+    }
+
+    private var readyDocumentID: String? {
+        guard let document, document.source == markdown,
+              renderedID == document.id || failedID == document.id else { return nil }
+        return document.id
     }
 
     var body: some View {
         ZStack {
             if let document {
-                if failedID == document.id {
+                if failedID == document.id && document.source == markdown {
                     // 渲染进程失败仍保留原文可读，不重新请求内容或永久显示骨架。
                     ScrollView {
                         Text(verbatim: markdown)
-                            .starcatMarkdownBodyFont()
+                            .starcatMarkdownBodyFont(baseline: bodyBaseline)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding()
                     }
                 } else {
+                    let isReady = renderedID == document.id && document.source == markdown
                     ReadmeWebView(
                         htmlFragment: document.html, documentID: document.id, baseURL: baseURL,
                         onDocumentReady: { id in
                             guard id == self.document?.id else { return }
-                            withAnimation(.easeOut(duration: reduceMotion ? 0.06 : 0.12)) { renderedID = id }
+                            withAnimation(presentsLoadingState ? .easeOut(duration: reduceMotion ? 0.06 : 0.12) : nil) {
+                                renderedID = id
+                            }
                         },
                         onDocumentFailed: { id in
                             if id == self.document?.id { failedID = id }
                         },
                         allowsSameDocumentAnchors: true,
-                        resourcePolicy: resourcePolicy
+                        resourcePolicy: resourcePolicy,
+                        bodyBaseline: bodyBaseline
                     )
-                    .opacity(renderedID == document.id ? 1 : 0)
+                    .opacity(isReady ? 1 : 0)
+                    .allowsHitTesting(isReady)
+                    .accessibilityHidden(!isReady)
                 }
             }
-            if document == nil || (renderedID != document?.id && failedID != document?.id) {
+            if presentsLoadingState, readyDocumentID == nil {
                 ReadmeSkeletonView().transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
+        .onChange(of: readyDocumentID, initial: true) { _, readyID in
+            guard let readyID, readyID == document?.id else { return }
+            onContentReady?(markdown)
+        }
         .task(id: markdown) {
             let source = markdown
             let html = await Self.render(source)
             guard !Task.isCancelled else { return }
-            document = Document(id: UUID().uuidString, html: html)
+            document = Document(id: UUID().uuidString, source: source, html: html)
         }
     }
 

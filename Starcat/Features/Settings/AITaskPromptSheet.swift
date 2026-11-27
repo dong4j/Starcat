@@ -31,6 +31,7 @@ struct AITaskPromptSheet: View {
                     .help(Text(verbatim: editorTitle))
                 Spacer(minLength: 8)
                 SheetCloseButton(action: close)
+                    .keyboardShortcut(.cancelAction)
             }
 
             Divider()

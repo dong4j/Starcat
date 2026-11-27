@@ -8,7 +8,7 @@
 
 import SwiftUI
 
-/// 单个条目的内容状态随 entryID 重建，旧条目的异步结果不能污染新选择。
+/// 阅读器保持原位；磁盘快照和异步任务分别核对条目身份，避免快速切换时串页。
 struct SkillContentView: View {
     let item: SkillLibraryItem
     let tab: SkillDetailTab
@@ -17,15 +17,22 @@ struct SkillContentView: View {
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @Namespace private var selectionSpace
     @State private var snapshot: SkillContentSnapshot?
+    @State private var loadedEntryID: UUID?
     @State private var failure: String?
-    @State private var selectedFile: String?
+    @Binding var selectedFile: String?
     @State private var preview = PreviewPresentation()
     @State private var previewLoading = false
     @State private var contentID = UUID()
     @State private var loadID = UUID()
     @State private var previewID = UUID()
 
+    private struct LoadRequest: Hashable {
+        let entryID: UUID
+        let refreshID: UUID
+    }
+
     private struct PreviewRequest: Hashable {
+        let entryID: UUID
         let contentID: UUID
         let file: String?
     }
@@ -54,14 +61,22 @@ struct SkillContentView: View {
                 Label { Text(verbatim: failure) } icon: { Image(systemName: "exclamationmark.triangle") }
                     .foregroundStyle(.secondary).textSelection(.enabled)
             }
-            if let snapshot {
+            if let snapshot, item.markdown == nil {
                 VStack(alignment: .leading, spacing: 12) {
                     if snapshot.isPartial {
                         Label("skills.detail.content.incomplete", systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.secondary)
                     }
                     if tab == .overview { markdown(snapshot.markdown) }
-                    else { ScrollView { files(snapshot) } }
+                    else { files(snapshot) }
+                }
+                .opacity(loadedEntryID == item.id ? 1 : 0)
+                .allowsHitTesting(loadedEntryID == item.id)
+                .accessibilityHidden(loadedEntryID != item.id)
+                .overlay(alignment: .topLeading) {
+                    if loadedEntryID != item.id && failure == nil {
+                        RepoSkillSkeletonView(layout: tab == .files ? .files : .manifest)
+                    }
                 }
             } else if let text = item.markdown {
                 if tab == .overview { markdown(text) }
@@ -74,13 +89,13 @@ struct SkillContentView: View {
                     .frame(minHeight: 320)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // 加载快照与文件选择留在稳定的外层，只交接不同页签的展示内容。
         // 条目与文件预览已有独立交接，页签不再复制并模糊整段 Markdown / 文件列表。
         .stableDetailTransition(value: tab)
         .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.18), value: snapshot == nil)
-        .task(id: refreshID) { await load() }
-        .task(id: PreviewRequest(contentID: contentID, file: selectedFile)) { await loadPreview() }
+        .task(id: LoadRequest(entryID: item.id, refreshID: refreshID)) { await load() }
+        .task(id: PreviewRequest(entryID: item.id, contentID: contentID, file: selectedFile)) { await loadPreview() }
     }
 
     /// 复用仓库 Skills 的阅读工具；来源策略继续阻止图片、附件和非 http/https 链接。
@@ -92,75 +107,94 @@ struct SkillContentView: View {
     }
 
     private func files(_ snapshot: SkillContentSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if snapshot.files.isEmpty {
-                Text("skills.detail.files.empty").foregroundStyle(.secondary)
-            }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(snapshot.files.enumerated()), id: \.element.id) { index, file in
-                        Button {
-                            selectedFile = file.path
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: icon(file.kind))
-                                Text(verbatim: file.path).lineLimit(1).truncationMode(.middle)
-                                Spacer(minLength: 0)
-                                if file.kind == .symbolicLink {
-                                    Text("skills.detail.files.link").font(interfaceScale.font(.caption))
-                                }
-                            }
-                            .font(interfaceScale.font(.code))
-                            .foregroundStyle(selectedFile == file.path ? .primary : .secondary)
-                            .padding(.vertical, 4)
-                            .listRowSurface(index: index, isSelected: selectedFile == file.path,
-                                            selectionNamespace: selectionSpace)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .focusEffectDisabled()
-                        .disabled(file.kind != .file)
-                    }
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("skills.detail.tab.files").font(interfaceScale.font(.bodyEmphasis))
+                    Spacer()
+                    Text(snapshot.files.count, format: .number)
+                        .font(interfaceScale.font(.caption)).foregroundStyle(.secondary)
                 }
-            }
-            .frame(height: min(260, CGFloat(snapshot.files.count) * 32))
-            Divider()
-            if let path = preview.file ?? selectedFile {
-                Text(verbatim: path).font(interfaceScale.font(.code)).textSelection(.enabled)
-            }
-            ZStack(alignment: .topLeading) {
-                if previewLoading && preview.content == nil {
-                    RepoSkillSkeletonView(layout: .manifest).frame(minHeight: 320)
-                        .transition(.opacity)
-                } else if let content = preview.content {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let previewFailure = preview.failure {
-                            Text(verbatim: previewFailure).foregroundStyle(.secondary).textSelection(.enabled)
-                        }
-                        switch content {
-                        case .text(let text):
-                            RepoFileSourcePreview(text: text).frame(minHeight: 320)
-                        case .binary:
-                            Text("repo.files.preview.binary").foregroundStyle(.secondary)
-                        case .tooLarge:
-                            Text("skills.detail.files.tooLarge").foregroundStyle(.secondary)
-                        }
-                    }
-                    .opacity(preview.isVisible ? 1 : 0)
-                    .blur(radius: reduceMotion || preview.isVisible ? 0 : 10)
-                    .detailContentTransition()
-                    .allowsHitTesting(preview.isVisible)
-                    .accessibilityHidden(!preview.isVisible)
-                } else if let previewFailure = preview.failure {
-                    Text(verbatim: previewFailure).foregroundStyle(.secondary).textSelection(.enabled)
-                        .detailContentTransition()
+                if snapshot.files.isEmpty {
+                    Text("skills.detail.files.empty").font(interfaceScale.font(.caption)).foregroundStyle(.secondary)
                 } else {
-                    Text("skills.detail.files.select").foregroundStyle(.secondary)
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 3) {
+                            ForEach(Array(snapshot.files.enumerated()), id: \.element.id) { index, file in
+                                Button { selectedFile = file.path } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: icon(file.kind)).frame(width: 16)
+                                        Text(verbatim: file.path).lineLimit(1).truncationMode(.middle)
+                                        Spacer(minLength: 0)
+                                    }
+                                    .font(interfaceScale.font(.captionStrong))
+                                    .padding(.horizontal, 8).frame(height: 34)
+                                    .listRowSurface(index: index, isSelected: selectedFile == file.path,
+                                                    selectionNamespace: selectionSpace)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain).focusEffectDisabled()
+                                .accessibilityAddTraits(selectedFile == file.path ? .isSelected : [])
+                                .disabled(file.kind != .file)
+                                .help(file.path)
+                            }
+                        }
+                    }
                 }
             }
-            .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.24), value: previewLoading)
-            .clipped()
+            .frame(width: 190, alignment: .topLeading).padding(.trailing, 14)
+            Divider()
+            VStack(alignment: .leading, spacing: 16) {
+                if let path = preview.file ?? selectedFile {
+                    HStack {
+                        Text(verbatim: path).font(interfaceScale.font(.bodyEmphasis))
+                            .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        Spacer()
+                        Text(verbatim: (path as NSString).pathExtension.uppercased())
+                            .font(interfaceScale.font(.caption)).foregroundStyle(.secondary)
+                    }
+                }
+                ZStack(alignment: .topLeading) {
+                    if previewLoading && preview.content == nil {
+                        RepoSkillSkeletonView(layout: .manifest).frame(minHeight: 320)
+                            .transition(.opacity)
+                    } else if let content = preview.content {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if let previewFailure = preview.failure {
+                                Text(verbatim: previewFailure).foregroundStyle(.secondary).textSelection(.enabled)
+                            }
+                            switch content {
+                            case .text(let text):
+                                if (preview.file ?? selectedFile ?? "").lowercased().hasSuffix(".md") {
+                                    markdown(text)
+                                } else {
+                                    RepoFileSourcePreview(text: text).frame(minHeight: 320)
+                                }
+                            case .binary:
+                                Text("repo.files.preview.binary").foregroundStyle(.secondary)
+                            case .tooLarge:
+                                Text("skills.detail.files.tooLarge").foregroundStyle(.secondary)
+                            }
+                        }
+                        .opacity(preview.isVisible ? 1 : 0)
+                        .blur(radius: reduceMotion || preview.isVisible ? 0 : 10)
+                        .detailContentTransition()
+                        .allowsHitTesting(preview.isVisible)
+                        .accessibilityHidden(!preview.isVisible)
+                    } else if let previewFailure = preview.failure {
+                        Text(verbatim: previewFailure).foregroundStyle(.secondary).textSelection(.enabled)
+                            .detailContentTransition()
+                    } else {
+                        Text("skills.detail.files.select").foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.24), value: previewLoading)
+                .clipped()
+            }
+            .padding(.leading, 16)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     /// Preview 样例使用内存正文；真实条目只读取当前可用位置，不尝试遍历整个来源。
@@ -170,12 +204,14 @@ struct SkillContentView: View {
         loadID = run
         failure = nil
         do {
-            guard let location = item.locations.first(where: { $0.state != .missing }),
+            let available = item.locations.filter { $0.state == .present }
+            guard let location = available.first(where: \.isManagedRoot) ?? available.first,
                   let path = location.resolvedPath else { throw SkillContentReadError.unavailable }
             let content = try await SkillContentReader().load(rootPath: path)
             try Task.checkCancellation()
             guard loadID == run else { return }
             snapshot = content
+            loadedEntryID = item.id
             contentID = UUID()
             if let selectedFile, !content.files.contains(where: { $0.path == selectedFile && $0.kind == .file }) {
                 self.selectedFile = nil
@@ -191,7 +227,7 @@ struct SkillContentView: View {
     private func loadPreview() async {
         let run = UUID()
         previewID = run
-        guard let selectedFile, let snapshot else {
+        guard loadedEntryID == item.id, let selectedFile, let snapshot else {
             preview = PreviewPresentation()
             previewLoading = false
             return

@@ -1003,6 +1003,7 @@ private struct DirectProPassSheet: View {
                 Spacer()
 
                 SheetCloseButton(action: onClose)
+                    .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
@@ -1109,6 +1110,7 @@ private struct DirectLicenseSheet: View {
                     .background(Capsule().fill((data.isActive ? Color.green : Color.secondary).opacity(0.16)))
 
                 SheetCloseButton(action: onClose)
+                    .keyboardShortcut(.cancelAction)
                     .padding(.leading, 12)
             }
             .padding(.horizontal, 18)

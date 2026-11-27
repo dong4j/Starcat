@@ -16,6 +16,7 @@ struct SkillRemovalPlan: Codable, Sendable, Identifiable {
     let fingerprint: SkillDirectoryFingerprint
     let assignments: [SkillAssignmentPlan]
     let discoveredPaths: [String]
+    var preservedCopies: [SkillAssignment]? = nil
 }
 
 /// 分配可能部分卸载成功；总体失败时仍提供逐项目标结果，不自动重建已解除的链接。

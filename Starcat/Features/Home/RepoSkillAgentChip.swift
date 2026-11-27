@@ -2,7 +2,7 @@
 //  RepoSkillAgentChip.swift
 //  Starcat
 //
-//  Agent 安装胶囊：单击立即安装或卸载，实际安装勾号与批量目标描边分别呈现。
+//  Agent 安装胶囊：选择本批目标，现有覆盖单独显示，卸载从菜单确认。
 //
 
 import SwiftUI
@@ -14,6 +14,7 @@ struct RepoSkillAgentChip: View {
 
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @State private var applicationIcon: NSImage?
+    @State private var confirmsRemoval = false
 
     private var isInstalled: Bool { session.isInstalled(at: target.destinationID) }
     private var isSelected: Bool { session.selectedDestinationIDs.contains(target.destinationID) }
@@ -31,7 +32,7 @@ struct RepoSkillAgentChip: View {
 
     var body: some View {
         Button {
-            session.toggleAgent(target.destinationID)
+            session.toggleDestination(target.destinationID)
         } label: {
             HStack(spacing: 6) {
                 logo
@@ -47,7 +48,7 @@ struct RepoSkillAgentChip: View {
                     if isBusy {
                         ProgressView().controlSize(.mini)
                     } else {
-                        Image(systemName: hasConflict ? "exclamationmark.circle" : isInstalled ? "checkmark.circle.fill" : "plus")
+                        Image(systemName: hasConflict ? "exclamationmark.circle" : isInstalled ? "checkmark.circle.fill" : isSelected ? "checkmark" : "plus")
                             .font(interfaceScale.font(.captionSmall, weight: .semibold))
                             .foregroundStyle(!hasConflict && isInstalled ? Color.green : .primary)
                     }
@@ -58,21 +59,35 @@ struct RepoSkillAgentChip: View {
             .foregroundStyle(.primary)
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .background(isInstalled ? Color.accentColor.opacity(0.13) : Color.primary.opacity(0.04), in: Capsule())
+            .background(isSelected ? Color.accentColor.opacity(0.13) : Color.primary.opacity(0.04), in: Capsule())
             .overlay {
-                Capsule().strokeBorder(
-                    isSelected || isInstalled ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.14),
-                    style: StrokeStyle(lineWidth: 1, dash: isSelected && !isInstalled ? [3, 2] : [])
-                )
+                Capsule().strokeBorder(isSelected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.14))
             }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        .disabled(!session.canToggleAgent(target.destinationID))
+        .disabled(session.isInstalling || session.isLoading)
+        .contextMenu {
+            if session.canUninstall(at: target.destinationID) {
+                Button("skills.assignment.uninstall", role: .destructive) {
+                    confirmsRemoval = true
+                }
+            }
+        }
+        .confirmationDialog(
+            "skills.assignment.uninstall", isPresented: $confirmsRemoval
+        ) {
+            Button("skills.assignment.uninstall", role: .destructive) { session.uninstallAgent(target.destinationID) }
+        } message: {
+            let agents = session.agentNames(at: target.destinationID)
+            let path = session.destinations.first { $0.id == target.destinationID }?.displayPath ?? ""
+            Text(verbatim: [agents, path].filter { !$0.isEmpty }.joined(separator: "\n"))
+        }
         .help(tooltip)
         .accessibilityLabel(Text(verbatim: title))
-        .accessibilityValue(Text(LocalizedStringKey(isInstalled ? "repo.skills.install.installed" : "repo.skills.list.pending")))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(Text(LocalizedStringKey(coverageKey)))
         .task(id: target.applicationPath) {
             if let path = target.applicationPath { applicationIcon = NSWorkspace.shared.icon(forFile: path) }
         }
@@ -96,11 +111,15 @@ struct RepoSkillAgentChip: View {
         }
     }
 
+    private var coverageKey: String {
+        hasConflict ? "repo.skills.target.conflict"
+            : isInstalled ? "skills.workspace.coverage.covered" : "repo.skills.list.pending"
+    }
+
     /// 使用实际安装路径解释共用目录；批量选择不会被误读成已经安装成功。
     private var tooltip: String {
-        let action = String(format: String.l10n(isInstalled ? "repo.skills.agents.uninstall" : "repo.skills.agents.install"), title)
         let path = session.destinations.first { $0.id == target.destinationID }?.displayPath ?? ""
         let selection = isSelected ? String.l10n("repo.skills.agents.batchSelected") : ""
-        return [action, path, selection].filter { !$0.isEmpty }.joined(separator: "\n")
+        return [String.l10n(coverageKey), path, selection].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }

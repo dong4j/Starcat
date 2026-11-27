@@ -167,7 +167,7 @@ struct UserProjectListItem: FetchableRecord, Equatable, Sendable {
 }
 
 /// Repository 层的项目专属筛选。空集合表示不限制该维度。
-struct UserProjectFilter: Equatable, Sendable {
+struct UserProjectFilter: Hashable, Sendable {
     var affiliations: Set<ProjectAffiliation> = []
     var organizationLogins: Set<String> = []
     var visibilities: Set<ProjectVisibility> = []

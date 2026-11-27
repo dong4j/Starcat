@@ -60,6 +60,7 @@ final class CodebaseMemoryViewModel {
     private let binaryResolver: CodebaseMemoryBinaryResolver
     private let extractor: CodebaseMemoryExtractor
     private let snapshotService: SharedSnapshotService
+    var repositoryAccess: RepositoryAccessService?
 
     private var task: Task<Void, Never>?
     private var uiProcess: Process?
@@ -107,7 +108,8 @@ final class CodebaseMemoryViewModel {
         isLoadingBranches = true
         defer { isLoadingBranches = false }
         do {
-            let loaded = try await snapshotService.branches(repo: repo)
+            let current = try await repositoryAccess?.accessibleRepository(repo) ?? repo
+            let loaded = try await snapshotService.branches(repo: current)
             branches = sortBranches(loaded)
             if selectedBranchName.isEmpty {
                 selectedBranchName = storedProject?.metadata.sourceRevision.branch
@@ -117,6 +119,7 @@ final class CodebaseMemoryViewModel {
             }
             await checkSelectedBranchVersion()
         } catch {
+            await repositoryAccess?.observeMissing(error, for: repo)
             versionStatus = .unavailable(error.localizedDescription)
         }
     }
@@ -225,6 +228,17 @@ final class CodebaseMemoryViewModel {
             steps = Self.emptySteps()
             needsExecutableConfiguration = false
             do {
+                let repo = self.repo
+                let address = repo.localStorageAddress
+                let cached = try storage.existingProject(owner: address.owner, name: address.name, repositoryID: repo.id)
+                let current: Repo?
+                do {
+                    current = try await repositoryAccess?.accessibleRepository(repo) ?? repo
+                } catch NetworkError.notFound {
+                    current = nil
+                }
+                let canOpenOffline = !removingExisting && opensUI && cached?.metadata.sourceRevision.branch == selectedBranchName
+                guard current?.accessState == .accessible || canOpenOffline else { throw NetworkError.notFound }
                 // Step 0: App Store 解析 bundle；Direct 解析用户选择或本机安装路径。
                 setStep(id: .resolveBinary, status: .running)
                 let executable: CodebaseMemoryExecutable
@@ -252,24 +266,19 @@ final class CodebaseMemoryViewModel {
                 // Step 1: 解析分支 → commit SHA
                 setStep(id: .resolveRevision, status: .running, detail: selectedBranchName)
                 let branch = try await runStep(id: .resolveRevision) {
-                    try await snapshotService.resolveBranch(repo: repo, name: selectedBranchName)
+                    if let current, current.accessState == .accessible {
+                        return try await snapshotService.resolveBranch(repo: current, name: selectedBranchName)
+                    }
+                    guard let revision = cached?.metadata.sourceRevision else { throw NetworkError.notFound }
+                    return CodeFlowBranch(name: revision.branch, commitSHA: revision.commitSHA)
                 } successDetail: { "\($0.name) · \($0.shortSHA)" }
 
                 // Step 2: 缓存命中判定
                 if !removingExisting,
-                   let existing = try? storage.existingProject(owner: repo.owner, name: repo.name),
+                   let existing = cached,
                    existing.metadata.sourceRevision.commitSHA == branch.commitSHA {
-                    let root = try storage.outputRootURL()
-                    let sourceURL = storage.projectDirectory(
-                        root: root,
-                        owner: repo.owner,
-                        name: repo.name
-                    ).appendingPathComponent("source", isDirectory: true)
-                    let cacheDir = storage.projectCacheDirectory(
-                        root: root,
-                        owner: repo.owner,
-                        name: repo.name
-                    )
+                    let sourceURL = existing.directoryURL.appendingPathComponent("source", isDirectory: true)
+                    let cacheDir = existing.directoryURL.appendingPathComponent(".internal-cache", isDirectory: true)
                     AppLog.ui.info("CodebaseMemory cache-hit candidate repo=\(self.repo.fullName, privacy: .public) project=\(projectName, privacy: .public) lastPort=\(existing.metadata.lastUIPort ?? -1, privacy: .public)")
                     let verifiedName: String?
                     if usesSharedDaemon {
@@ -346,10 +355,11 @@ final class CodebaseMemoryViewModel {
                 try Task.checkCancellation()
 
                 // Step 3: 拉 zipball（共享缓存，秒过）
+                guard let current, current.accessState == .accessible else { throw NetworkError.notFound }
                 state = .downloading
                 setStep(id: .download, status: .running)
                 let archive = try await snapshotService.archiveIfNeeded(
-                    repo: repo,
+                    repo: current,
                     commitSHA: branch.commitSHA,
                     maximumBytes: maximumArchiveBytes
                 )
@@ -364,7 +374,7 @@ final class CodebaseMemoryViewModel {
                 state = .extracting
                 setStep(id: .extract, status: .running)
                 let root = try storage.outputRootURL()
-                let outDir = storage.projectDirectory(root: root, owner: repo.owner, name: repo.name)
+                let outDir = try storage.identityDirectory(root: root, owner: address.owner, name: address.name, repositoryID: repo.id)
                 let source = try await extractor.extractIfNeeded(
                     zipURL: archive.url,
                     outputDirectory: outDir,
@@ -379,11 +389,7 @@ final class CodebaseMemoryViewModel {
                 state = .indexing
                 setStep(id: .index, status: .running)
                 AppLog.ui.info("CodebaseMemory indexing repo=\(self.repo.fullName, privacy: .public) project=\(projectName, privacy: .public)")
-                let cacheDir = storage.projectCacheDirectory(
-                    root: root,
-                    owner: repo.owner,
-                    name: repo.name
-                )
+                let cacheDir = outDir.appendingPathComponent(".internal-cache", isDirectory: true)
                 let indexResult: CodebaseMemoryIndexResult
                 if usesSharedDaemon {
                     indexResult = try await runner.runIndex(
@@ -459,10 +465,7 @@ final class CodebaseMemoryViewModel {
                     binarySHA256: "",
                     lastUIPort: launched.map { $0.pageURL.port ?? 9749 }
                 )
-                _ = try storage.write(metadata: metadata, owner: repo.owner, name: repo.name)
-
-                // 把写盘的 metadata 重新读回 storedProject, footerStatus 才能显示正确的 generationCount
-                storedProject = try? storage.existingProject(owner: repo.owner, name: repo.name)
+                storedProject = try storage.write(metadata: metadata, owner: address.owner, name: address.name)
 
                 // Step 8: 打开浏览器
                 if let launched { await openBrowser(port: launched.pageURL.port ?? 9749, url: launched.pageURL) }
@@ -475,6 +478,7 @@ final class CodebaseMemoryViewModel {
                 markRunningStepFailed(error.localizedDescription)
                 state = .failed(message: error.localizedDescription)
             } catch {
+                await repositoryAccess?.observeMissing(error, for: repo)
                 stopCurrentUI()
                 markRunningStepFailed(error.localizedDescription)
                 state = .failed(message: error.localizedDescription)
@@ -612,7 +616,7 @@ final class CodebaseMemoryViewModel {
 
     private func restoreCachedState() {
         do {
-            if let project = try storage.existingProject(owner: repo.owner, name: repo.name) {
+            if let project = try storage.existingProject(owner: repo.localStorageAddress.owner, name: repo.localStorageAddress.name, repositoryID: repo.id) {
                 storedProject = project
                 selectedBranchName = project.metadata.sourceRevision.branch
                 steps = normalizedCachedSteps(project.metadata.lastIndexing.steps)
@@ -655,12 +659,14 @@ final class CodebaseMemoryViewModel {
         }
         versionStatus = .checking
         do {
-            let latest = try await snapshotService.resolveBranch(repo: repo, name: selectedBranchName)
+            let current = try await repositoryAccess?.accessibleRepository(repo) ?? repo
+            let latest = try await snapshotService.resolveBranch(repo: current, name: selectedBranchName)
             let generatedSHA = project.metadata.sourceRevision.commitSHA
             versionStatus = latest.commitSHA == generatedSHA
                 ? .current
                 : .updateAvailable(generated: String(generatedSHA.prefix(7)), latest: latest.shortSHA)
         } catch {
+            await repositoryAccess?.observeMissing(error, for: repo)
             versionStatus = .unavailable(error.localizedDescription)
         }
     }

@@ -73,6 +73,7 @@ struct ProjectAccessSheet: View {
             }
             Spacer(minLength: 0)
             SheetCloseButton(action: { dismiss() })
+                .keyboardShortcut(.cancelAction)
         }
         .padding(20)
     }

@@ -67,6 +67,8 @@ struct ReadmePrefetchRepository: Sendable {
                 LEFT JOIN readme_contents rc ON rc.repo_id = r.id
                 LEFT JOIN readme_prefetch_states ps ON ps.repo_id = r.id
                 WHERE (r.is_starred = 1 OR rn.library_state = 'in_library')
+                  AND r.access_state = 'accessible'
+                  AND r.is_private = 0
                   AND (? = 0 OR ps.next_retry_at IS NULL OR ps.next_retry_at <= ?)
                   AND (
                         rm.repo_id IS NULL
@@ -113,7 +115,9 @@ struct ReadmePrefetchRepository: Sendable {
                 LEFT JOIN readmes rm ON rm.repo_id = r.id
                 LEFT JOIN readme_contents rc ON rc.repo_id = r.id
                 LEFT JOIN readme_prefetch_states ps ON ps.repo_id = r.id
-                WHERE r.is_starred = 1 OR rn.library_state = 'in_library'
+                WHERE (r.is_starred = 1 OR rn.library_state = 'in_library')
+                  AND r.access_state = 'accessible'
+                  AND r.is_private = 0
                 """
             )
 
@@ -143,6 +147,8 @@ struct ReadmePrefetchRepository: Sendable {
                 LEFT JOIN readme_contents rc ON rc.repo_id = r.id
                 LEFT JOIN readme_prefetch_states ps ON ps.repo_id = r.id
                 WHERE (r.is_starred = 1 OR rn.library_state = 'in_library')
+                  AND r.access_state = 'accessible'
+                  AND r.is_private = 0
                   AND ps.next_retry_at IS NOT NULL
                   AND ps.next_retry_at > ?
                   AND (

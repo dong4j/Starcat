@@ -24,9 +24,11 @@ final class RecommendationHistoryListModel {
     private(set) var paginationIdentity = UUID()
     private var scope = ""
     private var lastQuery = ""
+    private var pageWindows = RepoCardPageWindows<String>()
     private var didPrepareHistory = false
 
     var hasMore: Bool { visibleLimit < filtered.count }
+    var publishedQuery: String { lastQuery }
     var selectedEntry: RecommendationHistoryEntry? { filtered.first { $0.id == selectedID } }
 
     func hasPreparedHistory(for scope: String) -> Bool {
@@ -45,6 +47,7 @@ final class RecommendationHistoryListModel {
         rows = []
         visibleLimit = ListPaginationPolicy.repoCardPageSize
         lastQuery = ""
+        pageWindows = RepoCardPageWindows()
         didPrepareHistory = false
         paginationIdentity = UUID()
         revision &+= 1
@@ -56,7 +59,7 @@ final class RecommendationHistoryListModel {
         let query = QuickSearchTextMatcher.normalized(search)
         let identity = "\(dateScope.identity)|\(filter.rawValue)|\(query)"
         if lastQuery != identity {
-            visibleLimit = ListPaginationPolicy.repoCardPageSize
+            visibleLimit = pageWindows[identity]
             lastQuery = identity
             paginationIdentity = UUID()
         }
@@ -80,6 +83,7 @@ final class RecommendationHistoryListModel {
         guard hasMore else { return }
         let nextRows = filtered.dropFirst(rows.count).prefix(ListPaginationPolicy.repoCardPageSize)
         visibleLimit += ListPaginationPolicy.repoCardPageSize
+        pageWindows.remember(visibleLimit, for: lastQuery)
         rows.append(contentsOf: nextRows)
     }
 

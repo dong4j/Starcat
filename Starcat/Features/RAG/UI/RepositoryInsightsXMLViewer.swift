@@ -113,6 +113,7 @@ struct RepositoryInsightsXMLViewer: View {
             .help("rag.browser.repositoryInsights.download")
             .accessibilityLabel(Text("rag.browser.repositoryInsights.download"))
             SheetCloseButton(action: { dismiss() })
+                .keyboardShortcut(.cancelAction)
         }
     }
 

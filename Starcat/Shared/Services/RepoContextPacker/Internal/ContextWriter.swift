@@ -31,17 +31,20 @@ public struct DefaultContextWriter: ContextWriting {
     /// 可选产物存储。注入后写盘改走 storage.write（W8 决议）。
     /// 单测保持 nil 走传统路径。
     private let storage: RepoContextStorage?
+    private let storageAddress: (owner: String, name: String)?
 
     /// 无参 public init：保留给单测 / 外部消费者（不走 storage 路径）。
     public init() {
         self.storage = nil
+        self.storageAddress = nil
     }
 
     /// internal init：生产路径，AppDependencies 装配时注入 storage。
     /// `RepoContextStorage` 是 internal 类型（@Observable 单例局限于 app target），
     /// 所以 init 不能 public——这条约束顺手解决了"测试入口"与"生产入口"的分离。
-    init(storage: RepoContextStorage?) {
+    init(storage: RepoContextStorage?, storageAddress: (owner: String, name: String)? = nil) {
         self.storage = storage
+        self.storageAddress = storageAddress
     }
 
     public func write(
@@ -137,12 +140,14 @@ public struct DefaultContextWriter: ContextWriting {
         storage: RepoContextStorage
     ) async throws -> PackOutput {
         do {
+            let storageOwner = storageAddress?.owner ?? owner
+            let storageName = storageAddress?.name ?? repo
             let stored = try await MainActor.run {
                 try storage.write(
                     xml: xml,
                     metadata: metadata,
-                    owner: owner,
-                    repo: repo
+                    owner: storageOwner,
+                    repo: storageName
                 )
             }
             return PackOutput(

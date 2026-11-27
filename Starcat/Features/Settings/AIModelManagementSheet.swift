@@ -43,6 +43,7 @@ struct AIModelManagementSheet: View {
                 }
                 Spacer(minLength: 8)
                 SheetCloseButton(action: close)
+                    .keyboardShortcut(.cancelAction)
             }
 
             Divider()

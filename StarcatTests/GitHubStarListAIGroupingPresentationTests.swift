@@ -2,7 +2,7 @@
 //  GitHubStarListAIGroupingPresentationTests.swift
 //  StarcatTests
 //
-//  验证 AI 仓库分组审核列表的筛选、去重和 GitHub 应用失败分类。
+//  验证 AI 仓库分组的窗口关闭优先级、审核列表筛选、去重和 GitHub 应用失败分类。
 //
 
 import Foundation
@@ -17,6 +17,19 @@ struct GitHubStarListAIGroupingPresentationTests {
         instruction: "Native Swift developer tools",
         colorHex: "#FF9500"
     )
+
+    @Test("规则编辑中 Esc 只关闭编辑框，返回列表后 Esc 关闭工作区")
+    @MainActor
+    func escapeClosesTheCurrentLayer() {
+        #expect(GitHubStarListAIGroupingSheet.escapeTarget(isPresentingDialog: false, isEditingRule: true) == .ruleEditor)
+        #expect(GitHubStarListAIGroupingSheet.escapeTarget(isPresentingDialog: false, isEditingRule: false) == .workspace)
+    }
+
+    @Test("子弹窗显示时 Esc 不传给工作区", arguments: [false, true])
+    @MainActor
+    func escapeStaysInThePresentedDialog(isEditingRule: Bool) {
+        #expect(GitHubStarListAIGroupingSheet.escapeTarget(isPresentingDialog: true, isEditingRule: isEditingRule) == nil)
+    }
 
     @Test("待处理、待确认、无匹配和分析失败互不重叠")
     func filtersByReviewStatus() {

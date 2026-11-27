@@ -10,8 +10,16 @@ import Darwin
 import Foundation
 
 enum SkillAssignmentAction: String, Codable, CaseIterable, Sendable {
-    case assign, pause, resume, uninstall
+    case assign, pause, resume, uninstall, materialize
     var titleKey: String { "skills.assignment.\(rawValue)" }
+}
+
+/// 写入方式是计划的一部分；重试或切换界面时不能悄悄换成另一种方式。
+enum SkillAssignmentMode: String, CaseIterable, Codable, Identifiable, Sendable {
+    case link, copy
+
+    var id: Self { self }
+    var titleKey: String { "skills.assignment.mode.\(rawValue)" }
 }
 
 enum SkillAssignmentState: String, Codable, Sendable { case active, paused }
@@ -21,10 +29,12 @@ struct SkillLinkIdentity: Codable, Equatable, Sendable {
     let device: Int32
     let inode: UInt64
 
-    static func read(_ url: URL) throws -> Self {
+    static func read(_ url: URL, directory: Bool = false) throws -> Self {
         var information = stat()
         guard lstat(url.path, &information) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
-        guard information.st_mode & S_IFMT == S_IFLNK else { throw SkillOperationError.ownership }
+        guard information.st_mode & S_IFMT == (directory ? S_IFDIR : S_IFLNK) else {
+            throw SkillOperationError.ownership
+        }
         return Self(device: information.st_dev, inode: information.st_ino)
     }
 }
@@ -39,6 +49,8 @@ struct SkillAssignment: SkillLibraryPersistedRecord, Equatable, Identifiable {
     let contentPath: String
     var desiredState: SkillAssignmentState
     var linkIdentity: SkillLinkIdentity?
+    var copyDigest: String? = nil
+    var mode: SkillAssignmentMode { copyDigest == nil ? .link : .copy }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -48,6 +60,7 @@ struct SkillAssignment: SkillLibraryPersistedRecord, Equatable, Identifiable {
         case contentPath = "content_path"
         case desiredState = "desired_state"
         case linkIdentity = "link_identity_json"
+        case copyDigest = "copy_digest"
     }
 }
 
@@ -60,9 +73,9 @@ struct SkillAssignmentTarget: Codable, Equatable, Identifiable, Sendable {
     var names: String { agentIDs.map(SkillAgentProfile.displayName).joined(separator: " · ") }
 }
 
-enum SkillAssignmentObservedState: String, Sendable { case linked, paused, missing, conflict }
+enum SkillAssignmentObservedState: String, Codable, Sendable { case linked, copied, paused, missing, conflict }
 
-struct SkillAssignmentObservation: Identifiable, Sendable {
+struct SkillAssignmentObservation: Codable, Identifiable, Sendable {
     let assignment: SkillAssignment
     let state: SkillAssignmentObservedState
     var id: UUID { assignment.id }
@@ -76,6 +89,11 @@ struct SkillAssignmentPlan: Codable, Sendable, Identifiable {
     let previous: SkillAssignment?
     let fingerprint: SkillDirectoryFingerprint?
     var assignmentID = UUID()
+    var requestedMode: SkillAssignmentMode? = nil
+    var requestedPreset: RepoSkillTargetPreset? = nil
+    var restoresMissingContent: Bool? = nil
+    var affectedLinkTargets: [SkillAssignmentTarget]? = nil
+    var mode: SkillAssignmentMode { action == .materialize ? .copy : requestedMode ?? previous?.mode ?? .link }
 }
 
 /// prepared 仅允许清理自有临时链接；committing 表示用户已批准的目标动作可以恢复。

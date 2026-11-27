@@ -43,12 +43,14 @@ struct RepoFileBrowserSheet: View {
 
     init(
         target: RepoFileBrowserTarget, apiClient: any GitHubAPIClientProtocol,
-        translationService: any ReadmeTranslationServiceProtocol, onClose: (() -> Void)? = nil
+        translationService: any ReadmeTranslationServiceProtocol, source: Repo? = nil,
+        repositoryAccess: RepositoryAccessService? = nil, onClose: (() -> Void)? = nil
     ) {
         self.target = target
         self.apiClient = apiClient
         self.onClose = onClose
-        _viewModel = State(initialValue: RepoFileBrowserViewModel(target: target, apiClient: apiClient))
+        _viewModel = State(initialValue: RepoFileBrowserViewModel(target: target, apiClient: apiClient,
+                                                                 source: source, repositoryAccess: repositoryAccess))
         // 下载窗口独立拥有翻译状态，不能打断主窗口 README 或另一个 Skills 窗口。
         _translationVM = State(initialValue: ReadmeTranslationViewModel(service: translationService))
     }

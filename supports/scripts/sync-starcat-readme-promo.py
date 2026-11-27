@@ -248,6 +248,13 @@ PROJECTS = [
     ),
 ]
 
+# 本地独立项目仅在已有 checkout 上同步，其余机器继续使用远端项目清单。
+ATLAS_PATH = Path("supports/starcat-atlas")
+if (ROOT / ATLAS_PATH / "README.md").is_file():
+    PROJECTS.append(Project(ATLAS_PATH, "Starcat Atlas", "site", "Starcat 星图",
+                            "探索 GitHub 每日收藏关系、个人星图与推荐训练。",
+                            "Explore daily GitHub stars, personal constellations, and recommendation training."))
+
 
 def promo(project: Project, lang: str) -> str:
     is_zh = lang == "zh"

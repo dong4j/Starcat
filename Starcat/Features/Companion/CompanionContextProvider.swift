@@ -23,6 +23,7 @@ private struct CompanionRecommendationPageSource {
 
 struct CompanionContextProvider {
     private let lookupRepo: @Sendable (String, String) async throws -> Repo?
+    private let lookupRepoByID: (@Sendable (Int64) async throws -> Repo?)?
     private let lookupLibraryState: @Sendable (Int64) async throws -> LibraryState
     private let lookupNote: @Sendable (Int64) async throws -> RepoNote?
     private let lookupTags: @Sendable (Int64) async throws -> [Tag]
@@ -49,6 +50,7 @@ struct CompanionContextProvider {
         lookupRepo = { owner, name in
             try await repoRepository.findByOwnerName(owner: owner, name: name)
         }
+        lookupRepoByID = { id in try await repoRepository.findById(id) }
         lookupLibraryState = { repoID in
             try await noteRepository?.fetchLibraryState(repoId: repoID) ?? .outsideLibrary
         }
@@ -116,6 +118,7 @@ struct CompanionContextProvider {
         isProUser: @escaping @Sendable () async -> Bool = { true }
     ) {
         self.lookupRepo = lookupRepo
+        self.lookupRepoByID = nil
         self.lookupLibraryState = lookupLibraryState
         self.lookupNote = lookupNote
         self.lookupTags = lookupTags
@@ -133,14 +136,23 @@ struct CompanionContextProvider {
         self.isProUser = isProUser
     }
 
-    func context(owner rawOwner: String, repo rawRepo: String) async throws -> CompanionRepoContextResponse {
+    func context(owner rawOwner: String, repo rawRepo: String, repositoryID: Int64? = nil) async throws -> CompanionRepoContextResponse {
         let owner = rawOwner.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = rawRepo.trimmingCharacters(in: .whitespacesAndNewlines)
         guard Self.isValidGitHubPathComponent(owner), Self.isValidGitHubPathComponent(name) else {
             throw CompanionContextError.invalidRepoPath
         }
 
-        let localRepo = try await lookupRepo(owner, name)
+        let localRepo: Repo?
+        if let repositoryID, let lookupRepoByID {
+            localRepo = try await lookupRepoByID(repositoryID)
+        } else {
+            let cached = try await lookupRepo(owner, name)
+            localRepo = cached.flatMap { repo in
+                repositoryID == nil || repo.id == repositoryID ? repo : nil
+            }
+        }
+        let canRefresh = localRepo?.accessState != .unavailable
         let libraryState = await libraryState(for: localRepo)
         let hasProEntitlement = await isProUser()
         let note = await noteDTO(for: localRepo, libraryState: libraryState)
@@ -155,10 +167,10 @@ struct CompanionContextProvider {
             : nil
         let health = hasProEntitlement ? await healthDTO(for: localRepo) : nil
         let openssf = hasProEntitlement ? await openSSFDTO(for: localRepo) : nil
-        let wikiLinks = hasProEntitlement && localRepo?.isPrivate != true
+        let wikiLinks = hasProEntitlement && canRefresh && localRepo?.isPrivate != true
             ? await wikiLinkDTOs(owner: owner, name: name)
             : []
-        let recommendationPage = hasProEntitlement
+        let recommendationPage = hasProEntitlement && canRefresh
             ? await recommendationPageDTO(for: localRepo)
             : CompanionRecommendationsPageResponse(
                 schemaVersion: 1,
@@ -184,12 +196,20 @@ struct CompanionContextProvider {
             openssf: openssf,
             actions: CompanionActionsDTO(
                 openInStarcat: canOpenPaidActions,
-                generateSummary: canOpenPaidActions,
-                codeflow: hasActiveLocalRepo,
-                codebase: hasActiveLocalRepo
+                generateSummary: canOpenPaidActions && canRefresh,
+                codeflow: hasActiveLocalRepo && canRefresh,
+                codebase: hasActiveLocalRepo && canRefresh
             ),
             entitlement: CompanionEntitlementDTO(isPro: hasProEntitlement)
         )
+    }
+
+    /// Older bridge clients send path only. When the browser has an ID, require the local
+    /// path-based writer to resolve that exact identity before allowing the action.
+    func matchesLocalIdentity(owner: String, repo: String, repositoryID: Int64?) async throws -> Bool {
+        guard let repositoryID else { return true }
+        guard repositoryID > 0 else { return false }
+        return try await lookupRepo(owner, repo)?.id == repositoryID
     }
 
     private func recommendationPageDTO(for repo: Repo?) async -> CompanionRecommendationsPageResponse {
@@ -327,7 +347,9 @@ struct CompanionContextProvider {
                 knownToStarcat: true,
                 isStarred: localRepo.isStarred,
                 libraryState: libraryState.rawValue,
-                isInLibrary: libraryState == .inLibrary
+                isInLibrary: libraryState == .inLibrary,
+                accessState: localRepo.accessState,
+                accessCheckedAt: localRepo.accessCheckedAt
             )
         }
 

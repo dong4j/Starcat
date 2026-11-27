@@ -42,6 +42,7 @@ WebView 的 CSS px 与 MarkdownUI 的原生 point 采用相同逻辑数值；不
 - AI 任务、翻译和知识库 RAG 的系统提示词与用户提示词或模板保留等宽字体。
 - 知识库浏览器的召回测试查询、分片正文编辑、仓库上下文 XML 编辑及仓库洞察 XML 只读正文。两个 XML 入口均使用等宽字体。
 - 仓库 Issues 工作台和活动通知详情的评论、回复及首帖和评论编辑，以及新建 GitHub Issue 的标题与正文。新建 Issue 和评论的草稿预览与对应编辑框同字号。
+- Gist 文件编辑器及主窗口右栏的源码、纯文本和 Markdown 正文。Markdown 预览与源码编辑共用 14 pt 基准，并保留各自的标题和行内代码层级。
 
 - SwiftUI `TextEditor` / 多行 `TextField` 使用 `starcatMarkdownBodyFont()`；独立 overlay placeholder 也必须使用同一 modifier。提示词/XML 等原有等宽设计保留，字号相同。
 - AppKit `NSTextView` 从 `MarkdownTypography.nativeFont` 取得字体；`makeNSView` 和 `updateNSView` 均应用。字体变化时更新现有正文与 typingAttributes、重绘占位提示并重新测高，不能只在创建时设一次字体。

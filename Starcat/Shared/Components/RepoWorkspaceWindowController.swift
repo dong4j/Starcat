@@ -16,6 +16,7 @@ final class RepoWorkspaceWindowController: NSWindowController, NSWindowDelegate 
     private weak var parentWindow: NSWindow?
     private var identifier = ""
     private var onDismiss: (() -> Void)?
+    private var onRequestClose: (() -> Void)?
     private var isDismissing = false
 
     /// 以实际宿主屏幕的可见区计算一次，不用下限将窗口撑出小屏幕。
@@ -33,6 +34,7 @@ final class RepoWorkspaceWindowController: NSWindowController, NSWindowDelegate 
         parent: NSWindow?,
         dependencies: AppDependencies,
         onDismiss: @escaping () -> Void = {},
+        onRequestClose: (() -> Void)? = nil,
         @ViewBuilder content: (@escaping () -> Void) -> Content
     ) -> RepoWorkspaceWindowController? {
         let key = "\(parent?.windowNumber ?? -1):\(identifier)"
@@ -53,6 +55,7 @@ final class RepoWorkspaceWindowController: NSWindowController, NSWindowDelegate 
         controller.identifier = key
         controller.parentWindow = parent
         controller.onDismiss = onDismiss
+        controller.onRequestClose = onRequestClose
         let host = NSHostingController(rootView: content { [weak controller] in
             controller?.dismissWorkspace()
         }.appHostEnvironment(dependencies).ignoresSafeArea(.container))
@@ -107,7 +110,11 @@ final class RepoWorkspaceWindowController: NSWindowController, NSWindowDelegate 
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        dismissWorkspace()
+        if let onRequestClose {
+            onRequestClose()
+        } else {
+            dismissWorkspace()
+        }
         return false
     }
 }

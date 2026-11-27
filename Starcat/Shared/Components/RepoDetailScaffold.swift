@@ -151,7 +151,20 @@ struct RepoDetailToastRequest {
 struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
 
     /// 当前 repo（驱动 Hero header 视觉）。
-    let repo: Repo
+    private let suppliedRepo: Repo
+    @State private var accessReadback: Repo?
+    @State private var readbackScope: RepoDetailDatabaseScope?
+    @State private var accessRevision = 0
+    @State private var recheckingRepoID: Int64?
+    @State private var recheckErrorRepoID: Int64?
+
+    private var repo: Repo {
+        guard let accessReadback, accessReadback.id == suppliedRepo.id,
+              readbackScope == RepoDetailDatabaseScope(dependencies),
+              let checkedAt = accessReadback.accessCheckedAt,
+              checkedAt > (suppliedRepo.accessCheckedAt ?? "") else { return suppliedRepo }
+        return accessReadback
+    }
 
     /// 详情页通用视图数据（trailingActions / translation / backendHint）。
     let viewData: RepoDetailViewData
@@ -269,7 +282,8 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
 
     /// nil 让 Hero 隐藏入口；显式闭包类型也避免把条件方法引用塞进大型 ViewBuilder。
     private var issuesEntryAction: (() -> Void)? {
-        guard showsIssuesEntry, !repo.isPrivate, !repo.owner.isEmpty, !repo.name.isEmpty else { return nil }
+        guard showsIssuesEntry, ProjectPrivacyPolicy.allowsPublicService(for: repo),
+              !repo.owner.isEmpty, !repo.name.isEmpty else { return nil }
         return { openIssuesWorkspace() }
     }
 
@@ -378,7 +392,7 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
         @ViewBuilder heroExtension: @escaping () -> HeroExt,
         @ViewBuilder body: @escaping (@escaping (RepoDetailScrollReport) -> Void) -> Body
     ) {
-        self.repo = repo
+        self.suppliedRepo = repo
         self.viewData = viewData
         self.fallbackAccentColor = fallbackAccentColor
         self.starHelpKey = starHelpKey
@@ -438,6 +452,10 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
                         Divider()
                     }
                     metadataPanelViewport(availableHeight: viewportSize.height)
+                    if repo.accessState == .unavailable {
+                        unavailableRepositoryNotice
+                            .transition(.opacity)
+                    }
                     body_(updateScrollReport)
                         .onPreferenceChange(RepoDetailAIOverlayTopInsetPreference.self) { newValue in
                             guard aiOverlayTopChromeInset != newValue else { return }
@@ -498,9 +516,16 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
             guard !Task.isCancelled else { return }
             PerformanceTracer.shared.mark(.repoDetailFirstFrame)
         }
+        .task(id: "\(suppliedRepo.id):\(accessRevision):\(dependencies.databaseScopeRevision)") {
+            await reloadAccessEvidence(repoID: suppliedRepo.id)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .repoAccessDidChange)) { notification in
+            guard let id = notification.userInfo?["repoId"] as? Int64, id == suppliedRepo.id else { return }
+            accessRevision &+= 1
+        }
         .navigationTitle(repo.name)
         .navigationSubtitle(repo.owner)
-        .task(id: wikiLookupKey(for: repo)) {
+        .task(id: "\(repo.id):\(repo.fullName):\(repo.accessState):\(repo.isPrivate)") {
             await loadWikiLinks(for: repo)
         }
         .onReceive(NotificationCenter.default.publisher(for: .wikiCacheDidChange)) { notification in
@@ -509,7 +534,7 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
         .onReceive(NotificationCenter.default.publisher(for: .wikiCacheDidReset)) { notification in
             reloadWikiLinksIfReset(notification, for: repo)
         }
-        .task(id: repo.id, priority: .utility) {
+        .task(id: "\(repo.id):\(repo.accessState):\(repo.isPrivate)", priority: .utility) {
             // 推荐不是首屏必需数据；短暂延后可把主线程和 SQLite 资源让给 Hero / README。
             // task(id:) 会在连续切换时取消旧请求，避免后台追赶用户已经离开的仓库。
             try? await Task.sleep(for: .milliseconds(180))
@@ -1030,7 +1055,7 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
                 }
                 .gettingStartedAnchor(.addToLibrary)
             }
-            if !repo.isPrivate,
+            if ProjectPrivacyPolicy.allowsPublicShare(for: repo),
                let deepLink = RepositoryDeepLink(fullName: repo.fullName, repositoryID: repo.id) {
                 RepoShareButton(repo: repo, publicURL: deepLink.publicURL) {
                     detailToastMessage = "repo.share.link.copied"
@@ -1188,6 +1213,57 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
 
     private func wikiLookupKey(for repo: Repo) -> String {
         "\(repo.owner)/\(repo.name)"
+    }
+
+    private var unavailableRepositoryNotice: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.circle")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(recheckErrorRepoID == repo.id ? "repo.access.recheckFailed" : "repo.access.githubUnavailable")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            SyncIconButton(
+                isRefreshing: recheckingRepoID == repo.id,
+                disabled: recheckingRepoID == repo.id || repo.id <= 0,
+                tooltip: String.l10n("repo.access.recheck")
+            ) {
+                Task { await recheckRepository(repo) }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: repo.accessState)
+    }
+
+    private func reloadAccessEvidence(repoID: Int64) async {
+        let scope = RepoDetailDatabaseScope(dependencies)
+        guard scope.isReady else { return }
+        guard let stored = try? await dependencies.repoRepository.findById(repoID),
+              !Task.isCancelled, scope == RepoDetailDatabaseScope(dependencies) else { return }
+        readbackScope = scope
+        accessReadback = stored
+    }
+
+    private func recheckRepository(_ target: Repo) async {
+        guard recheckingRepoID == nil else { return }
+        recheckingRepoID = target.id
+        recheckErrorRepoID = nil
+        let scope = RepoDetailDatabaseScope(dependencies)
+        defer { recheckingRepoID = nil }
+        do {
+            let result = try await dependencies.repositoryAccessService.verify(target)
+            guard scope == RepoDetailDatabaseScope(dependencies) else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
+                readbackScope = scope
+                accessReadback = result
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            recheckErrorRepoID = target.id
+        }
     }
 
     /// 每次详情 repo 变化先隐藏旧 Wiki 菜单，再从统一 cache-first 服务读取。

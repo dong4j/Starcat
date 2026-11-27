@@ -321,8 +321,8 @@ final class RepoAIChatViewModel {
         await refreshSessions(repo: repo)
         if let latest = sessions.first,
            let page = (try? await historyStore.loadSessionTailAsync(
-               owner: repo.owner,
-               repo: repo.name,
+               owner: repo.localStorageAddress.owner,
+               repo: repo.localStorageAddress.name,
                sessionId: latest.id,
                tailCount: Self.initialVisibleMessageCount
            )) ?? nil {
@@ -345,7 +345,7 @@ final class RepoAIChatViewModel {
     /// - CodeFlow：同步调 `CodeFlowStorage.existingProject(...)?.pageURL`，throw 时
     ///   直接吞错（最常见的是输出目录授权失败，用户没设置过 CodeFlow 即正常状态）。
     private func prefetchStarcatResources(repo: Repo) {
-        if let wikiContextService {
+        if let wikiContextService, ProjectPrivacyPolicy.allowsPublicService(for: repo) {
             self.wikiLinks = wikiContextService.cacheFirstLinks(
                 owner: repo.owner,
                 repo: repo.name,
@@ -359,8 +359,9 @@ final class RepoAIChatViewModel {
         // 是 `CodeFlowStoredProject??`。`?? nil` 把双层 optional 收成单层，再 `?.pageURL`。
         // 这种"throws + Optional"组合的解包模式在本 VM 的 historyStore 路径里已大量出现。
         let stored = (try? codeFlowStorage.existingProject(
-            owner: repo.owner,
-            name: repo.name
+            owner: repo.localStorageAddress.owner,
+            name: repo.localStorageAddress.name,
+            repositoryID: repo.id
         )) ?? nil
         self.codeFlowPageURL = stored?.pageURL
     }
@@ -370,8 +371,8 @@ final class RepoAIChatViewModel {
         guard !isSending else { return }
         guard sessionId != currentSessionId else { return }
         guard let page = (try? await historyStore.loadSessionTailAsync(
-            owner: repo.owner,
-            repo: repo.name,
+            owner: repo.localStorageAddress.owner,
+            repo: repo.localStorageAddress.name,
             sessionId: sessionId,
             tailCount: Self.initialVisibleMessageCount
         )) ?? nil
@@ -397,14 +398,14 @@ final class RepoAIChatViewModel {
         let new = ChatSession(carriedOverSummary: summary)
         applySession(new)
         // 立即落盘让该 carry-over session 出现在列表里（避免用户切走又切回来后空白）。
-        try? historyStore.saveSession(owner: repo.owner, repo: repo.name, session: makeSnapshot(messages: []))
+        try? historyStore.saveSession(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name, session: makeSnapshot(messages: []))
         await refreshSessions(repo: repo)
     }
 
     /// 删当前 repo 的全部对话（AI 窗口右上角"清除当前 repo 对话"入口）。
     func deleteAllForCurrentRepo(repo: Repo) async {
         guard !isSending else { return }
-        try? historyStore.deleteAllForRepo(owner: repo.owner, repo: repo.name)
+        try? historyStore.deleteAllForRepo(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name)
         startEmptySession()
         await refreshSessions(repo: repo)
     }
@@ -413,13 +414,13 @@ final class RepoAIChatViewModel {
     /// 若删的是当前 session，自动跳到下一个最新的，没有就新建空 session。
     func deleteSession(sessionId: UUID, repo: Repo) async {
         guard !isSending else { return }
-        try? historyStore.deleteSession(owner: repo.owner, repo: repo.name, sessionId: sessionId)
+        try? historyStore.deleteSession(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name, sessionId: sessionId)
         if currentSessionId == sessionId {
             await refreshSessions(repo: repo)
             if let next = sessions.first,
                let page = (try? await historyStore.loadSessionTailAsync(
-                   owner: repo.owner,
-                   repo: repo.name,
+                   owner: repo.localStorageAddress.owner,
+                   repo: repo.localStorageAddress.name,
                    sessionId: next.id,
                    tailCount: Self.initialVisibleMessageCount
                )) ?? nil {
@@ -434,7 +435,7 @@ final class RepoAIChatViewModel {
 
     /// 刷新列表 (popover 打开 / saveSession 之后)。
     func refreshSessions(repo: Repo) async {
-        sessions = (try? await historyStore.listSessionsAsync(owner: repo.owner, repo: repo.name)) ?? []
+        sessions = (try? await historyStore.listSessionsAsync(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name)) ?? []
     }
 
     /// 向前加载更早的消息。每次最多读取一个 chunk（20 条），并 prepend 到当前渲染窗口。
@@ -448,8 +449,8 @@ final class RepoAIChatViewModel {
         let end = messageStartIndex
         let start = max(0, end - Self.earlierMessagePageSize)
         let earlier = (try? await historyStore.loadMessagesAsync(
-            owner: repo.owner,
-            repo: repo.name,
+            owner: repo.localStorageAddress.owner,
+            repo: repo.localStorageAddress.name,
             sessionId: currentSessionId,
             start: start,
             end: end
@@ -880,7 +881,7 @@ final class RepoAIChatViewModel {
     private func persistCurrentSession(repo: Repo, messages snapshotMessages: [ChatMessage]) {
         guard currentSessionId != nil else { return }
         do {
-            try historyStore.saveSession(owner: repo.owner, repo: repo.name, session: makeSnapshot(messages: snapshotMessages))
+            try historyStore.saveSession(owner: repo.localStorageAddress.owner, repo: repo.localStorageAddress.name, session: makeSnapshot(messages: snapshotMessages))
         } catch {
             AppLog.ai.warning("Chat history persist failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -889,8 +890,8 @@ final class RepoAIChatViewModel {
     private func loadFullMessagesForCurrentSession(repo: Repo) async -> [ChatMessage]? {
         guard let currentSessionId else { return nil }
         guard let session = (try? await historyStore.loadSessionAsync(
-            owner: repo.owner,
-            repo: repo.name,
+            owner: repo.localStorageAddress.owner,
+            repo: repo.localStorageAddress.name,
             sessionId: currentSessionId
         )) ?? nil else {
             return nil
@@ -1017,8 +1018,8 @@ final class RepoAIChatViewModel {
         let exportMessages: [ChatMessage] = {
             guard let currentSessionId,
                   let session = try? historyStore.loadSession(
-                      owner: repo.owner,
-                      repo: repo.name,
+                      owner: repo.localStorageAddress.owner,
+                      repo: repo.localStorageAddress.name,
                       sessionId: currentSessionId
                   ) else {
                 return messages

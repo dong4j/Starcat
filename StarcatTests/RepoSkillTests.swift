@@ -340,6 +340,95 @@ struct RepoSkillTests {
         try await installer.uninstall(skill, destination: destination)
     }
 
+    @Test("同内容的外部入口计入覆盖且保留归属，额外目录或附件变化算冲突")
+    func recognizesOnlyCompleteExternalTrees() async throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destination = RepoSkillDestination(preset: .codex, url: root)
+        let installer = RepoSkillInstaller(downloader: SkillTestDownloader())
+        let skill = installSkill()
+        try await installer.install(skill, repo: try await repo(), destination: destination, replacing: false, onProgress: { _ in })
+        let entry = root.appendingPathComponent(skill.name)
+        let external = root.appendingPathComponent("library")
+        let withReceipt = try await SkillFilePrimitives.fingerprint(entry)
+        let source = root.appendingPathComponent("source")
+        try FileManager.default.copyItem(at: entry, to: source)
+        try FileManager.default.removeItem(at: source.appendingPathComponent(".starcat-install.json"))
+        let expected = try await SkillFilePrimitives.fingerprint(source)
+        #expect(withReceipt.matchesContent(of: expected, installedAt: entry))
+        try FileManager.default.moveItem(at: entry, to: external)
+        try FileManager.default.removeItem(at: external.appendingPathComponent(".starcat-install.json"))
+        try FileManager.default.createSymbolicLink(at: entry, withDestinationURL: external)
+        #expect(try await installer.existing(skill, destination: destination) == .matched)
+        await #expect(throws: RepoSkillError.conflict) { try await installer.uninstall(skill, destination: destination) }
+        let extra = external.appendingPathComponent("empty")
+        try FileManager.default.createDirectory(at: extra, withIntermediateDirectories: false)
+        #expect(try await installer.existing(skill, destination: destination) == .conflict)
+        try FileManager.default.removeItem(at: extra)
+        try Data("changed".utf8).write(to: external.appendingPathComponent("references/guide.md"))
+        #expect(try await installer.existing(skill, destination: destination) == .conflict)
+        #expect(SkillFilePrimitives.isSymbolicLink(entry))
+    }
+
+    @Test("旧提交的有效回执可计入覆盖，损坏或过期的回执在两个窗口都算内容差异")
+    func verifiedReceiptInExternalContent() async throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destination = RepoSkillDestination(preset: .agents, url: root)
+        let installer = RepoSkillInstaller(downloader: SkillTestDownloader())
+        let skill = installSkill()
+        try await installer.install(skill, repo: try await repo(), destination: destination, replacing: false, onProgress: { _ in })
+        let otherRevision = installSkill(commitSHA: "later")
+        let folder = root.appendingPathComponent(skill.name)
+        let marker = folder.appendingPathComponent(".starcat-install.json")
+        let original = try Data(contentsOf: marker)
+        try FileManager.default.removeItem(at: marker)
+        let reference = try await SkillFilePrimitives.fingerprint(folder)
+        try original.write(to: marker)
+        #expect(try await installer.existing(otherRevision, destination: destination) == .matched)
+        let installed = try await SkillFilePrimitives.fingerprint(folder)
+        #expect(try installed.groupingDigest(at: folder) == reference.groupingDigest(at: folder))
+        var stale = try #require(try JSONSerialization.jsonObject(with: original) as? [String: Any])
+        var files = try #require(stale["files"] as? [String: String])
+        files["SKILL.md"] = "stale"
+        stale["files"] = files
+        for contents in [Data("unreadable".utf8), try JSONSerialization.data(withJSONObject: stale)] {
+            try contents.write(to: marker)
+            #expect(try await installer.existing(otherRevision, destination: destination) == .conflict)
+            let changed = try await SkillFilePrimitives.fingerprint(folder)
+            #expect(!changed.matchesContent(of: reference, installedAt: folder))
+            #expect(try changed.groupingDigest(at: folder) != reference.groupingDigest(at: folder))
+        }
+    }
+
+    @MainActor
+    @Test("仓库面板发现一个冲突仍向另一目标安装并回读部分覆盖")
+    func conflictOnlyBlocksItsDestination() async throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let free = RepoSkillDestination(preset: .codex, url: root.appendingPathComponent("codex"))
+        let busy = RepoSkillDestination(preset: .claudeCode, url: root.appendingPathComponent("claude"))
+        let session = try await agentSession(destinations: [free, busy])
+        defer { session.close() }
+        let skill = try #require(session.skills.first)
+        let occupied = busy.url.appendingPathComponent(skill.name)
+        try FileManager.default.createDirectory(at: occupied, withIntermediateDirectories: true)
+        let manifest = occupied.appendingPathComponent("SKILL.md")
+        try Data("external".utf8).write(to: manifest)
+        session.selectAllDestinations(true)
+        try await waitForAgentOperation(session)
+        #expect(session.conflicts.count == 1 && session.canStart)
+        #expect(session.displayedQueue.count == 2)
+        #expect(session.displayedQueue.count { $0.status == .blocked } == 1)
+        session.start()
+        try await waitForAgentOperation(session)
+        #expect(session.coverage(of: skill.id) == 1 && session.selectedDestinations.count == 2)
+        #expect(session.queue.count == 1 && session.queue.first?.status == .succeeded)
+        #expect(session.displayedQueue.count == 2)
+        #expect(session.displayedQueue.count { $0.status == .blocked } == 1)
+        #expect(try String(contentsOf: manifest, encoding: .utf8) == "external")
+    }
+
     @Test("卸载拒绝外部安装、本地修改、额外文件与软链接", arguments: ["external", "modified", "extra", "symlink"])
     func uninstallPreservesUnownedChanges(_ change: String) async throws {
         let root = temporaryRoot()
@@ -422,8 +511,8 @@ struct RepoSkillTests {
     }
 
     @MainActor
-    @Test("胶囊立即安装/卸载，共用目录去重；全选/清空只配置批量目标")
-    func directAndBatchAgentOperations() async throws {
+    @Test("胶囊只勾选目标，共用目录写一次，部分卸载后仍按原选择计算覆盖")
+    func selectInstallAndPartiallyUninstall() async throws {
         let root = temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let shared = RepoSkillDestination(preset: .agents, url: root.appendingPathComponent("shared"))
@@ -431,36 +520,35 @@ struct RepoSkillTests {
         let claude = RepoSkillDestination(preset: .claudeCode, url: root.appendingPathComponent("claude"))
         let session = try await agentSession(destinations: [shared, codex, claude])
         defer { session.close() }
-        session.selectAllDestinations(true)
+        let skill = try #require(session.skills.first)
+        session.toggleDestination(claude.id)
         try await waitForAgentOperation(session)
         #expect(session.agentTargets.count == 3 && session.plannedItems.count == 2)
+        #expect(session.selectedDestinationIDs == [shared.id, claude.id])
+        #expect(session.queue.isEmpty && session.canStart)
         #expect(!FileManager.default.fileExists(atPath: shared.url.path))
-        session.toggleAgent(codex.id)
-        try await waitForAgentOperation(session)
-        #expect(session.queue.count == 1 && !session.hasFailures)
-        #expect(session.isInstalled(at: shared.id) && session.isInstalled(at: codex.id))
-        #expect(!session.isInstalled(at: claude.id))
-        #expect(session.canStart && session.plannedItems.count == 1)
         session.start()
         try await waitForAgentOperation(session)
-        #expect(session.isInstalled(at: claude.id))
-        session.selectAllDestinations(false)
-        try await waitForAgentOperation(session)
-        #expect(session.selectedDestinationIDs.isEmpty)
-        #expect(session.isInstalled(at: shared.id) && session.isInstalled(at: claude.id))
-        session.toggleAgent(shared.id)
+        #expect(session.queue.count == 2 && !session.hasFailures)
+        #expect(session.coverage(of: skill.id) == 2 && session.installedIDs.contains(skill.id))
+        #expect(session.canUninstall(at: codex.id))
+        session.uninstallAgent(codex.id)
         try await waitForAgentOperation(session)
         #expect(!session.isInstalled(at: codex.id) && session.isInstalled(at: claude.id))
-        #expect(session.queue.allSatisfy { $0.operation == .uninstall && $0.status == .succeeded })
-        session.toggleAgent(codex.id)
+        #expect(session.selectedDestinationIDs == [shared.id, claude.id])
+        #expect(session.coverage(of: skill.id) == 1 && !session.installedIDs.contains(skill.id))
+        #expect(session.displayedQueue.count == 1 && session.displayedQueue.first?.operation == .uninstall)
+        #expect(!session.canStart && !session.canUninstall(at: shared.id))
+        session.start()
+        #expect(!session.isInstalling && !FileManager.default.fileExists(atPath: shared.url.appendingPathComponent(skill.name).path))
+        session.selectAllDestinations(false)
         try await waitForAgentOperation(session)
-        #expect(session.isInstalled(at: shared.id))
-        #expect(session.queue.allSatisfy { $0.operation == .install && $0.status == .succeeded })
+        #expect(session.selectedDestinationIDs.isEmpty && session.isInstalled(at: claude.id))
     }
 
     @MainActor
-    @Test("未勾选 Skill 时胶囊安装当前阅读项；失败队列不污染下一个直接操作")
-    func directAgentOperationAfterFailure() async throws {
+    @Test("未勾选时预检采用阅读项，换目标后需重新确认")
+    func previewSelectionAfterFailure() async throws {
         let root = temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -473,36 +561,44 @@ struct RepoSkillTests {
         session.selectAll(false)
         session.focusSkill(session.skills.first?.id)
         #expect(session.selectedIDs.isEmpty)
-        session.toggleAgent(first.id)
+        session.selectPreviewIfNeeded()
+        #expect(session.queue.isEmpty && session.canStart)
+        session.start()
         try await waitForAgentOperation(session)
         #expect(session.hasFailures)
-        session.toggleAgent(second.id)
+        session.selectAllDestinations(false)
+        session.toggleDestination(second.id)
+        try await waitForAgentOperation(session)
+        #expect(!session.hasFailures && session.phase == .ready)
+        session.start()
         try await waitForAgentOperation(session)
         #expect(session.isInstalled(at: second.id) && !session.hasFailures)
         #expect(session.queue.count == 1 && session.queue.first?.destination.id == second.id)
-        session.toggleAgent(second.id)
+        session.uninstallAgent(second.id)
         try await waitForAgentOperation(session)
         #expect(!session.isInstalled(at: second.id) && !session.hasFailures)
         #expect(session.queue.first?.operation == .uninstall)
     }
 
     @MainActor
-    @Test("直接安装遇到同名目录先等待替换决定，确认后继续原操作")
-    func directAgentInstallationResumesAfterConflict() async throws {
+    @Test("导出目标同名时预检等待明确替换，确认安装前保留原文件")
+    func exportReplacementNeedsConfirmation() async throws {
         let root = temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let destination = RepoSkillDestination(preset: .agents, url: root)
+        let destination = RepoSkillDestination(preset: nil, url: root)
         let folder = root.appendingPathComponent("review")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let manifest = folder.appendingPathComponent("SKILL.md")
         try Data("external content".utf8).write(to: manifest)
         let session = try await agentSession(destinations: [destination])
         defer { session.close() }
-        session.toggleAgent(destination.id)
         #expect(session.phase == .ready && session.conflicts.count == 1)
         #expect(try String(contentsOf: manifest, encoding: .utf8) == "external content")
         let conflict = try #require(session.conflicts.first)
         session.resolveConflict(conflict.id, replacing: true)
+        #expect(session.phase == .ready && session.canStart)
+        #expect(try String(contentsOf: manifest, encoding: .utf8) == "external content")
+        session.start()
         try await waitForAgentOperation(session)
         #expect(session.isInstalled(at: destination.id))
         #expect(try String(contentsOf: manifest, encoding: .utf8) == "SKILL.md")
@@ -517,13 +613,13 @@ struct RepoSkillTests {
         let second = RepoSkillDestination(preset: .claudeCode, url: root.appendingPathComponent("claude"))
         let session = try await agentSession(destinations: [first, second])
         defer { session.close() }
-        session.selectAllDestinations(true)
+        session.start()
         try await waitForAgentOperation(session)
-        session.toggleAgent(first.id)
+        session.toggleDestination(second.id)
         try await waitForAgentOperation(session)
         let manifest = first.url.appendingPathComponent("review/SKILL.md")
         if !cancel { try Data("local edit".utf8).write(to: manifest) }
-        session.toggleAgent(first.id)
+        session.uninstallAgent(first.id)
         if cancel { session.cancel() }
         try await waitForAgentOperation(session)
         #expect(session.isUninstalling && session.canStart)

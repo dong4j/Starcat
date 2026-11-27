@@ -23,9 +23,9 @@ extension StarcatMCPPublicCatalog {
         .init(name: "list_managed_skills", summary: "Read the Direct App's managed Skill library.", properties: pagination),
         .init(name: "list_skill_targets", summary: "Read supported detected Agent destinations from the Skill library. Run refresh_skills after changing installed agents.", properties: [:]),
         .init(name: "refresh_skills", summary: "Run the App's Skill recovery, Agent discovery and library reconciliation without opening a window.", properties: preview, permission: "write", task: true),
-        .init(name: "set_skill_assignment", summary: "Assign, pause, resume or uninstall a managed Skill through the App's ownership-checked assignment transaction.", properties: preview.merging([
+        .init(name: "set_skill_assignment", summary: "Preview or apply one managed Skill assignment. Supports link or copy placement, pause, repair/resume, uninstall and materializing an owned link.", properties: preview.merging([
             "id": string(), "action": string(SkillAssignmentAction.allCases.map(\.rawValue)),
-            "target_id": string(), "assignment_id": string()
+            "target_id": string(), "assignment_id": string(), "mode": string(SkillAssignmentMode.allCases.map(\.rawValue))
         ]) { _, new in new }, required: ["id", "action"], permission: "write", task: true),
         .init(name: "import_skill", summary: "Import a GitHub Skill into the Direct App's managed library using its verified staging transaction.", properties: preview.merging(["repository": string(), "ref": string(), "directory": string()]) { _, new in new }, required: ["repository"], permission: "write", network: "github", task: true),
         .init(name: "update_skill", summary: "Update a managed Skill using the App's baseline/local/remote comparison and transaction.", properties: preview.merging(["id": string(), "replace_local_changes": boolean]) { _, new in new }, required: ["id"], permission: "write", network: "github", task: true),
@@ -101,10 +101,10 @@ extension StarcatMCPPublicFacade {
                 else { try await manager.deleteAndWait(entryID: id) }
                 return .object(["completed": .bool(true), "id": .string(id)])
             }
-        case "list_managed_skills", "list_skill_targets", "refresh_skills", "set_skill_assignment",
-             "import_skill", "update_skill", "remove_skill", "check_skill_updates":
-            let viewModel = SkillWorkspaceViewModel()
-            let environment = try SkillLibraryEnvironment(viewModel: viewModel)
+        case "list_managed_skills", "list_skill_targets", "refresh_skills", "set_skill_assignment", "set_skill_assignments",
+             "import_skill", "import_discovered_skill", "update_skill", "rollback_skill", "remove_skill", "check_skill_updates":
+            let workspace = SkillWorkspaceSceneCoordinator.shared
+            let environment = try workspace.library()
             if name == "list_skill_targets" {
                 return try StarcatMCPJSON.value(await environment.assignments.targets())
             }
@@ -114,11 +114,81 @@ extension StarcatMCPPublicFacade {
                 else { throw StarcatMCPError.invalidArguments("A Skill entry UUID and supported action are required.") }
                 let plan = try await environment.assignments.prepare(
                     entryID: entryID, action: action, targetID: arguments["target_id"]?.stringValue,
-                    assignmentID: arguments["assignment_id"]?.stringValue.flatMap(UUID.init(uuidString:))
+                    assignmentID: arguments["assignment_id"]?.stringValue.flatMap(UUID.init(uuidString:)),
+                    mode: arguments["mode"]?.stringValue.flatMap(SkillAssignmentMode.init(rawValue:))
                 )
-                if dryRun { return preview(name, target: try StarcatMCPJSON.value(plan)) }
+                if dryRun {
+                    var details = try StarcatMCPJSON.value(plan).objectValue ?? [:]
+                    details["mode"] = .string(plan.mode.rawValue)
+                    details["already_satisfied"] = .bool(await environment.assignments.alreadySatisfied(plan))
+                    return preview(name, target: .object(details))
+                }
                 return try tasks.start(kind: name, supportsCancellation: false) {
                     let result = await environment.assignments.execute(plan)
+                    guard result.isSuccess else {
+                        throw StarcatPublicCapabilityError(code: "SKILL_OPERATION_FAILED", message: result.message ?? result.status.rawValue)
+                    }
+                    environment.refresh()
+                    let observations = try await environment.assignments.observations(entryID: entryID)
+                    var payload = try StarcatMCPJSON.value(result).objectValue ?? [:]
+                    payload["assignments"] = try StarcatMCPJSON.value(observations)
+                    return .object(payload)
+                }
+            }
+            if name == "set_skill_assignments" {
+                return try await callBatchSkillAssignment(arguments: arguments, environment: environment, dryRun: dryRun)
+            }
+            if name == "rollback_skill" {
+                guard let entryID = UUID(uuidString: id) else {
+                    throw StarcatMCPError.invalidArguments("A Skill entry UUID is required.")
+                }
+                let service = environment.contentUpdates
+                let prepared: PreparedSkillUpdate
+                do {
+                    prepared = try await service.prepareRollback(entryID: entryID)
+                } catch SkillOperationError.rollbackUnavailable {
+                    throw StarcatPublicCapabilityError(code: "SKILL_NO_ROLLBACK",
+                        message: String.l10n("skills.update.noRollback"))
+                }
+                if dryRun {
+                    return preview(name, target: try Self.skillRollbackDetails(prepared))
+                }
+                let replacing = arguments["replace_local_changes"]?.boolValue ?? false
+                return try tasks.start(kind: name, supportsCancellation: false) {
+                    let outcome = await service.execute(prepared, replacingLocalChanges: replacing)
+                    environment.refresh()
+                    guard outcome.isSuccess else {
+                        throw StarcatPublicCapabilityError(code: "SKILL_OPERATION_FAILED",
+                            message: outcome.message ?? outcome.status.rawValue)
+                    }
+                    let revision = try await environment.store.snapshot().entries.first { $0.id == entryID }?.currentRevisionID
+                    let observed = try await environment.assignments.observations(entryID: entryID)
+                    var payload = try StarcatMCPJSON.value(outcome).objectValue ?? [:]
+                    payload["revision_id"] = revision.map { .string($0.uuidString) } ?? .null
+                    payload["assignments"] = try StarcatMCPJSON.value(observed)
+                    return .object(payload)
+                }
+            }
+            if name == "import_discovered_skill" || name == "remove_skill" {
+                guard let id = arguments["id"]?.stringValue.flatMap(UUID.init(uuidString:))
+                else { throw StarcatMCPError.invalidArguments("A Skill entry UUID is required.") }
+                if name == "remove_skill" {
+                    let plan = try await environment.removals.prepare(entryID: id)
+                    if dryRun { return preview(name, target: try StarcatMCPJSON.value(plan)) }
+                    return try tasks.start(kind: name, supportsCancellation: false) {
+                        let outcome = await environment.removals.execute(plan)
+                        environment.refresh()
+                        guard outcome.result.isSuccess else {
+                            throw StarcatPublicCapabilityError(code: "SKILL_OPERATION_FAILED", message: outcome.result.message ?? outcome.result.status.rawValue)
+                        }
+                        return try StarcatMCPJSON.value(outcome.result)
+                    }
+                }
+                let prepared = try await environment.imports.prepareDiscovered(entryID: id)
+                if dryRun { return preview(name, target: try StarcatMCPJSON.value(prepared.plan)) }
+                return try tasks.start(kind: name) {
+                    let result = await environment.imports.execute(prepared)
+                    environment.refresh()
                     guard result.isSuccess else {
                         throw StarcatPublicCapabilityError(code: "SKILL_OPERATION_FAILED", message: result.message ?? result.status.rawValue)
                     }
@@ -129,10 +199,19 @@ extension StarcatMCPPublicFacade {
                 let snapshot = try await environment.store.snapshot()
                 let offset = arguments["offset"]?.intValue ?? 0
                 let limit = arguments["limit"]?.intValue ?? 20
+                let entries = snapshot.entries.dropFirst(offset).prefix(limit)
+                let entryIDs = Set(entries.map(\.id))
+                let observed = await environment.assignments.observations(for: snapshot.assignments.filter {
+                    entryIDs.contains($0.entryID)
+                })
+                let byEntry = Dictionary(grouping: observed, by: \.assignment.entryID)
+                let locations = Dictionary(grouping: snapshot.locations, by: \.entryID)
                 return .object([
-                    "items": .array(try snapshot.entries.dropFirst(offset).prefix(limit).map { entry in
+                    "items": .array(try entries.map { entry in
                         .object(["entry": try StarcatMCPJSON.value(entry),
-                                 "assignments": .array(try snapshot.assignments.filter { $0.entryID == entry.id }.map(StarcatMCPJSON.value))])
+                                 "assignments": try StarcatMCPJSON.value(byEntry[entry.id, default: []].map(\.assignment)),
+                                 "observations": try StarcatMCPJSON.value(byEntry[entry.id, default: []]),
+                                 "locations": try StarcatMCPJSON.value(locations[entry.id, default: []])])
                     }),
                     "has_more": .bool(snapshot.entries.count > offset + limit),
                     "next_offset": snapshot.entries.count > offset + limit ? .int(offset + limit) : .null
@@ -144,7 +223,7 @@ extension StarcatMCPPublicFacade {
                 switch name {
                 case "refresh_skills":
                     try await environment.refreshAndWait()
-                    if case .failed(let message) = viewModel.loadState {
+                    if case .failed(let message) = workspace.viewModel?.loadState {
                         throw StarcatPublicCapabilityError(code: "SKILL_SCAN_FAILED", message: message)
                     }
                     let snapshot = try await environment.store.snapshot()
@@ -164,10 +243,6 @@ extension StarcatMCPPublicFacade {
                     guard let entryID = UUID(uuidString: id) else { throw StarcatMCPError.invalidArguments("A Skill entry UUID is required.") }
                     let prepared = try await environment.contentUpdates.prepare(entryID: entryID)
                     result = await environment.contentUpdates.execute(prepared, replacingLocalChanges: arguments["replace_local_changes"]?.boolValue ?? false)
-                case "remove_skill":
-                    guard let entryID = UUID(uuidString: id) else { throw StarcatMCPError.invalidArguments("A Skill entry UUID is required.") }
-                    let prepared = try await environment.removals.prepare(entryID: entryID)
-                    result = await environment.removals.execute(prepared).result
                 default:
                     try await environment.updates.check()
                     return .object(["completed": .bool(true)])
@@ -225,6 +300,62 @@ extension StarcatMCPPublicFacade {
             ])
         default: throw StarcatMCPError.unsupported("Unknown local operation: \(name)")
         }
+    }
+
+    /// 预览只公开版本和文件变化，不包含暂存文件路径或正文。
+    private static func skillRollbackDetails(_ prepared: PreparedSkillUpdate) throws -> Value {
+        let plan = prepared.content.plan
+        return .object([
+            "id": .string(plan.entry.id.uuidString),
+            "revision_id": .string(plan.revision.id.uuidString),
+            "has_local_changes": .bool(prepared.hasLocalChanges),
+            "files": .array(prepared.remoteDifferences.map {
+                .object(["path": .string($0.path), "kind": .string($0.kind.rawValue)])
+            }),
+            "assignments": try StarcatMCPJSON.value(prepared.assignments)
+        ])
+    }
+
+    /// 单项与多项沿用一样的选择、归属和预检；输出每一项结果，不合并局部失败。
+    private func callBatchSkillAssignment(
+        arguments: [String: Value], environment: SkillLibraryEnvironment, dryRun: Bool
+    ) async throws -> Value {
+        let records = arguments["entry_ids"]?.arrayValue ?? []
+        let ids = records.compactMap { $0.stringValue.flatMap(UUID.init(uuidString:)) }
+        let targetIDs = Set(arguments["target_ids"]?.arrayValue?.compactMap(\.stringValue) ?? [])
+        guard (1...200).contains(ids.count), ids.count == records.count, !targetIDs.isEmpty,
+              let action = arguments["action"]?.stringValue.flatMap(SkillAssignmentAction.init(rawValue:))
+        else { throw StarcatMCPError.invalidArguments("Skill UUIDs, Agent target IDs and an action are required.") }
+        let mode = arguments["mode"]?.stringValue.flatMap(SkillAssignmentMode.init(rawValue:))
+        let service = environment.batchAssignments
+        let rows = try await service.prepare(entryIDs: ids, action: action, targetIDs: targetIDs, mode: mode)
+        if dryRun { return preview("set_skill_assignments", target: try Self.publicSkillAssignmentRows(rows)) }
+        return try tasks.start(kind: "set_skill_assignments") {
+            let results = await service.execute(rows)
+            environment.refresh()
+            let requested = Set(ids)
+            let assignments = try await environment.store.snapshot().assignments.filter { requested.contains($0.entryID) }
+            let observed = await environment.assignments.observations(for: assignments)
+            return try Self.publicSkillAssignmentRows(results, observed: observed)
+        }
+    }
+
+    private static func publicSkillAssignmentRows(
+        _ rows: [SkillBatchAssignmentRow], observed: [SkillAssignmentObservation] = []
+    ) throws -> Value {
+        let byPath = Dictionary(uniqueKeysWithValues: observed.map { ($0.assignment.targetPath, $0) })
+        return .array(try rows.map { row in
+            let path = row.target.map { URL(fileURLWithPath: $0.resolvedParent).appendingPathComponent(row.name).path }
+            let placement = path.flatMap { byPath[$0] }.flatMap { $0.assignment.entryID == row.request.entryID ? $0 : nil }
+            return .object([
+                "id": .string(row.request.entryID.uuidString), "name": .string(row.name),
+                "action": .string(row.request.action.rawValue),
+                "mode": (row.plan?.mode ?? row.request.mode).map { .string($0.rawValue) } ?? .null,
+                "target": try row.target.map(StarcatMCPJSON.value) ?? .null,
+                "assignment": try placement.map(StarcatMCPJSON.value) ?? .null,
+                "ready": .bool(row.isReady), "result": try row.result.map(StarcatMCPJSON.value) ?? .null
+            ])
+        })
     }
 
     /// 公共导出与窗口使用同一时间精度；无效日期在接受任务前拒绝，不静默忽略用户线索。

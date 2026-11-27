@@ -89,10 +89,6 @@ struct AwesomeView: View {
         }
     }
 
-    private var presentationQuery: String {
-        "\(store.selectedSourceID ?? ""):\(searchText):\(selectedSection ?? ""):\(sort):\(settings.skillScanFilterIdentity)"
-    }
-
     private var showsSkeleton: Bool {
         guard authSession.state.isAuthenticated else { return false }
         if store.repositories.isEmpty, store.resources.isEmpty,
@@ -100,10 +96,7 @@ struct AwesomeView: View {
             return true
         }
         guard !store.enabledSources.isEmpty else { return false }
-        // 页内补齐完整来源属于筛选。普通刷新只替换同一查询的结果版本。
-        return (requiresCompleteRepositorySet && store.hasMoreRepositories) ||
-            listModel.identity?.sourceID != store.selectedSourceID ||
-            listModel.identity?.query != listIdentity.query
+        return listModel.identity?.presentation != listIdentity.presentation
     }
 
     private var filterBar: some View {
@@ -226,12 +219,7 @@ struct AwesomeView: View {
     private var repositoryList: some View {
         let multiStore = dependencies.exploreMultiSelectionStore
         let groups = listModel.groups
-        // 按实际章节顺序只登记首屏 15 项；不能在每个章节重新从 0 播放，或逐行扫描整个列表。
-        let revealIndices = Dictionary(uniqueKeysWithValues: groups.lazy.flatMap(\.items)
-            .prefix(ListRowRevealMetrics.animatedRowLimit)
-            .enumerated().map { ($0.element.id, $0.offset) })
-        // 数据追加和后台刷新不改变动画身份，避免正在阅读的卡片反复退场。
-        let snapshotID = "\(store.selectedSourceID ?? ""):\(searchText):\(selectedSection ?? ""):\(sort):\(settings.skillScanFilterIdentity)".hashValue
+        let presentation = "awesome:\(listModel.identity?.presentation.hashValue ?? 0)"
         return List {
             ForEach(groups) { group in
                 Section(group.title) {
@@ -242,17 +230,13 @@ struct AwesomeView: View {
                             case .resource(let resource): resourceRow(resource)
                             }
                         }
-                        .listRowReveal(
-                            index: revealIndices[item.id] ?? ListRowRevealMetrics.animatedRowLimit,
-                            snapshotID: snapshotID,
-                            replayAfterSnapshotCommit: true
-                        )
-                        .automaticListPagination(appearingIndex: listModel.rowIndices[item.id] ?? -1)
+                        .repoCardListRow(id: item.id, index: listModel.rowIndices[item.id] ?? -1)
                     }
                 }
             }
         }
         .listStyle(.inset)
+        .repoCardListViewport(query: presentation, ids: listModel.rows.map(\.id))
         .alternatingRowBackgrounds()
         .scrollContentBackground(.hidden)
         .linuxDoSourceBadges(for: groups.flatMap(\.items).compactMap { item in
@@ -264,7 +248,10 @@ struct AwesomeView: View {
             loadedItemCount: store.repositories.count,
             hasMore: listModel.hasMore || (store.hasMoreRepositories && !requiresCompleteRepositorySet),
             isLoading: listModel.isUpdating || isLoadingVisiblePage || store.isLoadingMoreRepositories,
-            identity: "\(presentationQuery):\(listModel.projectionRevision)"
+            identity: presentation,
+            sourceRevision: Int(truncatingIfNeeded: listModel.projectionRevision),
+            appendStatus: store.appendFailed && !listModel.hasMore ? .failed
+                : isLoadingVisiblePage || store.isLoadingMoreRepositories ? .loading : .idle
         ) {
             await loadNextVisiblePage()
         }
@@ -407,7 +394,7 @@ struct AwesomeView: View {
     }
 
     private func fillVisiblePageIfNeeded() async {
-        guard !requiresCompleteRepositorySet else { return }
+        guard !requiresCompleteRepositorySet, !store.appendFailed else { return }
         guard listModel.identity == listIdentity,
               ListPaginationPolicy.shouldFillVisibleWindow(
                   visibleItemCount: listModel.total, hasMore: store.hasMoreRepositories
@@ -534,7 +521,9 @@ struct AwesomeView: View {
     }
 
     private var requiresCompleteRepositorySet: Bool {
-        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // 单来源原始顺序需先确定完整章节顺序，再切出第一批展示行。
+        store.selectedSourceID != nil
+            || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || selectedSection != nil
             || sort != .original
             || settings.licenseFilter.isActive
@@ -674,7 +663,7 @@ enum AwesomeSortOption: String, CaseIterable, Identifiable, Hashable, Sendable {
 
 struct AwesomeSectionGroup: Identifiable, Sendable {
     let title: String
-    let items: [AwesomeDisplayItem]
+    var items: [AwesomeDisplayItem]
     var id: String { title }
 }
 
@@ -703,6 +692,10 @@ enum AwesomeDisplayItem: Identifiable, Sendable {
         }
     }
 
+    var sectionTitle: String {
+        sectionPath.isEmpty ? String.l10n("awesome.section.other") : sectionPath.joined(separator: " / ")
+    }
+
     private var entryOrder: Int {
         switch self {
         case .repository(let repo): return repo.evidence.first?.entryOrder ?? .max
@@ -729,7 +722,9 @@ enum AwesomeDisplayItem: Identifiable, Sendable {
             return left.stars == right.stars ? left.id < right.id : left.stars > right.stars
         case (.repository, .resource): return true
         case (.resource, .repository): return false
-        case (.resource, .resource): return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+        case (.resource, .resource):
+            let order = lhs.title.localizedCaseInsensitiveCompare(rhs.title)
+            return order == .orderedSame ? lhs.id < rhs.id : order == .orderedAscending
         }
     }
 
@@ -742,7 +737,9 @@ enum AwesomeDisplayItem: Identifiable, Sendable {
             return left.id < right.id
         case (.repository, .resource): return true
         case (.resource, .repository): return false
-        case (.resource, .resource): return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+        case (.resource, .resource):
+            let order = lhs.title.localizedCaseInsensitiveCompare(rhs.title)
+            return order == .orderedSame ? lhs.id < rhs.id : order == .orderedAscending
         }
     }
 }

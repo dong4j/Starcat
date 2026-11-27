@@ -110,6 +110,14 @@ actor SkillLibraryStore {
             guard current == plan.previous || current == journal.assignment else { throw SkillOperationError.ownership }
             if let assignment = journal.assignment { try assignment.save(db) }
             else if let current { try current.delete(db) }
+            if plan.action == .uninstall || plan.action == .pause {
+                // 显式解除的入口不能在下一轮被旧扫描记录成需要修复的断链。
+                let aliases = Set(plan.target.configuredPaths + [plan.target.resolvedParent]).map {
+                    URL(fileURLWithPath: $0).appendingPathComponent(plan.entry.manifestName).path
+                }
+                try SkillLibraryLocation.filter(Column("entry_id") == plan.entry.id.uuidString)
+                    .filter(aliases.contains(Column("lexical_path"))).deleteAll(db)
+            }
         }
     }
 
@@ -143,9 +151,13 @@ actor SkillLibraryStore {
         currentScanGeneration = nil
         try writer().write { db in
             guard let entry = try SkillLibraryEntry.fetchOne(db, key: plan.entry.id.uuidString) else { return }
-            guard entry == plan.entry,
-                  try SkillAssignment.filter(Column("entry_id") == entry.id.uuidString).fetchCount(db) == 0
+            let assignments = try SkillAssignment.filter(Column("entry_id") == entry.id.uuidString).fetchAll(db)
+                .sorted { $0.id.uuidString < $1.id.uuidString }
+            guard entry == plan.entry, assignments == (plan.preservedCopies ?? []),
+                  assignments.allSatisfy({ $0.mode == .copy })
             else { throw SkillOperationError.planChanged }
+            // 实体副本独立使用，移库时只释放其登记，下一次扫描会以外部入口发现它。
+            try SkillAssignment.filter(Column("entry_id") == entry.id.uuidString).deleteAll(db)
             try SkillUpdateCheck.filter(Column("entry_id") == entry.id.uuidString).deleteAll(db)
             try SkillLibraryLocation.filter(Column("entry_id") == entry.id.uuidString).deleteAll(db)
             try SkillLibraryRevision.filter(Column("entry_id") == entry.id.uuidString).deleteAll(db)
@@ -182,14 +194,28 @@ actor SkillLibraryStore {
             var physicalEntries: [String: UUID] = [:]
             var locationsByRoot: [UUID: [String: SkillLibraryLocation]] = [:]
             for location in storedLocations {
-                physicalEntries[location.resolvedPath] = location.entryID
+                if entriesByID[location.entryID]?.managementKind == .external {
+                    physicalEntries[location.resolvedPath] = location.entryID
+                }
                 locationsByRoot[location.rootID, default: [:]][location.lexicalPath] = location
             }
+            var managedContent: [UUID: String] = [:]
             // 只有已登记的受管条目能关联私有内容。根名或外部 receipt 不触发自动接管。
             for entry in storedEntries where entry.managementKind == .managed {
                 let content = paths.entryDirectory(entry.id).appendingPathComponent("content")
                     .appendingPathComponent(entry.manifestName).resolvingSymlinksInPath()
                 physicalEntries[content.path] = entry.id
+                managedContent[entry.id] = content.path
+            }
+            // 实体副本解析到自己；只凭写入回执的实体身份把它归回原受管条目。
+            for assignment in try SkillAssignment.fetchAll(db) where assignment.mode == .copy {
+                let url = URL(fileURLWithPath: assignment.targetPath)
+                if let identity = assignment.linkIdentity,
+                   (try? SkillLinkIdentity.read(url, directory: true)) == identity {
+                    physicalEntries[url.path] = assignment.entryID
+                } else {
+                    physicalEntries.removeValue(forKey: url.path)
+                }
             }
             let grouped = Dictionary(grouping: report.results.flatMap(\.candidates), by: \.resolvedPath)
             // 发布后、元数据补写前可能触发扫描。使用已批准操作的 entryID 保持只读身份，
@@ -208,6 +234,8 @@ actor SkillLibraryStore {
             for (path, candidates) in grouped {
                 let entryID = physicalEntries[path] ?? UUID()
                 let previous = entriesByID[entryID]
+                // 独立副本可以被用户编辑，其元数据不能改写受管本体的名称或说明。
+                if previous?.managementKind == .managed, managedContent[entryID] != path { continue }
                 let metadata = candidates.compactMap(\.metadata).first
                 var entry = previous ?? SkillLibraryEntry(
                     id: entryID, manifestName: URL(fileURLWithPath: path).lastPathComponent,
@@ -241,6 +269,7 @@ actor SkillLibraryStore {
                         id: previous[candidate.lexicalPath]?.id ?? UUID(),
                         entryID: entryID, rootID: root.id, lexicalPath: candidate.lexicalPath,
                         resolvedPath: candidate.resolvedPath, kind: candidate.kind,
+                        scanState: candidate.state,
                         lastSeenGeneration: report.generationID
                     )
                     try location.save(db)
@@ -420,6 +449,9 @@ actor SkillLibraryStore {
                          WHEN succeeded_at IS NOT NULL THEN MIN(attempted_at, succeeded_at)
                          ELSE NULL END;
                 """)
+        }
+        migrator.registerMigration("v6-skill-assignment-copy") { db in
+            try db.execute(sql: "ALTER TABLE skill_assignments ADD COLUMN copy_digest TEXT")
         }
         try migrator.migrate(writer)
     }

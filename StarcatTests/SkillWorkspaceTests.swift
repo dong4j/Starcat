@@ -83,8 +83,10 @@ struct SkillWorkspaceTests {
         defaults.set(9999, forKey: AgentWorkspaceLayoutMetrics.leftWidthDefaultsKey)
 
         let initial = WorkspaceColumnWidthPersistence(layout: layout, defaults: defaults)
-        #expect(initial.initialLeftColumnWidth == 220)
-        #expect(initial.initialRightColumnWidth == 820)
+        #expect(initial.initialLeftColumnWidth == 210)
+        let listWidth = SkillWorkspaceWindowMetrics.defaultContentSize.width
+            - initial.initialLeftColumnWidth - initial.initialRightColumnWidth - 2
+        #expect(listWidth == 364)
 
         defaults.set(1, forKey: layout.left.defaultsKey)
         defaults.set(9999, forKey: layout.right.defaultsKey)

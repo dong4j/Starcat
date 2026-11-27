@@ -135,6 +135,20 @@ struct ActivityViewModelTests {
         #expect(ActivityViewModel.computeFilteredItems(source: source, category: .release, timeSort: .newestFirst).count == 3)
     }
 
+    @Test("同时间活动不依赖输入顺序，分页边界由稳定 ID 决定")
+    func timeSortBreaksTiesByStableID() {
+        let date = Date(timeIntervalSince1970: 100)
+        let source = (1...40).map { index in
+            ActivityItem(id: "item-\(index)", kind: .release, category: .release, title: "",
+                         subtitle: nil, body: nil, createdAt: date, htmlURL: nil, repo: nil,
+                         release: nil, releases: [], isRead: false)
+        }
+        let sorted = ActivityViewModel.sortFilteredItems(source, timeSort: .newestFirst)
+        let reversed = ActivityViewModel.sortFilteredItems(Array(source.reversed()), timeSort: .oldestFirst)
+        #expect(sorted.map(\.id) == reversed.map(\.id))
+        #expect(sorted.map(\.id) == source.map(\.id).sorted())
+    }
+
     // MARK: - Harness
 
     /// 引用类型计数器（让 releasePollerRunner 闭包能跨调用累加）。

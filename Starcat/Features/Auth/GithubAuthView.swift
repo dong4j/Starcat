@@ -732,6 +732,7 @@ struct GithubAuthView: View {
             iconFont: .system(size: 20, weight: .medium),
             frameSize: 28
         )
+        .keyboardShortcut(.cancelAction)
     }
 
     // MARK: - 统一按钮 helper

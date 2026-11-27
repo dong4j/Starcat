@@ -1331,9 +1331,11 @@ final class KnowledgeRAGWorkspaceViewModel {
             await Task.yield()
             guard !Task.isCancelled, selectedConversationID == conversationID else { return }
             let storage = RepoContextStorage.shared
-            guard let stored = try? storage.existingProject(owner: nameParts[0], repo: nameParts[1]),
+            let identity = try? await dependencies.repoRepository.findById(snapshot.repoID)
+            let address = identity?.localStorageAddress ?? (owner: nameParts[0], name: nameParts[1])
+            guard let stored = try? storage.existingProject(owner: address.owner, repo: address.name),
                   stored.metadata.commitSha == expectedCommitSHA,
-                  let xml = try? storage.loadContextXml(owner: nameParts[0], repo: nameParts[1]) else { return }
+                  let xml = try? storage.loadContextXml(owner: address.owner, repo: address.name) else { return }
             let actualHash = SHA256.hash(data: Data(xml.utf8))
                 .map { String(format: "%02x", $0) }
                 .joined()

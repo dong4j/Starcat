@@ -60,16 +60,24 @@ struct GRDBGitHubStarListRepository: GitHubStarListRepositoryProtocol {
             }
 
             // list 快照完整时，远端 membership 也应完整重建。覆盖表独立保留，不能在这里清空。
-            try db.execute(sql: "DELETE FROM repo_github_star_lists")
+            try db.execute(sql: """
+                DELETE FROM repo_github_star_lists WHERE repo_id IN (
+                    SELECT id FROM repos WHERE access_state = 'accessible' AND is_starred = 1
+                )
+                """)
             for membership in memberships {
                 try db.execute(
                     sql: """
                     INSERT OR IGNORE INTO repo_github_star_lists (repo_id, list_id)
                     SELECT r.id, ?
                     FROM repos r
-                    WHERE LOWER(r.full_name) = LOWER(?) AND r.is_starred = 1
+                    WHERE r.is_starred = 1 AND (
+                        r.id = ? OR (? IS NULL AND r.full_name = ? COLLATE NOCASE AND NOT EXISTS (
+                            SELECT 1 FROM repos other WHERE other.full_name = r.full_name COLLATE NOCASE AND other.id != r.id
+                        ))
+                    )
                     """,
-                    arguments: [membership.listId, membership.repoFullName]
+                    arguments: [membership.listId, membership.repoID, membership.repoID, membership.repoFullName]
                 )
             }
 
@@ -245,6 +253,7 @@ struct GRDBGitHubStarListRepository: GitHubStarListRepositoryProtocol {
                 ) pending ON pending.repo_id = r.id
                 LEFT JOIN effective_repo_github_star_lists effective ON effective.repo_id = r.id
                 WHERE r.is_starred = 1
+                  AND r.access_state = 'accessible'
                 ORDER BY r.id ASC, effective.list_id ASC
                 """, arguments: [GitHubStarListLocalOverrideSyncState.pendingAuthorization.rawValue])
 
@@ -285,17 +294,18 @@ struct GRDBGitHubStarListRepository: GitHubStarListRepositoryProtocol {
         }
     }
 
-    func ungroupedRepoCount() async throws -> Int {
+    func ungroupedRepoCount(accessibleOnly: Bool = false) async throws -> Int {
         try await database.writer.read { db in
             try Int.fetchOne(db, sql: """
                 SELECT COUNT(*)
                 FROM repos r
                 WHERE r.is_starred = 1
+                  AND (? = 0 OR r.access_state = 'accessible')
                   AND NOT EXISTS (
                     SELECT 1 FROM effective_repo_github_star_lists rgl
                     WHERE rgl.repo_id = r.id
                   )
-                """) ?? 0
+                """, arguments: [accessibleOnly]) ?? 0
         }
     }
 
@@ -350,7 +360,7 @@ struct GRDBGitHubStarListRepository: GitHubStarListRepositoryProtocol {
                 SELECT ignored.*
                 FROM github_star_list_ai_auto_ignored_repos ignored
                 JOIN repos r ON r.id = ignored.repo_id
-                WHERE r.is_starred = 1
+                WHERE r.is_starred = 1 AND r.access_state = 'accessible'
                   AND NOT EXISTS (
                     SELECT 1 FROM effective_repo_github_star_lists membership
                     WHERE membership.repo_id = ignored.repo_id

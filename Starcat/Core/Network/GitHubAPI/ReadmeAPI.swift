@@ -27,7 +27,7 @@
 //  3. 304 → 仅 touch cached_at，返回 `.notModified(refreshed)`
 //     （refreshed.cachedAt 已被更新为现在，便于 UI 显示"刚刚刷新"）
 //  4. 200 → upsert 新 HTML，返回 `.updated(readme)`
-//  5. 404 → 删本地旧缓存，返回 `.notFound`
+//  5. 404 → 保留本地旧缓存，按仓库 ID 核验访问状态，返回 `.notFound`
 //  6. 边缘：304 + 本地缓存丢失 → 走 `refreshUnconditional` 不带 validator 重拉
 //  7. 任何其他错误（transport / decoding / rate limit / 5xx）→ `.failed(error)`
 //
@@ -93,6 +93,7 @@ struct ReadmeAPI {
     /// 进程级,不持久化;由 `AppDependencies` 持有单例。
     /// 详见 `ReadmeMetrics.swift` 文件头。
     let metrics: ReadmeMetrics
+    private let repositoryAccess: RepositoryAccessService?
 
     /// 软过期阈值。
     ///
@@ -112,13 +113,15 @@ struct ReadmeAPI {
         repository: ReadmeRepository,
         trendingRepository: TrendingReadmeRepository,
         inflightTracker: ReadmeInflightTracker,
-        metrics: ReadmeMetrics
+        metrics: ReadmeMetrics,
+        repositoryAccess: RepositoryAccessService? = nil
     ) {
         self.client = client
         self.repository = repository
         self.trendingRepository = trendingRepository
         self.inflightTracker = inflightTracker
         self.metrics = metrics
+        self.repositoryAccess = repositoryAccess
     }
 
     // MARK: - Public
@@ -127,22 +130,7 @@ struct ReadmeAPI {
     ///
     /// SWR 模式的"第一阶段"：拿到旧 HTML 立即上屏。
     ///
-    /// HOM-201 P0-1（2026-06-14）：当 manage 表（`readmes` PK=`repo_id`）未命中时，
-    /// 兜底查 `trending_readmes` 表（PK=`full_name`）。命中则 promote：
-    /// - upsert 到 `readmes`，让下一次直接 manage 路径命中；
-    /// - 清掉 `trending_readmes` 里的旧行，避免双份存储。
-    ///
-    /// 真实场景：用户在 trending 详情读过 README → star → 切到 manage 详情。
-    /// 没 promote 之前 manage 路径会重新打 GitHub 拉一份相同内容；有 promote 则零
-    /// 网络复用。promote 写失败不致命——仍返回 trending 数据给 UI，下次再尝试。
-    ///
-    /// **不做反向兜底**（manage → trending）：trending 路径以 `owner/repo` 为 key,
-    /// `cachedTrendingReadme(owner:repo:)` 拿不到 `repo.id` 没法反查；这个反向场景
-    /// （已 star 的 repo 又出现在 trending 列表且首次进 trending 详情）较少，
-    /// 不做。
-    ///
-    /// - Parameter repo: 目标仓库（需要 `id` 查 manage 表，`fullName` 兜底查 trending 表）
-    /// - Returns: 缓存命中返回 Readme（可能来自 manage 或 trending 表）；未命中 nil
+    /// 只读与这个 GitHub ID 关联的内容。Trending 旧缓存仅有路径，复用路径时无法证明身份。
     func cachedReadme(for repo: Repo) async throws -> Readme? {
         if let manageHit = try await repository.find(repoId: repo.id) {
             let repaired = repairCachedReadmeIfNeeded(manageHit, owner: repo.owner, repo: repo.name)
@@ -154,43 +142,7 @@ struct ReadmeAPI {
             return repaired
         }
 
-        // Private / Internal README 只允许使用当前用户库内的 repo_id 缓存。
-        // 不得按 full_name 落入公共 Trending 缓存，否则会跨越项目隐私边界。
-        guard !repo.isPrivate, !repo.fullName.isEmpty else { return nil }
-
-        // 兜底查询失败不致命：manage 表也没命中，返回 nil 让上层走 refresh 路径
-        let trendingHit: TrendingReadme?
-        do {
-            trendingHit = try await trendingRepository.find(fullName: repo.fullName)
-        } catch {
-            AppLog.network.debug("cachedReadme trending 兜底查询失败 \(repo.fullName, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            return nil
-        }
-        guard let trending = trendingHit else { return nil }
-
-        var promoted = Readme(
-            repoId: repo.id,
-            // trending_readmes 没存 raw markdown,onHTMLLoaded 后续 backfill 走 readme_contents 表
-            renderedHtml: trending.renderedHtml,
-            etag: trending.etag,
-            lastModified: trending.lastModified,
-            cachedAt: trending.cachedAt,
-            size: trending.size
-        )
-        promoted = repairCachedReadmeIfNeeded(promoted, owner: repo.owner, repo: repo.name)
-
-        do {
-            try await repository.upsert(promoted)
-            // promote 成功后清掉 trending 行，避免空间浪费
-            try? await trendingRepository.delete(fullName: repo.fullName)
-            AppLog.network.debug("README cache promote trending → manage: \(repo.fullName, privacy: .public) (repoId=\(repo.id))")
-        } catch {
-            // 写入失败：仍返回 trending 内容给 UI 用，下次再 promote
-            AppLog.network.warning("cachedReadme trending → manage promote upsert 失败 \(repo.fullName, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-        // HOM-201 P2-3:trending → manage promote 也算 cachedHit(本次不发网络)
-        await metrics.recordCachedHit()
-        return promoted
+        return nil
     }
 
     /// 读缓存时也补跑当前图片与视频 URL 修复规则。
@@ -246,18 +198,13 @@ struct ReadmeAPI {
 
         let raw: BytesResponse
         do {
-            raw = try await client.readmeHTML(
-                owner: repo.owner,
-                repo: repo.name,
+            raw = try await fetchManageReadme(
+                for: repo, markdown: false,
                 ifNoneMatch: existing?.etag,
                 ifModifiedSince: existing?.lastModified,
                 requestTimeout: requestTimeout
             )
-        } catch NetworkError.notFound {
-            // GitHub 返回 404 意味该 repo 没有 README；清掉本地旧缓存（防止误显示）
-            if existing != nil {
-                try? await repository.delete(repoId: repo.id)
-            }
+        } catch where RepositoryAccessService.isMissing(error) {
             await metrics.recordRefresh404()
             return .notFound
         } catch {
@@ -504,14 +451,13 @@ struct ReadmeAPI {
 
         let raw: BytesResponse
         do {
-            raw = try await client.readmeMarkdown(
-                owner: repo.owner,
-                repo: repo.name,
+            raw = try await fetchManageReadme(
+                for: repo, markdown: true,
                 ifNoneMatch: nil,           // 强制拿原文，不与 HTML 路径共用 ETag
                 ifModifiedSince: nil,
                 requestTimeout: requestTimeout
             )
-        } catch NetworkError.notFound {
+        } catch where RepositoryAccessService.isMissing(error) {
             return .notFound
         } catch {
             return .failed(error)
@@ -539,19 +485,35 @@ struct ReadmeAPI {
 
     // MARK: - Private
 
+    /// Resolve state just before the request. An unavailable row can still serve local HTML and Markdown.
+    private func fetchManageReadme(
+        for repo: Repo, markdown: Bool, ifNoneMatch: String?, ifModifiedSince: String?, requestTimeout: TimeInterval?
+    ) async throws -> BytesResponse {
+        let current = try await repositoryAccess?.accessibleRepository(repo) ?? repo
+        guard current.accessState == .accessible else { throw NetworkError.notFound }
+        do {
+            return try await client.repositoryReadme(
+                for: current, markdown: markdown, ifNoneMatch: ifNoneMatch,
+                ifModifiedSince: ifModifiedSince, requestTimeout: requestTimeout
+            )
+        } catch {
+            await repositoryAccess?.observeMissing(error, for: current)
+            throw error
+        }
+    }
+
     /// 不带 validator 的强制刷新（304 但本地缓存丢失时的兜底）。
     /// 所有错误同样包到 `.failed`，保持与 `refreshReadme` 一致的语义。
     private func refreshUnconditional(repo: Repo, requestTimeout: TimeInterval?) async -> ReadmeRefreshResult {
         let raw: BytesResponse
         do {
-            raw = try await client.readmeHTML(
-                owner: repo.owner,
-                repo: repo.name,
+            raw = try await fetchManageReadme(
+                for: repo, markdown: false,
                 ifNoneMatch: nil,
                 ifModifiedSince: nil,
                 requestTimeout: requestTimeout
             )
-        } catch NetworkError.notFound {
+        } catch where RepositoryAccessService.isMissing(error) {
             await metrics.recordRefresh404()
             return .notFound
         } catch {

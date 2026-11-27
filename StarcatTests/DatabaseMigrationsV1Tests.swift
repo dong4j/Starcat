@@ -46,6 +46,33 @@ struct DatabaseMigrationsV1Tests {
         return mgr.writer
     }
 
+    @Test("旧库升级保留外键和 FTS，并允许多个身份保留同一路径")
+    func repositoryPathReuseMigration() throws {
+        let queue = try DatabaseQueue()
+        var migrator = DatabaseMigrator()
+        DatabaseMigrations.registerAll(into: &migrator)
+        try migrator.migrate(queue, upTo: "v28-release-1.9.7")
+        try queue.write { db in
+            try db.execute(sql: """
+                INSERT INTO repos (id, owner, name, full_name, html_url, description, access_state)
+                VALUES (1, 'cat', 'repo', 'cat/repo', 'https://github.com/cat/repo', 'Old content', 'unavailable')
+                """)
+            try db.execute(sql: "INSERT INTO repo_notes (repo_id, content) VALUES (1, 'Offline note')")
+        }
+        try migrator.migrate(queue)
+        try queue.write { db in
+            try db.checkForeignKeys()
+            try db.execute(sql: """
+                INSERT INTO repos (id, owner, name, full_name, html_url, description)
+                VALUES (2, 'cat', 'repo', 'cat/repo', 'https://github.com/cat/repo', 'New content')
+                """)
+            #expect(try String.fetchOne(db, sql: "SELECT content FROM repo_notes WHERE repo_id = 1") == "Offline note")
+            #expect(try Int64.fetchAll(db, sql: "SELECT rowid FROM repos_fts WHERE repos_fts MATCH 'content' ORDER BY rowid") == [1, 2])
+            #expect(try Repo.fetchOne(db, key: 1)?.accessCheckedAt == nil)
+            #expect(try Repo.fetchOne(db, key: 1)?.accessState == .unavailable)
+        }
+    }
+
     @Test("v31 分批升级旧向量和 Skill 快照，保留向量、筛选字段和原始内容")
     func compressesLegacyLocalSnapshots() throws {
         let queue = try DatabaseQueue()

@@ -23,7 +23,7 @@ enum BatchAIRepositoryScope {
         case .allUntagged:
             max(0, untaggedCount)
         case .selected(let repositories):
-            repositories.count
+            repositories.filter { $0.accessState == .accessible }.count
         }
     }
 
@@ -44,9 +44,9 @@ enum BatchAIRepositoryScope {
     ) async rethrows -> [Repo] {
         switch self {
         case .allUntagged:
-            try await fetchUntagged()
+            try await fetchUntagged().filter { $0.accessState == .accessible }
         case .selected(let repositories):
-            repositories
+            repositories.filter { $0.accessState == .accessible }
         }
     }
 }

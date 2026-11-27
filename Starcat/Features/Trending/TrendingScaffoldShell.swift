@@ -156,10 +156,12 @@ struct TrendingScaffoldShell: View {
     private func resolveRepo() async {
         let scope = RepoDetailDatabaseScope(dependencies)
         do {
-            if var local = try await dependencies.repoRepository.findByOwnerName(
-                owner: trending.owner,
-                name: trending.name
-            ) {
+            let localRepo = if trending.ghRepoId > 0 {
+                try await dependencies.repoRepository.findById(trending.ghRepoId)
+            } else {
+                try await dependencies.repoRepository.findByOwnerName(owner: trending.owner, name: trending.name)
+            }
+            if var local = localRepo {
                 guard !Task.isCancelled, RepoDetailDatabaseScope(dependencies) == scope else { return }
                 if trending.ghRepoId == 0 || trending.ghRepoId == local.id {
                     local.subscribersCount = local.subscribersCount ?? Repo.subscriberCount(fromFeed: trending.subscribersCount)

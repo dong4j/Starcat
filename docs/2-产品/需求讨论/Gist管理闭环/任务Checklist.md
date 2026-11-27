@@ -44,6 +44,14 @@ make -C supports/starcat-cli test
 2. 核对草稿和编辑交互。定向运行 `GistAPITests`、`GistServiceTests`、`GistAuthorizationTests`、`RepoWorkspaceTests`，33 项通过，日志为 `build/gist-ui-verified-tests.log`。初测发现撤销只回滚控件文本，经修复后格式化、撤销与重做都发出正文变更通知。回归覆盖无效 JSON、原文已变化和重名时保留草稿。
 3. 核对产物和本地化。`make build-direct` 和 `make build-appstore` 校验通过，产物均标记 `64fb10c`，日志为 `build/gist-ui-direct.log`、`build/gist-ui-appstore.log`。两个产物各验证了 10 个新增键的 17 种语言。160 项待审译文仍标记 `needs_review`，公共能力登记仍为 148 个工具和 195 项记录。
 
+## 卡片与切换反馈复验
+
+修订提交为 `19fc309c`。
+
+1. 核对入口与配色。活动侧栏使用便笺图标，卡片底色和描边复用 `RepoRowSurface` 的首文件颜色。Secret 使用橙色，公开使用绿色，两套胶囊均按明暗主题调整底色和描边。
+2. 核对加载与选择。首屏接入活动卡片入场，右栏保留旧 Gist 的展示值直至退场完成。按最后选择及当前文档的就绪状态交接，减少动态效果时关闭模糊和扫光。Gist、活动、WebKit 就绪及工作区共 6 个套件、91 项测试通过，包含重复点选保留正文的回归。日志为 `build/gist-acceptance-motion-final-tests.log`。
+3. 核对产物。`make build-direct` 和 `make build-appstore` 均通过，两个产物的 `GitCommitHash` 都是 `19fc309`。日志为 `build/gist-acceptance-motion-direct.log`、`build/gist-acceptance-motion-appstore.log`。实际颜色与转场观感待实机验收。
+
 ## 联合验收
 
 - 用专用 GitHub 账号和 Gist 核对既有 OAuth、显式补权、PAT、取消、Secret／公开创建、编辑、删除及 Star 的远端回读，并用真实 CLI／MCP 客户端验证权限与账号边界。

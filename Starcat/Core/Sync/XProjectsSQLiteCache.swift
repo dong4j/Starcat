@@ -167,11 +167,22 @@ struct XProjectsSQLiteCache {
         }
     }
 
-    func replace(_ catalog: XProjectsCatalog, providerID: String, etag: String?, checkedAt: Date) throws {
+    /// Personal collection has full evidence at publication time, so detail lists are offline-ready in the same transaction.
+    func replace(_ catalog: XProjectsCatalog, providerID: String, etag: String?, checkedAt: Date,
+                 localSources: [XProjectsSource]? = nil) throws {
         try catalog.validate()
         let counts = Dictionary(grouping: catalog.evidenceIndex, by: \.repoID).mapValues(\.count)
         let timestamp = LinuxDoTimestampParser()
         let encoder = JSONEncoder()
+        let sourceLists = Dictionary(grouping: localSources ?? [], by: \.repoID)
+        if let localSources {
+            let handles = Dictionary(uniqueKeysWithValues: catalog.accounts.map { ($0.id, $0.handle) })
+            guard localSources.count == catalog.evidenceIndex.count,
+                  Set(localSources.map(\.evidence)) == Set(catalog.evidenceIndex),
+                  localSources.allSatisfy({
+                      handles[$0.authorID] == $0.authorHandle && $0.safeURL != nil && timestamp.parse($0.verifiedAt) != nil
+                  }) else { throw XProjectsCacheError.invalidSnapshot }
+        }
         try reader.write { db in
             for sql in [
                 "DELETE FROM source_lists WHERE provider = ?", "DELETE FROM evidence WHERE provider = ?",
@@ -195,8 +206,30 @@ struct XProjectsSQLiteCache {
                                arguments: [providerID, evidence.repoID, evidence.postID, evidence.authorID,
                                            date.timeIntervalSince1970, evidence.publishedAt])
             }
+            for (repoID, sources) in sourceLists {
+                let sorted = sources.sorted {
+                    $0.publishedAt == $1.publishedAt ? $0.postID > $1.postID : $0.publishedAt > $1.publishedAt
+                }
+                try db.execute(sql: "INSERT INTO source_lists VALUES (?, ?, NULL, ?)",
+                               arguments: [providerID, repoID, try encoder.encode(sorted)])
+            }
             try db.execute(sql: "INSERT OR REPLACE INTO snapshots VALUES (?, ?, ?, ?, ?, ?)",
                            arguments: [providerID, catalog.revision, catalog.generatedAt, checkedAt.timeIntervalSince1970, etag, catalog.total])
+        }
+    }
+
+    /// Called only on a user-initiated personal refresh or removal, never when restoring or paging the list.
+    func personalContents(providerID: String) throws -> XProjectsPersonalContents {
+        try reader.read { db in
+            let accounts = try Row.fetchAll(db, sql: "SELECT author_id, handle FROM accounts WHERE provider = ?",
+                                            arguments: [providerID])
+                .map { XProjectsAccount(id: $0["author_id"], handle: $0["handle"]) }
+            let decoder = JSONDecoder()
+            let repositories = try Data.fetchAll(db, sql: "SELECT body FROM repos WHERE provider = ?", arguments: [providerID])
+                .map { try decoder.decode(DiscoveryRepoDTO.self, from: $0) }
+            let sources = try Data.fetchAll(db, sql: "SELECT body FROM source_lists WHERE provider = ?", arguments: [providerID])
+                .flatMap { try decoder.decode([XProjectsSource].self, from: $0) }
+            return XProjectsPersonalContents(accounts: accounts, repositories: repositories, sources: sources)
         }
     }
 

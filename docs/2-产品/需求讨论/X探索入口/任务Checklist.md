@@ -55,3 +55,20 @@ python3 scripts/serve-x-fixture.py --host 127.0.0.1 --port 5017 --api-key starca
 2026-11-28 复验，`ServiceHealthCheckerTests`、`ServiceConnectionSettingsTests` 和 `XProjectsRepositoryTests` 共 25 项通过。`localFixtureSupportsSettingsAndSources` 在临时端口使用实际客户端校验设置、触发保存回调、读取目录及全部原帖。日志为 `build/x-projects-settings-acceptance.log`。HTTP 回环另覆盖 200/304、过期修订的 409 和未知仓库的 404。此前 `f0a25763` 已验证 SIGINT 和 SIGTERM 退出。
 
 按[画板走查顺序](README.md)继续核对 X01–X13、键盘、明暗、Reduce Motion、首批可见与 README 加载。真实账号的七日验证、费用及字段分发授权见 [X-T2 门槛](X数据源核验.md#进入生产前仍需的证据)。
+
+## 个人关注验收
+
+1. 打开 `dong4j/x-explore` 的 Direct，进入「探索 → X 项目 → 关注账号」，确认选中「我的关注」。在新名单中点「添加账号」，输入 `@geekbb` 或 `https://x.com/geekbb`。这一路无需设置 `5017`、X Cookie 或开发者 Token。
+2. 等待加载，点击一张仓库卡片，在右栏打开 X 来源。进入原帖后核对确实出现该 GitHub 链接。结果随公开主页返回的数据变化。首批和追加仍按最多 20 条。
+3. 在弹层添加另一个账号，点击账号名切换作者筛选。重复输入同一账号的主页链接时应提示已关注。测试格式错误、真实空结果与首次读取失败，确认每个状态都有可用操作。
+4. 断网后刷新，查看已有卡片与原帖入口。恢复网络后在弹层重试单个账号。退出并重开 App，确认名单、可用目录与来源恢复。
+5. 移除一个账号，验证其独有的来源消失，共享仓库保留其他原帖。移除最后一个账号后能再次添加。在明暗主题分别检查弹层宽度、键盘回车和列表交接。
+
+| 项目 | 自动验证记录 |
+| --- | --- |
+| 真实添加 | 2026-11-28 在 Starcat 测试宿主以空关注名单调用与添加按钮共用的 Store。测试从 `@geekbb` 的公开主页读出 8 个核验通过的仓库，包括 `elviscjn-cjn/antigravity-context-viewer`，可回到原帖 `2126321838976532718`。本次复测无需 X 凭据、GitHub 登录或 mock 服务。首轮遇到公开请求限流，后续复测通过。 |
+| 回归 | `XProjectsFollowingTests`、`XProjectsRepositoryTests`、`XProjectsListTests`、`StarcatMCPPublicCapabilityTests` 合计 32 项通过。覆盖输入、去重、异步失败与重试、受保护账号撤下、离线回读、移除来源、分页和实际 CLI／MCP 回环。 |
+| 本地化 | 19 个新文案覆盖当前 17 种语言，目录校验通过。译文和长文案布局待人工走查。 |
+| Direct | `make build-direct` 通过构建、版本与签名校验。验收产物为当前 worktree 下的 `build/DerivedData-NoSandbox/Build/Products/Debug/Starcat.app`，界面操作待联合验收。 |
+
+本机验收与服务端目录上线是两个阶段。此处验收个人关注，公共服务的部署与集中采集仍按 [X-T2](X数据源核验.md#进入生产前仍需的证据) 处理。

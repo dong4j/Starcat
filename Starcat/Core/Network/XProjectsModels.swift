@@ -133,6 +133,22 @@ struct XProjectsSourcesPayload: Codable, Sendable {
 enum XProjectsContract {
     static let maximumBodyBytes = 16 * 1024 * 1024
 
+    /// Accept pasted profile URLs or handles, and persist one case-insensitive identity.
+    static func followingHandle(_ input: String) -> String? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let candidate: String
+        if let url = URLComponents(string: trimmed), let host = url.host?.lowercased(),
+           ["x.com", "www.x.com", "twitter.com", "www.twitter.com"].contains(host),
+           url.scheme == "https" || url.scheme == "http", url.user == nil, url.password == nil, url.port == nil {
+            let parts = url.percentEncodedPath.split(separator: "/")
+            guard parts.count == 1, let handle = parts[0].removingPercentEncoding else { return nil }
+            candidate = handle
+        } else {
+            candidate = trimmed.hasPrefix("@") ? String(trimmed.dropFirst()) : trimmed
+        }
+        return isHandle(candidate) ? candidate.lowercased() : nil
+    }
+
     static func isID(_ value: String) -> Bool {
         (1...19).contains(value.utf8.count) && value.utf8.first != 48 && value.utf8.allSatisfy { (48...57).contains($0) }
     }
@@ -146,6 +162,22 @@ enum XProjectsContract {
 
 enum XProjectsCacheError: Error, Equatable {
     case invalidSnapshot, missingCachedBody, obsoleteRevision, revisionChanged
+}
+
+/// Personal following is local to the Mac. These outcomes keep absent accounts and transient failures distinct.
+enum XProjectsFollowingError: String, Error, Sendable {
+    case invalidHandle, duplicate, notFollowed, noAccounts, busy, notFound, protected, rateLimited, unavailable
+}
+
+struct XProjectsPersonalContents: Sendable {
+    var accounts: [XProjectsAccount] = []
+    var repositories: [DiscoveryRepoDTO] = []
+    var sources: [XProjectsSource] = []
+}
+
+struct XProjectsFollowingUpdate: Sendable {
+    let summary: XProjectsSummary?
+    let failures: [String: XProjectsFollowingError]
 }
 
 struct XProjectsHTTPResult<Value: Sendable>: Sendable {

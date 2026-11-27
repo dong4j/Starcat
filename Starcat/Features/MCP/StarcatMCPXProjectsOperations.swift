@@ -6,7 +6,7 @@ import CryptoKit
 import Foundation
 import MCP
 
-/// Authorization is checked by the common public facade before dispatch; this adapter never calls X.
+/// The facade gates writes; network and persistence use the same Store as the App.
 @MainActor
 struct StarcatMCPXProjectsOperations {
     let store: XProjectsStore
@@ -35,21 +35,62 @@ struct StarcatMCPXProjectsOperations {
                 if arguments["dry_run"]?.boolValue != false {
                     return .object([
                         "operation": .string(name), "dry_run": .bool(true), "applied": .bool(false),
+                        "source": .string(store.mode.rawValue),
                         "target": cached(try await repository.summary().map(summaryValue))
                     ])
                 }
                 let fresh = try await store.refresh(force: true)
                 return .object([
                     "operation": .string(name), "applied": .bool(true), "network_used": .bool(true),
+                    "source": .string(store.mode.rawValue),
+                    "failed_accounts": failureValue(store.mode == .following ? store.followingFailures : [:]),
                     "data": try summaryValue(fresh)
                 ])
+            case "list_x_projects_following":
+                return .object([
+                    "source": .string(store.mode.rawValue), "network_used": .bool(false),
+                    "accounts": .array(store.followingHandles.map(Value.string)),
+                    "failed_accounts": failureValue(store.followingFailures)
+                ])
+            case "update_x_projects_following":
+                return try await changeFollowing(arguments)
             default:
                 throw StarcatMCPError.unsupported("Unknown X Projects operation.")
             }
         } catch XProjectsCacheError.revisionChanged {
             throw StarcatPublicCapabilityError(code: "X_PROJECTS_REVISION_CHANGED",
                 message: "Restart from the current cached catalog before continuing pagination.")
+        } catch let error as XProjectsFollowingError {
+            let code: String
+            switch error {
+            case .invalidHandle, .duplicate, .notFollowed, .noAccounts: code = "INVALID_ARGUMENTS"
+            case .busy: code = "X_PROJECTS_REFRESH_IN_PROGRESS"
+            default: code = "X_PROJECTS_SOURCE_UNAVAILABLE"
+            }
+            throw StarcatPublicCapabilityError(code: code, message: error.rawValue)
         }
+    }
+
+    private func changeFollowing(_ arguments: [String: Value]) async throws -> Value {
+        guard let action = arguments["action"]?.stringValue.flatMap(XProjectsFollowingAction.init(rawValue:)),
+              let input = arguments["account"]?.stringValue else {
+            throw StarcatMCPError.invalidArguments("arguments.action and arguments.account are required.")
+        }
+        let target = try store.followingTarget(action, input: input)
+        if arguments["dry_run"]?.boolValue != false {
+            return .object(["dry_run": .bool(true), "applied": .bool(false), "account": .string(target),
+                            "action": .string(action.rawValue), "network_used": .bool(false)])
+        }
+        let update = try await store.changeFollowing(action, input: target)
+        return .object([
+            "dry_run": .bool(false), "applied": .bool(true), "action": .string(action.rawValue), "account": .string(target),
+            "network_used": .bool(action != .remove), "failed_accounts": failureValue(update.failures),
+            "catalog": try update.summary.map(summaryValue) ?? .null
+        ])
+    }
+
+    private func failureValue(_ failures: [String: XProjectsFollowingError]) -> Value {
+        .object(failures.mapValues { .string($0.rawValue) })
     }
 
     private func listPage(_ arguments: [String: Value]) async throws -> Value {

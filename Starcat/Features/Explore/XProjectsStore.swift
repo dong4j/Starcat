@@ -1,43 +1,88 @@
 //
-// Shared catalog summary and one window's list presentation. Source data
-// remains in the repository, separate from user account state.
+// Shared personal following and Discovery directory state. Each window owns its list presentation.
 //
 
 import Foundation
 import Observation
 
+enum XProjectsMode: String {
+    case following, discovery
+}
+
+enum XProjectsFollowingAction: String {
+    case add, remove, refresh
+}
+
 @MainActor @Observable
 final class XProjectsStore {
-    let repository: XProjectsRepository
+    private static let modeKey = "xProjects.sourceMode"
+    private static let followingKey = "xProjects.followedHandles"
+    private let discoveryRepository: XProjectsRepository
+    private let followingRepository: XProjectsRepository?
+    @ObservationIgnored private let defaults: UserDefaults
+
+    private(set) var mode: XProjectsMode
     private(set) var providerID: String?
     private(set) var summary: XProjectsSummary?
     private(set) var refreshing = false
     private(set) var failed = false
-    private var providerGeneration = UUID()
+    private(set) var restored = false
+    private(set) var providerGeneration = UUID()
+    private(set) var followingHandles: [String]
+    private(set) var followingFailures: [String: XProjectsFollowingError] = [:]
+    private(set) var followingFetching: Set<String> = []
+    private(set) var followingBusy = false
     private var refreshCount = 0
 
-    init(repository: XProjectsRepository) { self.repository = repository }
+    var repository: XProjectsRepository {
+        mode == .following ? (followingRepository ?? discoveryRepository) : discoveryRepository
+    }
 
-    /// Sidebar prefetch is cache-only; opening X Projects starts its own conditional validation.
+    init(repository: XProjectsRepository, following: XProjectsRepository? = nil, defaults: UserDefaults = .standard) {
+        discoveryRepository = repository
+        followingRepository = following
+        self.defaults = defaults
+        mode = following == nil ? .discovery : (defaults.string(forKey: Self.modeKey).flatMap(XProjectsMode.init(rawValue:)) ?? .following)
+        var seen: Set<String> = []
+        followingHandles = (defaults.stringArray(forKey: Self.followingKey) ?? [])
+            .compactMap(XProjectsContract.followingHandle).filter { seen.insert($0).inserted }
+    }
+
+    /// Sidebar prefetch is cache-only. Personal following contacts X only from an explicit action.
     func restore() async {
         let generation = providerGeneration
+        let repository = repository
         let provider = await repository.providerIdentity()
         guard generation == providerGeneration, !Task.isCancelled else { return }
         if providerID != provider {
             providerID = provider
             summary = nil
         }
-        guard let cached = try? await repository.summary(), !Task.isCancelled,
-              providerGeneration == generation, cached.metadata.key.providerID == provider else { return }
-        apply(cached)
+        let cached = try? await repository.summary()
+        guard !Task.isCancelled, providerGeneration == generation else { return }
+        restored = true
+        if let cached, cached.metadata.key.providerID == provider { apply(cached) }
     }
 
-    /// App and public writer share the same refresh so the sidebar and CLI see the same published revision.
+    /// App and public writer share the active directory. Only explicit personal refresh reads X.
     @discardableResult
     func refresh(force: Bool) async throws -> XProjectsSummary {
+        if mode == .following {
+            if !force {
+                await restore()
+                guard let summary else { throw XProjectsCacheError.missingCachedBody }
+                return summary
+            }
+            guard !followingHandles.isEmpty else { throw XProjectsFollowingError.noAccounts }
+            let update = try await updateFollowing(handles: followingHandles, fetching: followingHandles)
+            if let summary = update.summary { return summary }
+            throw update.failures.values.first ?? XProjectsFollowingError.unavailable
+        }
         await restore()
         try Task.checkCancellation()
+        guard mode == .discovery else { throw CancellationError() }
         let generation = providerGeneration
+        let repository = repository
         refreshCount += 1
         refreshing = true
         defer {
@@ -60,14 +105,74 @@ final class XProjectsStore {
         }
     }
 
+    func changeMode(_ mode: XProjectsMode) {
+        guard self.mode != mode, followingRepository != nil, !followingBusy else { return }
+        self.mode = mode
+        defaults.set(mode.rawValue, forKey: Self.modeKey)
+        resetProvider()
+    }
+
     func providerDidChange() async {
+        guard mode == .discovery else { return }
+        resetProvider()
+        await restore()
+    }
+
+    private func resetProvider() {
         providerGeneration = UUID()
         providerID = nil
         summary = nil
+        restored = false
         refreshing = false
         failed = false
         refreshCount = 0
-        await restore()
+    }
+
+    func followingTarget(_ action: XProjectsFollowingAction, input: String) throws -> String {
+        guard let handle = XProjectsContract.followingHandle(input) else { throw XProjectsFollowingError.invalidHandle }
+        let exists = followingHandles.contains(handle)
+        if action == .add, exists { throw XProjectsFollowingError.duplicate }
+        if action != .add, !exists { throw XProjectsFollowingError.notFollowed }
+        return handle
+    }
+
+    /// Keep a syntactically valid follow after a failed initial read, so it can be corrected or retried.
+    /// Remove is committed to the catalog before the local preference advances.
+    @discardableResult
+    func changeFollowing(_ action: XProjectsFollowingAction, input: String) async throws -> XProjectsFollowingUpdate {
+        let handle = try followingTarget(action, input: input)
+        switch action {
+        case .add:
+            return try await updateFollowing(handles: followingHandles + [handle], fetching: [handle])
+        case .remove:
+            return try await updateFollowing(handles: followingHandles.filter { $0 != handle }, fetching: [])
+        case .refresh:
+            return try await updateFollowing(handles: followingHandles, fetching: [handle])
+        }
+    }
+
+    private func updateFollowing(handles: [String], fetching: [String]) async throws -> XProjectsFollowingUpdate {
+        guard let followingRepository else { throw XProjectsFollowingError.unavailable }
+        guard !followingBusy else { throw XProjectsFollowingError.busy }
+        followingBusy = true
+        followingFetching = Set(fetching)
+        if mode == .following { refreshing = !fetching.isEmpty }
+        defer {
+            followingBusy = false
+            followingFetching.removeAll()
+            if mode == .following { refreshing = false }
+        }
+        let update = try await followingRepository.updateFollowing(handles: handles, fetching: fetching)
+        followingHandles = handles
+        defaults.set(handles, forKey: Self.followingKey)
+        followingFailures = followingFailures.filter { handles.contains($0.key) && !followingFetching.contains($0.key) }
+        followingFailures.merge(update.failures) { _, current in current }
+        if mode == .following {
+            providerID = await followingRepository.providerIdentity()
+            restored = true
+            if let fresh = update.summary { apply(fresh) }
+        }
+        return update
     }
 
     private func apply(_ candidate: XProjectsSummary) {

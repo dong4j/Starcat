@@ -79,9 +79,10 @@ final class StarcatMCPPublicFacade {
         switch name {
         case "get_tag_graph", "list_repos_by_tags":
             return try await tagGraphRead(name, arguments: arguments)
-        case "get_x_projects_catalog", "list_x_projects", "get_x_project_sources", "refresh_x_projects_catalog":
+        case "get_x_projects_catalog", "list_x_projects", "get_x_project_sources", "refresh_x_projects_catalog",
+             "list_x_projects_following", "update_x_projects_following":
             guard let xProjects else { throw StarcatMCPError.unsupported("X Projects is unavailable.") }
-            if name == "refresh_x_projects_catalog", let dependencies {
+            if let dependencies, ["refresh_x_projects_catalog", "update_x_projects_following"].contains(name) {
                 try StarcatMCPAccess.requireWrite(dependencies.settings)
             }
             return try await xProjects.call(name, arguments: arguments)

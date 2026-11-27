@@ -1636,7 +1636,11 @@ final class AppDependencies {
         let discoveryRepo = DiscoveryRepository(api: discoveryAPIInstance, database: db)
         self.discoveryRepository = discoveryRepo
         self.linuxDoStore = LinuxDoStore(repository: LinuxDoRepository(api: discoveryAPIInstance))
-        self.xProjectsStore = XProjectsStore(repository: XProjectsRepository(api: discoveryAPIInstance))
+        let xProfileCollector = XProjectsPublicCollector(github: api)
+        self.xProjectsStore = XProjectsStore(
+            repository: XProjectsRepository(api: discoveryAPIInstance),
+            following: XProjectsRepository(following: xProfileCollector.collect)
+        )
         self.exploreCatalogStore = ExploreCatalogStore(repository: discoveryRepo)
         let awesomeRepository = AwesomeRepository(api: discoveryAPIInstance, database: db)
         self.awesomeRepository = awesomeRepository

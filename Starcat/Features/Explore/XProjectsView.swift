@@ -14,12 +14,15 @@ struct XProjectsView: View {
     @Namespace private var selectionSpace
     @State private var draft = XProjectsQuery()
     @State private var showsFilters = false
+    @State private var showsAccounts = false
     @State private var searchExpanded = false
     @State private var searchDraft = ""
     @State private var library: [Int64: LibraryState] = [:]
     @State private var libraryRevision = 0
 
     private var store: XProjectsStore { dependencies.xProjectsStore }
+    private var personal: Bool { store.mode == .following }
+    private var canRefresh: Bool { !store.refreshing && !store.followingBusy && (!personal || !store.followingHandles.isEmpty) }
     private var request: XProjectsListRequest? {
         store.summary.map { XProjectsListRequest(key: $0.metadata.key, query: model.query) }
     }
@@ -36,8 +39,12 @@ struct XProjectsView: View {
             Divider()
             MiddleListPresentation(showsSkeleton: showsSkeleton, rowCount: 10) { result }
         }
-        .task(id: store.providerID) {
-            _ = try? await store.refresh(force: false)
+        .task(id: store.providerGeneration) {
+            if personal {
+                await store.restore()
+            } else {
+                _ = try? await store.refresh(force: false)
+            }
         }
         .task(id: request) {
             guard let request else { return }
@@ -47,18 +54,35 @@ struct XProjectsView: View {
             await loadCardSignals()
         }
         .onChange(of: dependencies.databaseScopeRevision) { library.removeAll() }
+        .onChange(of: store.mode) {
+            model.query = XProjectsQuery()
+            searchDraft = ""
+        }
+        .onChange(of: store.summary?.accounts) {
+            if let author = model.query.authorID, store.summary?.accounts.contains(where: { $0.id == author }) != true {
+                model.query.authorID = nil
+            }
+        }
+        .onChange(of: store.summary?.languages) {
+            if let language = model.query.language, store.summary?.languages.contains(language) != true {
+                model.query.language = nil
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .repoLibraryStateDidChange)) { _ in
             library.removeAll()
             libraryRevision &+= 1
         }
         .onDisappear { model.query.search = "" }
         .starcatRefreshCommand(pane: .list, identity: "x-projects", title: String.l10n("commands.actions.refreshCurrentList"),
-                               isEnabled: !store.refreshing) {
+                               isEnabled: canRefresh) {
             Task { await refresh() }
         }
     }
 
     private var showsSkeleton: Bool {
+        if personal, store.summary == nil {
+            return store.refreshing || (!store.followingHandles.isEmpty && !store.restored)
+        }
         if store.summary == nil { return !store.failed || store.refreshing }
         return !showsCurrentQuery && model.failedRequest != request
     }
@@ -70,10 +94,17 @@ struct XProjectsView: View {
             onSubmit: { query in model.query.search = QuickSearchTextMatcher.normalized(query) },
             onClear: { model.query.search = "" }
         ) {
-            Text("linuxdo.catalog.recentPromotion")
-                .font(interfaceScale.font(.caption))
-                .lineLimit(1)
-                .foregroundStyle(.secondary)
+            Button { showsAccounts.toggle() } label: {
+                Label("xProjects.following.title", systemImage: "person.2")
+                    .lineLimit(1)
+            }
+            .popover(isPresented: $showsAccounts, arrowEdge: .bottom) {
+                XProjectsAccountsPopover(store: store, selectedAuthor: model.query.authorID) { account in
+                    model.query.authorID = account
+                    showsAccounts = false
+                }
+                .appLocaleEnvironment()
+            }
             Button {
                 draft = model.query
                 showsFilters = true
@@ -89,7 +120,7 @@ struct XProjectsView: View {
             if let stamp = dataTime {
                 AdaptiveToolbarStatusText(text: stamp).font(interfaceScale.font(.caption)).foregroundStyle(.secondary)
             }
-            SyncIconButton(isRefreshing: store.refreshing, disabled: store.refreshing,
+            SyncIconButton(isRefreshing: store.refreshing, disabled: !canRefresh,
                            tooltip: AdaptiveToolbarStatusText.refreshTooltip(action: String.l10n("explore.refresh.tooltip"), status: dataTime)) {
                 Task { await refresh() }
             }
@@ -139,15 +170,38 @@ struct XProjectsView: View {
     }
 
     @ViewBuilder private var result: some View {
-        if store.summary == nil || (!showsCurrentQuery && model.failedRequest == request) {
+        if personal && store.followingHandles.isEmpty {
             ContentUnavailableView {
-                Label("error.loadFailed", systemImage: "exclamationmark.triangle")
+                Label("xProjects.following.empty", systemImage: "person.crop.circle.badge.plus")
             } description: {
-                Text("xProjects.catalog.unavailable")
+                Text("xProjects.following.hint")
             } actions: {
-                Button("action.retry") { Task { await refresh() } }
+                Button("xProjects.following.add") { showsAccounts = true }
+            }
+        } else if store.summary == nil || (!showsCurrentQuery && model.failedRequest == request) {
+            ContentUnavailableView {
+                Label(personal && store.followingFailures.isEmpty ? "xProjects.following.pending" : "error.loadFailed",
+                      systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(personal ? "xProjects.following.unavailable" : "xProjects.catalog.unavailable")
+            } actions: {
+                if personal {
+                    Button("xProjects.following.title") { showsAccounts = true }
+                }
+                Button("action.retry") { Task { await refresh() } }.disabled(!canRefresh)
             }
         } else if showsCurrentQuery {
+            if personal, !store.followingFailures.isEmpty {
+                HStack {
+                    Label("xProjects.following.partial", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("xProjects.following.title") { showsAccounts = true }
+                }
+                .font(interfaceScale.font(.caption))
+                .padding(.horizontal, ManageListFilterBarMetrics.horizontalPadding)
+                .padding(.vertical, 6)
+            }
             if store.failed || model.failedRequest == request {
                 Text("explore.cacheFallback.warning")
                     .font(interfaceScale.font(.caption))
@@ -156,7 +210,11 @@ struct XProjectsView: View {
             }
             if model.rows.isEmpty {
                 if model.request?.key == store.summary?.metadata.key && store.summary?.metadata.total == 0 {
-                    ContentUnavailableView("xProjects.catalog.empty", systemImage: "tray")
+                    ContentUnavailableView {
+                        Label("xProjects.catalog.empty", systemImage: "tray")
+                    } description: {
+                        if personal { Text("xProjects.following.noProjects") }
+                    }
                 } else {
                     ContentUnavailableView {
                         Label("empty.noResults", systemImage: "line.3.horizontal.decrease.circle")
@@ -247,6 +305,7 @@ struct XProjectsView: View {
     }
 
     private func refresh() async {
+        guard canRefresh else { return }
         _ = try? await store.refresh(force: true)
         if let request, model.request != request || model.failedRequest == request { await loadFirst(request) }
     }

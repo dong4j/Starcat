@@ -176,8 +176,13 @@ enum StarcatMCPPublicCatalog {
         .init(name: "get_x_project_sources", summary: "Read all cached original-post sources for a repository; a cache miss never fetches.", properties: [
             "repo_id": integer(1, Int.max), "catalog_token": string()
         ], required: ["repo_id"]),
-        .init(name: "refresh_x_projects_catalog", summary: "Preview, or explicitly revalidate and update the App's X Projects cache using Discovery; never triggers X collection.",
-              properties: preview, permission: "write", network: "discovery"),
+        .init(name: "refresh_x_projects_catalog", summary: "Preview, or refresh the active directory. Personal follows read public X profiles and verify linked GitHub repositories. Discovery mode revalidates the configured directory.",
+              properties: preview, permission: "write", network: "configured_x_projects_source"),
+        .init(name: "list_x_projects_following", summary: "Read the X accounts followed on this Mac and their last refresh issues. Never contacts X.",
+              properties: [:]),
+        .init(name: "update_x_projects_following", summary: "Preview, or add, remove or retry an X account on this Mac. Add and retry use its public profile and GitHub. Remove changes only the local directory.",
+              properties: preview.merging(["action": string(["add", "remove", "refresh"]), "account": string()]) { _, new in new },
+              required: ["action", "account"], permission: "write", network: "x_public_profile_and_github"),
         .init(name: "list_weekly", summary: "Read cached Weekly repositories and source provenance.", properties: pagination.merging(["query": string(), "language": string()]) { _, new in new }),
         .init(name: "list_awesome_sources", summary: "Read Awesome sources, availability and subscription state.", properties: pagination),
         .init(name: "list_awesome_repos", summary: "Read cached Awesome repositories and source evidence.", properties: pagination.merging(["source_id": string()]) { _, new in new }),

@@ -199,13 +199,14 @@ final class LinuxDoListModel {
     private(set) var failedRequest: LinuxDoListRequest?
     private(set) var isLoading = false
     private(set) var isAppending = false
+    private(set) var appendFailed = false
     private(set) var libraryRevision = 0
     private(set) var libraryStates: [Int64: LibraryState] = [:]
     var recentPromotionFirst = true
     @ObservationIgnored private var memberships: [LinuxDoRepoMembership] = []
     @ObservationIgnored private var pendingRequest: LinuxDoListRequest?
     @ObservationIgnored private var loadedSignalIDs: Set<Int64> = []
-    @ObservationIgnored var scrollAnchor: Int64?
+    @ObservationIgnored private var pageWindows = RepoCardPageWindows<Int>()
 
     var hasMore: Bool { rows.count < total }
 
@@ -219,6 +220,7 @@ final class LinuxDoListModel {
         pendingRequest = requested
         isLoading = true
         failedRequest = nil
+        appendFailed = false
         defer {
             if pendingRequest == requested {
                 pendingRequest = nil
@@ -228,11 +230,9 @@ final class LinuxDoListModel {
         do {
             let filters = try await prepareMemberships()
             try Task.checkCancellation()
-            let samePresentation = request?.presentationID == requested.presentationID
-            let limit = max(ListPaginationPolicy.repoCardPageSize, samePresentation ? rows.count : 0)
+            let limit = pageWindows[requested.presentationID]
             let page = try await store.page(key: requested.key, query: requested.query.base, memberships: filters, limit: limit)
             guard !Task.isCancelled, pendingRequest == requested, let page else { return }
-            if !samePresentation { scrollAnchor = nil }
             if request?.query.databaseScope != requested.query.databaseScope {
                 libraryStates = [:]
                 loadedSignalIDs.removeAll()
@@ -249,15 +249,21 @@ final class LinuxDoListModel {
     func loadMore(requested: LinuxDoListRequest, store: LinuxDoStore) async {
         guard request == requested, !isLoading, !isAppending, hasMore else { return }
         isAppending = true
+        appendFailed = false
         defer { isAppending = false }
         do {
             let offset = rows.count
             let page = try await store.page(key: requested.key, query: requested.query.base, memberships: memberships,
                                             limit: ListPaginationPolicy.repoCardPageSize, offset: offset, knownTotal: total)
-            guard !Task.isCancelled, request == requested, !isLoading, rows.count == offset, let page else { return }
+            guard !Task.isCancelled, request == requested, !isLoading, rows.count == offset else { return }
+            guard let page else {
+                appendFailed = true
+                return
+            }
             rows.append(contentsOf: page.rows)
+            pageWindows.remember(offset + ListPaginationPolicy.repoCardPageSize, for: requested.presentationID)
         } catch {
-            if request == requested, !isLoading, !Task.isCancelled { failedRequest = requested }
+            if request == requested, !isLoading, !Task.isCancelled { appendFailed = true }
         }
     }
 

@@ -570,7 +570,7 @@ struct RepoListView: View {
     /// membership 判断，避免在数千行列表上为每条通知反复线性扫描。
     @State private var badgeCacheVisibleRepoIDs: Set<Int64> = []
     /// 合并鼠标滚轮产生的离散 phase，避免滚动期间反复让整棵列表重新求值。
-    @State private var listInteractionController = ListInteractionSuppressionController()
+    @State private var repoCardScrollPositions = RepoCardScrollPositions()
     /// Repo List 窗口会话级事实源。
     ///
     /// Explore / Activity 的 View 会随 `selectedPage` 条件分支创建和销毁；这里只持有
@@ -775,6 +775,8 @@ struct RepoListView: View {
             )
             : nil
         contentBody
+            .environment(\.repoCardScrollPositions, repoCardScrollPositions)
+            .environment(\.repoCardScrollScope, dependencies.databaseScopeRevision)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(.clear)
             .modifier(RepoListNavigationSubtitleModifier(
@@ -1556,6 +1558,7 @@ struct RepoListView: View {
 
     /// 账号 / 用户数据库边界必须硬失效，禁止跨用户复用 Explore / Activity 快照。
     private func resetRepoListModuleSession() {
+        repoCardScrollPositions.reset()
         discoveryViewModel = ExploreDiscoveryViewModel()
         linuxDoListModel = LinuxDoListModel()
         trendingViewModel = nil
@@ -1610,7 +1613,7 @@ struct RepoListView: View {
                     ) {
                         if let error = viewModel.loadError, viewModel.items.isEmpty {
                             emptyState(systemImage: "exclamationmark.triangle", title: "error.loadFailed", subtitleText: error)
-                        } else if viewModel.items.isEmpty {
+                        } else if viewModel.items.isEmpty && viewModel.temporaryPinnedRepo == nil {
                             if selectedPage == .manage,
                                viewModel.selection == .githubStarListUngrouped || viewModel.selection == .untagged {
                                 // 分类数量变成 0 也不能隐藏正在应用或待确认的任务入口。
@@ -1902,10 +1905,6 @@ struct RepoListView: View {
     ///
     /// SwiftUI `List` 本身会按可视区域懒创建 row；这里补一个 index 只用于计算短暂
     /// stagger delay，让切分类后首屏 row 依次轻入场，滚动到新 row 时也能有渐进出现效果。
-    private var indexedItems: [IndexedRepo] {
-        viewModel.items.enumerated().map { IndexedRepo(index: $0.offset, repo: $0.element) }
-    }
-
     /// 中栏内容状态签名，仅用于调试日志。
     ///
     /// 2026-06-19：这里不再挂到外层 `.id(...)`。
@@ -1994,6 +1993,14 @@ struct RepoListView: View {
     /// - 卡片视觉完全由 `UnifiedRepoRow.isSelected` 驱动（无 List 系统蓝），4 个分类长得一模一样。
     private func unifiedListContent(_ selection: Binding<Int64?>) -> some View {
         let store = dependencies.manageMultiSelectionStore
+        let loadedPinnedRepo = viewModel.temporaryPinnedRepo.flatMap { pinned in
+            viewModel.items.first { $0.id == pinned.id }
+        }
+        let pinned = loadedPinnedRepo ?? viewModel.temporaryPinnedRepo
+        let indexedItems = viewModel.items.lazy.filter { $0.id != pinned?.id }.enumerated()
+            .map { IndexedRepo(index: $0.offset, repo: $0.element) }
+        let ids = [pinned?.id].compactMap { $0 } + indexedItems.map(\.id)
+        let query = viewModel.publishedListQuery ?? viewModel.listQuery
         // ScrollViewReader 包装的目的（dong4j 2026-06-13）：
         // 外部场景（命令面板 / SearchCenter 选中本地 repo，HomeView.openSearchCandidate
         // 写 viewModel.selectedRepoID）必须能让列表滚到目标行，否则用户只看到详情区切了过去，
@@ -2002,20 +2009,25 @@ struct RepoListView: View {
         // 全局唯一，不会与 trending / weekly / activity 的 id 域冲突。
         return ScrollViewReader { proxy in
             List {
-                if let pinned = viewModel.temporaryPinnedRepo,
-                   !viewModel.items.contains(where: { $0.id == pinned.id }) {
+                if let pinned {
                     // 搜索 / 外部定位的临时置顶卡片：只做定位跳转，不参与多选 toggle，
                     // 也不参与分页计数（它是独立于 items 的临时行）。
-                    // 一旦该 repo 后续被滚动加载进 items，就交给 ForEach 渲染，避免重复 id。
+                    // 加载到正式行后仍保留此位置，普通列表过滤同一 ID，直至用户离开临时定位。
                     Button {
-                        selection.wrappedValue = pinned.id
+                        if store.isActive, loadedPinnedRepo != nil {
+                            store.toggle(.init(ghRepoId: pinned.id, owner: pinned.owner, name: pinned.name))
+                        } else {
+                            selection.wrappedValue = pinned.id
+                        }
                     } label: {
                         ManageRepoRowContent(
                             repo: pinned,
                             viewModel: viewModel,
                             aiSummaryAvailability: aiSummaryAvailability,
                             noteAvailability: noteAvailability,
-                            isSelected: selection.wrappedValue == pinned.id,
+                            isSelected: store.isActive && loadedPinnedRepo != nil
+                                ? store.contains(ghRepoId: pinned.id)
+                                : selection.wrappedValue == pinned.id,
                             selectionNamespace: store.isActive ? nil : selectionSpace
                         )
                     }
@@ -2023,7 +2035,7 @@ struct RepoListView: View {
                     .focusEffectDisabled()
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                    .id(pinned.id)
+                    .repoCardListRow(id: pinned.id, index: -1, animates: false)
                     .contextMenu {
                         repoContextMenu(for: pinned)
                     }
@@ -2065,14 +2077,8 @@ struct RepoListView: View {
                     }
                     .buttonStyle(.plain)
                     .focusEffectDisabled()
-                    .listRowReveal(
-                        index: item.index,
-                        snapshotID: viewModel.itemsRevision,
-                        skipAnimation: viewModel.skipListRowReveal
-                    )
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                    .id(repo.id)
                     // HOM-201 P1-1（2026-06-14）：hover 500ms 后预拉 README，
                     // softTtl 短路在 API 层做（命中 6h 内缓存不打 GitHub）。
                     .readmePrefetch { [readmeAPI = dependencies.readmeAPI] in
@@ -2081,17 +2087,19 @@ struct RepoListView: View {
                     .contextMenu {
                         repoContextMenu(for: repo)
                     }
-                    .automaticListPagination(appearingIndex: item.index)
+                    .repoCardListRow(id: repo.id, index: item.index, animates: !viewModel.skipListRowReveal)
                 }
             }
-            .id(viewModel.listSnapshotIdentity)
-            .linuxDoSourceBadges(for: indexedItems.map { $0.repo.id } + [viewModel.temporaryPinnedRepo?.id].compactMap { $0 })
+            .repoCardListViewport(query: query, ids: ids, prioritizesExplicitScroll: viewModel.hasPendingRepoListScrollRequest)
+            .linuxDoSourceBadges(for: ids)
             .automaticListPagination(
                 visibleItemCount: indexedItems.count,
-                loadedItemCount: indexedItems.count,
-                hasMore: viewModel.hasMore,
+                loadedItemCount: viewModel.loadedListOffset,
+                hasMore: viewModel.hasMore && viewModel.publishedListQuery == viewModel.listQuery,
                 isLoading: viewModel.isAutomaticPaginationLoading,
-                identity: "manage-\(viewModel.selection.id)-\(viewModel.itemsRevision)"
+                identity: query,
+                sourceRevision: viewModel.itemsRevision,
+                appendStatus: viewModel.appendFailed ? .failed : viewModel.isAppendingListPage ? .loading : .idle
             ) {
                 viewModel.loadMoreIfNeeded()
             }
@@ -2099,18 +2107,10 @@ struct RepoListView: View {
             // 透出底层 `DetailHeroTintBackground`；系统 List 默认实色底会盖住顶栏光晕。
             .scrollContentBackground(.hidden)
             .alternatingRowBackgrounds()
-            .onScrollPhaseChange { _, newPhase in
-                listInteractionController.update(isActive: newPhase != .idle)
-            }
-            .environment(\.starcatListInteractionSuppressed, listInteractionController.isSuppressed)
-            .onDisappear {
-                listInteractionController.cancel()
-            }
             .onChange(of: externalStarInboxScrollRequestRevision) { _, _ in
                 // 临时定位卡片可能独立于分页列表存在，回顶必须定位实际第一行。
                 let firstRepoID: Int64?
-                if let pinned = viewModel.temporaryPinnedRepo,
-                   !viewModel.items.contains(where: { $0.id == pinned.id }) {
+                if let pinned = viewModel.temporaryPinnedRepo {
                     firstRepoID = pinned.id
                 } else {
                     firstRepoID = viewModel.items.first?.id
@@ -2172,13 +2172,15 @@ struct RepoListView: View {
             // 避免 scrollTo(.center) 错位到下一卡片。使用 task(id:) 而不是监听 selection：
             // 相同 repo 重复打开时 selection 不变；目标页加载导致 List 重建时，task 也会在
             // 新实例挂载后执行，不会提前消费滚动意图。
-            .task(id: viewModel.repoListScrollRequestRevision) {
-                guard viewModel.repoListScrollRequestRevision > 0 else { return }
+            .task(id: "\(viewModel.repoListScrollRequestRevision):\(viewModel.items.count):\(pinned?.id ?? 0)") {
+                let revision = viewModel.repoListScrollRequestRevision
+                guard viewModel.hasPendingRepoListScrollRequest else { return }
                 guard let id = selection.wrappedValue else { return }
                 // 目标可能是「已加载行」或「置顶卡片」；置顶卡片不在 items 里，也要能定位。
                 guard viewModel.items.contains(where: { $0.id == id })
                         || viewModel.temporaryPinnedRepo?.id == id else { return }
                 await Task.yield()
+                guard !Task.isCancelled, viewModel.consumeSelectedRepoScroll(revision: revision) == id else { return }
                 if reduceMotion {
                     proxy.scrollTo(id, anchor: .center)
                 } else {

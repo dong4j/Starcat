@@ -56,6 +56,7 @@ final class ExploreDiscoveryViewModel {
     private var preparedSnapshots: [String: PreparedSnapshot] = [:]
     private var preparedSnapshotLRU: [String] = []
     private var page: Int = 1
+    private var pageWindows = RepoCardPageWindows<String>()
     private var inFlightRequestID = UUID()
     private var automaticRefreshBlockedUntil: Date?
     /// 定向测试确认 prepared snapshot 命中没有再次扫描 bulk；不参与 UI 逻辑。
@@ -68,7 +69,7 @@ final class ExploreDiscoveryViewModel {
     /// 视图首帧可能早于 reload 的 task。已派生的目标首屏可直接绘制，分页仍等正式发布。
     func presentationRepos(for identity: String) -> [DiscoveryRepoDTO]? {
         if publishedQueryIdentity == identity { return repos }
-        return preparedSnapshots[identity].map { Array($0.filteredRepos.prefix(Self.pageSize)) }
+        return preparedSnapshots[identity].map { Array($0.filteredRepos.prefix(pageWindows[identity])) }
     }
 
     func reload(
@@ -106,7 +107,7 @@ final class ExploreDiscoveryViewModel {
         // 不让仍可用的列表重新退回骨架屏。
         if !showsRefreshIndicator, let prepared = preparedSnapshot(for: queryIdentity) {
             if publishedQueryIdentity != queryIdentity {
-                publishPreparedSnapshot(prepared, bumpRevision: true, preservingPage: false)
+                publishPreparedSnapshot(prepared, query: queryIdentity, bumpRevision: true)
             }
             publishedQueryIdentity = queryIdentity
             isLoading = false
@@ -306,6 +307,7 @@ final class ExploreDiscoveryViewModel {
         }
 
         page = nextPage
+        pageWindows.remember(page * Self.pageSize, for: queryIdentity)
         let previousCount = repos.count
         let upperBound = min(page * Self.pageSize, filteredLocalRepos.count)
         // 分页只追加新增区间。重建 0..<upperBound 的累计前缀会让越靠后的滚动
@@ -451,17 +453,17 @@ final class ExploreDiscoveryViewModel {
         storePreparedSnapshot(prepared, for: identity)
         publishPreparedSnapshot(
             prepared,
-            bumpRevision: bumpRevision,
-            preservingPage: publishedQueryIdentity == identity
+            query: identity,
+            bumpRevision: bumpRevision
         )
     }
 
     /// MainActor 只提交已准备好的首屏值；缓存命中和后台派生共用同一发布边界。
-    private func publishPreparedSnapshot(_ snapshot: PreparedSnapshot, bumpRevision: Bool, preservingPage: Bool) {
+    private func publishPreparedSnapshot(_ snapshot: PreparedSnapshot, query: String, bumpRevision: Bool) {
         filteredLocalRepos = snapshot.filteredRepos
         total = snapshot.filteredRepos.count
         let pageCount = max(1, (total + Self.pageSize - 1) / Self.pageSize)
-        page = preservingPage ? min(page, pageCount) : 1
+        page = min(pageWindows[query] / Self.pageSize, pageCount)
         repos = Array(snapshot.filteredRepos.prefix(page * Self.pageSize))
         nextPage = total > repos.count ? page + 1 : nil
         if bumpRevision {

@@ -22,6 +22,18 @@ enum ListRowRevealMetrics {
 }
 
 extension View {
+    /// 仓库卡片由容器发放一次入场机会。生命周期回调只尝试领取，滚动回收后行默认可见。
+    @ViewBuilder
+    func repoCardRowReveal(
+        index: Int, query: String?, enabled: Bool, claim: @escaping @MainActor () -> Bool
+    ) -> some View {
+        if enabled, ListRowRevealMetrics.shouldAnimate(index: index) {
+            modifier(RepoCardRowRevealModifier(query: query, claim: claim))
+        } else {
+            self
+        }
+    }
+
     /// 列表 row 的轻量渐进式入场动画。
     ///
     /// 这不是数据分页：数据仍由对应 ViewModel 按原策略加载。只有前 15 行保留
@@ -53,6 +65,32 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+private struct RepoCardRowRevealModifier: ViewModifier {
+    let query: String?
+    let claim: @MainActor () -> Bool
+    @Environment(\.starcatReduceMotion) private var reduceMotion
+    @Environment(\.starcatListInteractionSuppressed) private var interactionSuppressed
+    @State private var trigger = 0
+
+    func body(content: Content) -> some View {
+        let bypass = reduceMotion || interactionSuppressed
+        content
+            .keyframeAnimator(initialValue: 1.0, trigger: trigger) { view, opacity in
+                view.opacity(bypass ? 1 : opacity)
+            } keyframes: { _ in
+                MoveKeyframe(0.68)
+                LinearKeyframe(1.0, duration: 0.18)
+            }
+            .task(id: query) {
+                guard query != nil, !bypass else { return }
+                // 等容器接收同一轮就绪快照，再领取入场机会。
+                await Task.yield()
+                guard !Task.isCancelled, claim() else { return }
+                trigger &+= 1
+            }
     }
 }
 

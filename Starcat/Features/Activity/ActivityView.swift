@@ -216,7 +216,9 @@ struct ActivityView: View {
     private func categoryToolbarContent(_ viewModel: ActivityViewModel) -> some View {
         let items = viewModel.presentationItems(for: selectedCategory)
         let isPublished = viewModel.publishedCategory == selectedCategory
-        let query = "\(selectedCategory.rawValue):\(viewModel.timeSort(for: selectedCategory).rawValue):\(viewModel.quickSearchQuery):\(settings.skillScanFilterIdentity)"
+        let selectedQuery = viewModel.presentationQuery(for: selectedCategory)
+        let committedQuery = isPublished ? viewModel.publishedPresentationQuery ?? selectedQuery : selectedQuery
+        let query = "activity:\(committedQuery):\(settings.skillScanFilterIdentity)"
         VStack(spacing: 0) {
             activityFilterBar(viewModel)
             Divider()
@@ -229,7 +231,8 @@ struct ActivityView: View {
                 if isPublished, let error = viewModel.loadError, items?.isEmpty == true {
                     emptyState(systemImage: "exclamationmark.triangle", title: "activity.error.title", subtitleText: error)
                 } else if let items, !items.isEmpty {
-                    activityItemList(viewModel, items: items, paginationIdentity: query, isPublished: isPublished)
+                    activityItemList(viewModel, items: items, paginationIdentity: query,
+                                     isPublished: isPublished && committedQuery == selectedQuery)
                 } else {
                     emptyState(businessIcon: selectedCategory.symbol, title: "activity.empty.title", subtitle: emptySubtitle)
                 }
@@ -285,6 +288,10 @@ struct ActivityView: View {
             reportItemCount(viewModel)
             scheduleSelectionPolicy(for: selectedCategory, viewModel: viewModel)
         }
+        .onChange(of: settings.skillScanFilterIdentity) { _, _ in
+            reportItemCount(viewModel)
+            applySelectionPolicy(from: viewModel.items)
+        }
         .onChange(of: dependencies.repoSkillStore.revision) { _, _ in
             if settings.skillFilter != .any {
                 reportItemCount(viewModel)
@@ -311,20 +318,13 @@ struct ActivityView: View {
                 }
                 .buttonStyle(.plain)
                 .focusEffectDisabled()
-                // 六个聚合分类共用这一处列表。目标分类有预热缓存时行会先于
-                // `commitFilteredSlice` 显示，此时行已可见，立即重播会被 SwiftUI
-                // 合并成不可见；必须走"先提交隐藏帧再重播"的延后路径。
-                .listRowReveal(
-                    index: index,
-                    snapshotID: viewModel.rowRevealRevision,
-                    replayAfterSnapshotCommit: true
-                )
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
-                .automaticListPagination(appearingIndex: index)
+                .repoCardListRow(id: item.id, index: index)
             }
         }
         .listStyle(.inset)
+        .repoCardListViewport(query: paginationIdentity, ids: visibleItems.map(\.id))
         .alternatingRowBackgrounds()
         .linuxDoSourceBadges(for: visibleItems.compactMap { $0.repo?.id })
         .automaticListPagination(
@@ -332,21 +332,24 @@ struct ActivityView: View {
             loadedItemCount: items.count,
             hasMore: isPublished && viewModel.hasMoreItems,
             isLoading: viewModel.isLoading || viewModel.isApplyingCategoryFilter,
-            identity: "\(paginationIdentity):\(viewModel.itemsRevision)",
-            fillsFilteredWindow: settings.skillFilter == .any
+            identity: paginationIdentity,
+            fillsFilteredWindow: settings.skillFilter == .any,
+            sourceRevision: viewModel.itemsRevision
         ) {
             viewModel.loadMoreIfNeeded()
         }
-        .task(id: "\(paginationIdentity):\(viewModel.itemsRevision)") {
-            let repos = items.compactMap(\.repo)
+        .onChange(of: visibleItems.map(\.id)) { _, _ in
+            guard isPublished else { return }
+            applySelectionPolicy(from: items)
+            if settings.repoCardNeedsLocalFiltering { reportItemCount(viewModel) }
+        }
+        .repoCardPageSignals(for: items, revision: "\(paginationIdentity):\(viewModel.itemsRevision)") { newItems in
+            let repos = newItems.compactMap(\.repo)
             let repoIds = repos.map(\.id)
             async let openSSF: Void = dependencies.openSSFScoreStore.loadCachedScores(for: repoIds)
             async let health: Void = dependencies.repoHealthStore.loadCachedSnapshots(for: repoIds)
             async let wiki: Void = reloadWikiAvailabilityMap(for: repos)
             _ = await (openSSF, health, wiki)
-        }
-        .task(id: settings.wikiAvailabilityFilter.rawValue) {
-            await reloadWikiAvailabilityMap(for: viewModel.items.compactMap(\.repo))
         }
         // 技能筛选关闭时候选构造（逐 item 全局过滤）没有消费方；
         // 任务身份在此场景取常量，状态变化不再白算 skillCandidates，任务体 guard 天然 no-op。
@@ -686,7 +689,7 @@ struct ActivityView: View {
         }
         let snapshot = await WikiAvailabilitySnapshotLoader.load(requests: requests)
         guard !Task.isCancelled else { return }
-        wikiAvailabilityMap = snapshot
+        wikiAvailabilityMap.merge(snapshot) { _, latest in latest }
     }
 
     private func observeLibraryStateChanges() async {
@@ -735,8 +738,9 @@ struct ActivityView: View {
     }
 
     private func applySelectionPolicy(from items: [ActivityItem]) {
-        guard viewModel?.publishedCategory == selectedCategory else { return }
-        let items = settings.skillFilter == .any ? items : globalFilteredItems(items)
+        guard let viewModel, viewModel.publishedCategory == selectedCategory,
+              viewModel.publishedPresentationQuery == viewModel.presentationQuery(for: selectedCategory) else { return }
+        let items = globalFilteredItems(items)
         // 默认只清掉不属于当前分类的旧详情；用户开启偏好后，才在列表稳定后选第一条。
         guard settings.openFirstDetailOnCategoryChange else {
             clearSelectionIfMissing(from: items)
@@ -761,7 +765,7 @@ struct ActivityView: View {
 
     private func reportItemCount(_ viewModel: ActivityViewModel) {
         guard viewModel.publishedCategory == selectedCategory else { return }
-        onItemCountChange(settings.skillFilter == .any ? viewModel.filteredItemTotalCount : globalFilteredItems(viewModel.items).count)
+        onItemCountChange(settings.repoCardNeedsLocalFiltering ? globalFilteredItems(viewModel.items).count : viewModel.filteredItemTotalCount)
     }
 
     /// 通知中栏副标题走 CountService；这里只回写总数，避免把未读数塞进「条活动」格式。

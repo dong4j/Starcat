@@ -65,6 +65,11 @@ struct TrendingListFilter: Hashable, Sendable {
         searchQuery: ""
     )
 
+    /// 筛选条件属于用户查询。注册表、Skills 和缓存证据变化只更新同一个查询的结果。
+    var presentationKey: String {
+        "\(star.rawValue):\(library.rawValue):\(hideArchived):\(hideForks):\(languages.sorted()):\(wikiAvailability.rawValue):\(healthAvailability.rawValue):\(openSSFAvailability.rawValue):\(licenseFilter.cacheKey):\(skillFilter.rawValue):\(searchQuery)"
+    }
+
     /// 查询快照缓存需要把所有影响列表成员关系的输入纳入 key。
     /// 使用枚举 rawValue，避免为了本地缓存把共享筛选枚举扩展成额外协议依赖。
     func hash(into hasher: inout Hasher) {

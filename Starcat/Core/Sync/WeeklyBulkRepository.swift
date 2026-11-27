@@ -486,7 +486,10 @@ actor WeeklyBulkRepository: WeeklyBulkRepositoryProtocol {
     }
 
     private static func orderSQL(for sort: WeeklyFeedSort) -> String {
-        let pinPrefix = "is_pinned DESC, COALESCE(pin_position, 2147483647) ASC, "
+        let pinPrefix = """
+            is_pinned DESC, CASE WHEN is_pinned THEN COALESCE(pin_position, 9223372036854775807) END ASC,
+            CASE WHEN is_pinned THEN gh_repo_id END DESC,
+            """ + " "
         switch sort {
         case .defaultOrder:
             return pinPrefix + "latest_event_at DESC, gh_repo_id DESC"

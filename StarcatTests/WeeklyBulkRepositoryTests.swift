@@ -20,6 +20,7 @@
 import Testing
 import Foundation
 import GRDB
+import Observation
 @testable import Starcat
 
 // MARK: - Fixture helpers
@@ -143,8 +144,77 @@ private func allowWeeklyFilterTaskToFinish() async {
     try? await Task.sleep(nanoseconds: 50_000_000)
 }
 
+/// 让 bulk 和旧分页请求独立挂起，确保测试真的跨过分页来源切换。
+private struct WeeklySourceSwitchFixture: WeeklyFeedPageLoading, WeeklyBulkRepositoryProtocol {
+    let oldItems: [WeeklyFeedItem]
+    let fresh: WeeklyBulkResult
+    let appendStarted = AsyncStream<Void>.makeStream()
+    let allowAppend = AsyncStream<Void>.makeStream()
+    let allowBulk = AsyncStream<Void>.makeStream()
+
+    func cachedTotal() async -> Int? { nil }
+    func cachedBulk() async -> WeeklyBulkCachedSnapshot? { nil }
+    func cachedPage(query: WeeklyBulkCacheQuery) async -> WeeklyBulkPageSnapshot? { nil }
+    func lastRefreshedAt() async -> Date? { nil }
+    func clearCache() async {}
+
+    func fetchRepos(query: WeeklyFeedQuery) async throws -> WeeklyFeedListResult {
+        if query.page == 1 {
+            return .init(items: Array(oldItems.prefix(20)), total: 40, page: 1, pageSize: 20, nextPage: 2)
+        }
+        appendStarted.continuation.finish()
+        for await _ in allowAppend.stream {}
+        return .init(items: Array(oldItems.suffix(20)), total: 40, page: 2, pageSize: 20, nextPage: nil)
+    }
+
+    func fetchBulk() async throws -> WeeklyBulkFetchResult {
+        for await _ in allowBulk.stream {}
+        return .init(bulk: fresh, source: .network, fallbackErrorDescription: nil)
+    }
+}
+
 @Suite("WeeklyBulkRepository", .serialized)
 struct WeeklyBulkRepositoryTests {
+
+    @MainActor
+    @Test("静默切到本地快照后，旧远端第二页不能覆盖列表和分页状态")
+    func staleRemoteAppendCannotCrossSourceSwitch() async throws {
+        func bulk(_ tag: String, count: Int) throws -> WeeklyBulkResult {
+            let body = bulkFixtureBody(repos: (1...count).map {
+                ("owner/\(tag)-\($0)", "Swift", count - $0, "2026-06-15T10:00:00Z")
+            })
+            let payload = try JSONDecoder().decode(StarcatEnvelope<WeeklyBulkDataDTO>.self, from: body).data
+            return .init(sources: payload.sources, items: payload.repos.map(WeeklyFeedItem.init(dto:)),
+                         languages: payload.languages, etag: tag, generatedAt: nil, total: count)
+        }
+        let fixture = try WeeklySourceSwitchFixture(oldItems: bulk("old", count: 40).items,
+                                                    fresh: bulk("local", count: 60))
+        let api = WeeklyAPI(baseURL: URL(string: "https://weekly.test.invalid")!)
+        let model = WeeklyContentViewModel(api: fixture, languageStore: WeeklyLanguageStore(api: api),
+                                           bulkRepository: fixture)
+        await model.loadInitialIfNeeded()
+        #expect(model.dataSource == .remote)
+        let append = Task { await model.loadMoreIfNeeded() }
+        for await _ in fixture.appendStarted.stream {}
+        let localPublished = AsyncStream<Void>.makeStream()
+        withObservationTracking {
+            _ = model.dataSource
+        } onChange: {
+            localPublished.continuation.finish()
+        }
+        fixture.allowBulk.continuation.finish()
+        for await _ in localPublished.stream {}
+        fixture.allowAppend.continuation.finish()
+        await append.value
+
+        #expect(model.dataSource == .local)
+        #expect(model.items.count == 20)
+        #expect(model.items.allSatisfy { $0.name.hasPrefix("local-") })
+        #expect(model.total == 60)
+        #expect(model.hasMore)
+        await model.loadMoreIfNeeded()
+        #expect(model.items.count == 40)
+    }
 
     @MainActor
     @Test("重建周刊模型后，已保存的 Hacker News 偏好在缓存首屏生效", arguments: [false, true])
@@ -529,7 +599,27 @@ struct WeeklyBulkRepositoryTests {
         await allowWeeklyFilterTaskToFinish()
         #expect(model.total == 25)
         #expect(model.localDerivationCountForTesting == derivations)
-        #expect(model.items.map(\.id) == first.items.map(\.id))
+        #expect(model.items.map(\.id) == (first.items + second.items).map(\.id))
+    }
+
+    @MainActor
+    @Test("名称排序在 SQLite 和内存快照中一致")
+    func nameSortMatchesSQLiteAndMemory() async throws {
+        let (repository, _) = try makeRepository { request in
+            let names = ["owner/a1", "owner/a-1", "owner/a_1", "owner/A", "owner/B"]
+            let body = bulkFixtureBody(repos: names.map { ($0, "Swift", 20, "2026-06-15T10:00:00Z") })
+            return (bulkHTTPResponse(200, request.url!), body)
+        }
+        _ = try await repository.fetchBulk()
+        let api = WeeklyAPI(baseURL: URL(string: "https://weekly.test.invalid")!)
+        let model = WeeklyContentViewModel(api: api, languageStore: WeeklyLanguageStore(api: api), bulkRepository: repository)
+        await model.loadInitialIfNeeded()
+        model.changeSort(to: .nameAsc)
+        await allowWeeklyFilterTaskToFinish()
+        let cached = model.items.map(\.fullName)
+        await model.reload()
+        #expect(model.items.map(\.fullName) == cached)
+        #expect(cached == ["owner/A", "owner/a-1", "owner/a1", "owner/a_1", "owner/B"])
     }
 
     @Test("cachedPage: SQLite 分页筛选排序只返回当前页")

@@ -17,6 +17,45 @@ import SwiftUI
 
 struct RepoFileSourcePreview: NSViewRepresentable {
     let text: String
+    var editingFont: NSFont? = nil
+    var syntax: SourceCodeSyntax? = nil
+    var showsLineNumbers = true
+    var viewport: Viewport? = nil
+    var onEdit: ((String) -> Void)? = nil
+    var onExit: (() -> Void)? = nil
+
+    /// 编辑草稿持有该文件的选区和滚动位置。离开文件时保存，重建 NSTextView 后恢复。
+    @MainActor
+    final class Viewport {
+        var ranges: [NSValue] = []
+        var origin = NSPoint.zero
+        weak var textView: NSTextView?
+
+        /// 排版和撤销都经同一编辑事务回写草稿。原生撤销只还原文本存储时，
+        /// SwiftUI 绑定可能没有收到变化通知，因此主动发出 `didChangeText`。
+        /// 若任务完成前用户继续输入、切换文件或正在进行组合输入，保留当前正文。
+        func replaceText(_ replacement: String, matching original: String, actionName: String) {
+            guard replacement != original, let textView, textView.isEditable,
+                  !textView.hasMarkedText(), textView.string == original,
+                  let storage = textView.textStorage else { return }
+            let previousSelection = textView.selectedRange()
+            textView.breakUndoCoalescing()
+            if let undo = textView.undoManager {
+                undo.registerUndo(withTarget: self) { viewport in
+                    MainActor.assumeIsolated {
+                        viewport.replaceText(original, matching: replacement, actionName: actionName)
+                    }
+                }
+                undo.setActionName(actionName)
+            }
+            storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: replacement)
+            let location = min(previousSelection.location, replacement.utf16.count)
+            textView.setSelectedRange(NSRange(location: location, length: 0))
+            textView.didChangeText()
+            textView.scrollRangeToVisible(textView.selectedRange())
+            textView.window?.makeFirstResponder(textView)
+        }
+    }
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSScrollView()
@@ -30,13 +69,14 @@ struct RepoFileSourcePreview: NSViewRepresentable {
         scrollView.focusRingType = .none
 
         let textView = RepoFilePreviewTextView()
-        textView.isEditable = false
+        textView.isEditable = onEdit != nil
+        textView.allowsUndo = onEdit != nil
         textView.isSelectable = true
         textView.isRichText = false
         textView.drawsBackground = false
         textView.backgroundColor = .clear
         textView.textColor = .labelColor
-        textView.font = Self.previewFont
+        textView.font = editingFont ?? Self.previewFont
         textView.textContainerInset = NSSize(width: 8, height: 8)
         textView.textContainer?.lineFragmentPadding = 4
         textView.textContainer?.widthTracksTextView = true
@@ -55,20 +95,42 @@ struct RepoFileSourcePreview: NSViewRepresentable {
         textView.isAutomaticDataDetectionEnabled = false
         textView.isAutomaticLinkDetectionEnabled = false
         textView.string = text
+        textView.delegate = context.coordinator
 
         scrollView.documentView = textView
 
-        let ruler = RepoFileLineNumberRulerView(textView: textView)
-        scrollView.hasVerticalRuler = true
-        scrollView.rulersVisible = true
-        scrollView.verticalRulerView = ruler
-        context.coordinator.observe(scrollView: scrollView, ruler: ruler)
-        ruler.recalculateThickness()
+        if showsLineNumbers {
+            let ruler = RepoFileLineNumberRulerView(textView: textView)
+            scrollView.hasVerticalRuler = true
+            scrollView.rulersVisible = true
+            scrollView.verticalRulerView = ruler
+            context.coordinator.observe(scrollView: scrollView, ruler: ruler)
+            ruler.recalculateThickness()
+        }
+        if let viewport {
+            context.coordinator.viewport = viewport
+            viewport.textView = textView
+            if !viewport.ranges.isEmpty {
+                textView.selectedRanges = viewport.ranges
+                let origin = viewport.origin
+                DispatchQueue.main.async { [weak scrollView] in
+                    guard let scrollView, scrollView.window != nil else { return }
+                    let clipView = scrollView.contentView
+                    clipView.scroll(to: clipView.constrainBoundsRect(
+                        NSRect(origin: origin, size: clipView.bounds.size)
+                    ).origin)
+                    scrollView.reflectScrolledClipView(clipView)
+                }
+            }
+        }
         return scrollView
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         guard let textView = scrollView.documentView as? NSTextView else { return }
+        context.coordinator.onEdit = onEdit
+        context.coordinator.onExit = onExit
+        textView.isEditable = onEdit != nil
         if textView.string != text {
             let selectedRanges = textView.selectedRanges
             textView.string = text
@@ -80,13 +142,19 @@ struct RepoFileSourcePreview: NSViewRepresentable {
                 return NSValue(range: NSRange(location: location, length: length))
             }
         }
-        textView.font = Self.previewFont
-        textView.textColor = .labelColor
+        MarkdownTypography.applyEditorFont(editingFont ?? Self.previewFont, to: textView)
+        context.coordinator.updateSyntax(syntax, in: textView)
         (scrollView.verticalRulerView as? RepoFileLineNumberRulerView)?.recalculateThickness()
         scrollView.verticalRulerView?.needsDisplay = true
     }
 
     func dismantleNSView(_ nsView: NSScrollView, coordinator: Coordinator) {
+        if let viewport = coordinator.viewport, let textView = nsView.documentView as? NSTextView,
+           viewport.textView === textView {
+            viewport.ranges = textView.selectedRanges
+            viewport.origin = nsView.contentView.bounds.origin
+            viewport.textView = nil
+        }
         coordinator.disconnect()
     }
 
@@ -101,8 +169,40 @@ struct RepoFileSourcePreview: NSViewRepresentable {
     /// 挂 `@MainActor`：NSViewRepresentable 的生命周期回调全部在主线程，
     /// Coordinator 与 makeNSView / dismantleNSView 同处主隔离域，可直接触碰 AppKit 视图。
     @MainActor
-    final class Coordinator {
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var onEdit: ((String) -> Void)?
+        var onExit: (() -> Void)?
+        var viewport: Viewport?
+        private var lastSyntax: SourceCodeSyntax?
+        private var highlightedText: String?
         private var observations: [NSObjectProtocol] = []
+
+        func textDidChange(_ notification: Notification) {
+            guard let textView = notification.object as? NSTextView else { return }
+            onEdit?(textView.string)
+        }
+
+        /// 只在正文或语言发生变化时重新着色；组合输入时由 NSTextView 保持候选字样式。
+        func updateSyntax(_ syntax: SourceCodeSyntax?, in textView: NSTextView) {
+            guard syntax != nil || lastSyntax != nil else { return }
+            guard !textView.hasMarkedText(), let storage = textView.textStorage else { return }
+            let text = storage.string
+            guard lastSyntax != syntax || highlightedText != text else { return }
+            storage.beginEditing()
+            storage.addAttribute(.foregroundColor, value: NSColor.labelColor, range: NSRange(location: 0, length: storage.length))
+            syntax?.apply(to: storage)
+            storage.endEditing()
+            textView.typingAttributes[.foregroundColor] = NSColor.labelColor
+            lastSyntax = syntax
+            highlightedText = syntax == nil ? nil : text
+        }
+
+        /// 编辑器是 first responder 时由 AppKit 转发 Esc，和工作区关闭按钮共用草稿确认。
+        func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            guard commandSelector == #selector(NSResponder.cancelOperation(_:)), let onExit else { return false }
+            onExit()
+            return true
+        }
 
         func observe(scrollView: NSScrollView, ruler: NSRulerView) {
             scrollView.contentView.postsBoundsChangedNotifications = true

@@ -120,6 +120,7 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
     let recommendationHistoryStore: DailyRecommendationStore
     let recommendationHistoryModel: RecommendationHistoryListModel
     let activityCategoryCountService: ActivityCategoryCountService
+    let gistWorkspace: GistWorkspace
 
     @Environment(\.locale) private var locale
     @Environment(AppSettings.self) private var settings
@@ -158,6 +159,9 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
         case .trending:
             return exploreRepoCountSubtitle
         case .activity:
+            if selectedActivityCategory == .gist {
+                return gistWorkspace.total.map { String(format: String.l10n("gist.list.count"), locale: locale, $0) } ?? ""
+            }
             if selectedActivityCategory == .notification {
                 return GitHubNotificationMapper.listCountSubtitle(
                     total: activityCategoryCountService.notificationTotalCount ?? 0,
@@ -797,7 +801,8 @@ struct RepoListView: View {
                 awesomeStore: dependencies.awesomeStore,
                 recommendationHistoryStore: dependencies.dailyRecommendationStore,
                 recommendationHistoryModel: recommendationHistoryModel,
-                activityCategoryCountService: dependencies.activityCategoryCountService
+                activityCategoryCountService: dependencies.activityCategoryCountService,
+                gistWorkspace: dependencies.gistWorkspace
             ))
             .navigationTitle(navigationTitle)
             // W4 A5：多选模式底部浮动操作栏；W12 PR-4 扩展到 trending/weekly/activity；
@@ -1150,8 +1155,8 @@ struct RepoListView: View {
     /// Activity 页面 toolbar spec；Undo Star 的多选入口由其中栏顶栏承载。
     @MainActor
     private func makeActivityToolbarSpec() -> PageToolbarSpec {
-        if selectedActivityCategory == .notification {
-            // 通知详情不是仓库页：过滤 / 打开网页 / clone / 分享都不适用。
+        if selectedActivityCategory == .notification || selectedActivityCategory == .gist {
+            // 通知和 Gist 各自管理列表筛选与详情操作，窗口工具栏保留全局搜索。
             return PageToolbarSpec(
                 leadingPrimary: nil,
                 trailingPrimary: nil,
@@ -1527,6 +1532,9 @@ struct RepoListView: View {
                     onLinuxDoRepoCountChange: { navigationMetrics.applyLinuxDoRepoCount($0) }
                 )
                 .transition(MiddleListPageFade())
+            } else if selectedPage == .activity, selectedActivityCategory == .gist {
+                GistCollectionView(model: dependencies.gistWorkspace)
+                    .transition(MiddleListPageFade())
             } else if selectedPage == .activity {
                 ActivityView(
                     viewModel: $activityViewModel,
@@ -2418,6 +2426,13 @@ struct RepoListView: View {
             return exploreNavigationTitle
         }
         if selectedPage == .activity {
+            if selectedActivityCategory == .gist {
+                let collection = dependencies.gistWorkspace.collection
+                return highlightedNavigationTitle(
+                    prefix: "\(String.l10n("activity.title")) › \(String.l10n("activity.category.gist"))",
+                    thirdLevelTitle: collection.localizedTitle
+                )
+            }
             return highlightedNavigationTitle(
                 prefix: String.l10n("activity.title"),
                 thirdLevelTitle: selectedActivityCategory.localizedTitle

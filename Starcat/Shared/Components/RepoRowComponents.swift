@@ -314,6 +314,11 @@ public struct RelativeDateBadge: View {
 /// 视觉保持一致，让用户在 Starcat 列表的色条 / 圆点和 GitHub 上看到的是同一种颜色。
 public enum LanguageColor {
     public static func color(for language: String) -> Color {
+        color(for: language, fallback: Color.gray.opacity(0.7))
+    }
+
+    /// 文件卡片可对仓库常用色之外的语言沿用 Linguist 的色值。
+    static func color(for language: String, fallback: @autoclosure () -> Color) -> Color {
         switch language {
         case "Swift":            return Color(red: 0.94, green: 0.31, blue: 0.20)
         case "Objective-C":      return Color(red: 0.27, green: 0.50, blue: 0.92)
@@ -345,7 +350,7 @@ public enum LanguageColor {
         case "Markdown":         return Color(red: 0.32, green: 0.32, blue: 0.32)
         case "Jupyter Notebook": return Color(red: 0.86, green: 0.49, blue: 0.16)
         case "Vim Script":       return Color(red: 0.10, green: 0.62, blue: 0.16)
-        default:                 return Color.gray.opacity(0.7)
+        default:                 return fallback()
         }
     }
 }

@@ -14,19 +14,24 @@ import Testing
 @MainActor
 @Suite("Starcat public capabilities")
 struct StarcatMCPPublicCapabilityTests {
-    @Test("目录名称唯一，写入与生成默认预览，Schema 禁止未知参数")
+    @Test("目录名称唯一，有预览的工具默认预览，Schema 禁止未知参数")
     func catalogContract() throws {
         let specs = StarcatMCPPublicCatalog.specs
+        let explicitGistWrites: Set<String> = ["refresh_gists", "create_gist", "update_gist", "delete_gist", "set_gist_star"]
         #expect(Set(specs.map(\.name)).count == specs.count)
         #expect(specs.count >= 30)
         for spec in specs {
             #expect(["read", "write"].contains(spec.permission))
             #expect(spec.schema.objectValue?["additionalProperties"]?.boolValue == false)
-            if spec.permission != "read" {
+            if explicitGistWrites.contains(spec.name) {
+                #expect(spec.permission == "write")
+                #expect(spec.properties["dry_run"] == nil)
+            } else if spec.permission == "write" {
                 #expect(spec.properties["dry_run"]?.objectValue?["default"]?.boolValue == true)
             }
             #expect(spec.tool.name == "starcat.\(spec.name)")
         }
+        #expect(explicitGistWrites.isSubset(of: Set(specs.map(\.name))))
     }
 
     @Test("默认读、默认关闭写；唯一开关覆盖全部写种类并即时生效")

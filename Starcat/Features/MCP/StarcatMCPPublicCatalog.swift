@@ -93,7 +93,7 @@ enum StarcatMCPPublicCatalog {
     static let specs = specs(for: DistributionChannel.current)
 
     static func specs(for channel: DistributionChannel) -> [StarcatMCPPublicSpec] {
-        commonSpecs + (channel.isDirect ? skillEvaluationSpecs + skillDeploymentSpecs : [])
+        commonSpecs + gistSpecs + (channel.isDirect ? skillEvaluationSpecs + skillDeploymentSpecs : [])
     }
 
     private static let skillEvaluationInput: [String: Value] = [

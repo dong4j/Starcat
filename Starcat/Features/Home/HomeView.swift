@@ -1616,6 +1616,8 @@ struct HomeView: View {
             Color.clear
         } else if selectedSidebarPage == .activity, selectedActivityCategory == .undoStar {
             RepoDetailView(selectedTrendingRepo: nil)
+        } else if selectedSidebarPage == .activity, selectedActivityCategory == .gist {
+            GistDetailView(model: dependencies.gistWorkspace)
         } else if selectedSidebarPage == .activity, selectedActivityCategory == .notification {
             if selectedActivityItem?.kind == .userRepoActivity {
                 ActivityDetailView(item: selectedActivityItem)

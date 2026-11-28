@@ -45,7 +45,7 @@ Search Center 内容过滤、误杀控制、来源胶囊筛选、主题适配与
 
 | 分支 | 位置 | 用途 | 当前状态 | 下一步 |
 |---|---|---|---|---|
-| `dong4j/x-explore` | 本地 Orca worktree：`/Users/dong4j/orca/workspaces/Starcat/x-explore` | 从 `dev@de0d5f8f` 开发「探索 → X 项目」，按 [X Checklist](docs/2-产品/需求讨论/X探索入口/任务Checklist.md) 分功能提交。 | `已合并`；2026-11-28 经 `d2aa9e1f` 合入本地 `dev`，116 项定向测试和双渠道构建通过。真实 X 授权与读帖已验收，改版界面和译文待验收。 | 保留本地分支与 worktree。 |
+| `dong4j/x-explore` | 本地分支保留，原 Orca `x-explore` worktree 已不在登记中。 | 从 `dev@de0d5f8f` 开发「探索 → X 项目」，按 [X Checklist](docs/2-产品/需求讨论/X探索入口/任务Checklist.md) 分功能提交。 | `已合并`；2026-11-28 经 `d2aa9e1f` 合入本地 `dev`，116 项定向测试和双渠道构建通过。真实 X 授权与读帖已验收，改版界面和译文待验收。 | 2026-11-29 已对齐主工作区三个独立仓的本地 `dev/main`：Discovery `9ec9418`、CLI `50cad83`、Skill `3aed05b`；保留 `.x-explore-recovery-ib1utwo9` 恢复副本，未推送或部署。 |
 | `dong4j/docs-app-wide-performance` | 本地 Orca worktree：`/Users/dong4j/orca/workspaces/Starcat/bonnethead` | 发版前全仓性能审查与审查 Skill；2026-11-22 起 dong4j 授权扩展为承载全仓性能优化专项修复（P0-1 起逐项修复，见 `docs/4-工程进度/全仓性能优化专项/checklist.md`）。 | `已合并`；2026-11-22 先将本地 `dev`（21 个独有提交）合入本分支（合并提交 `e6ef6042`，解决 `SemanticSearchService` 语义排序与 `ActivityView` 任务身份两处冲突，并适配 dev 侧 `snapshotPayload` 压缩 BLOB 新 API，`StarringSubsystemTests` fixture 补提交 `1708b3b6`），在合并树上通过全量 4835 项 / 520 suites 单测（1 个已知 issue）及双渠道 build-only，再快进合回本地 `dev`（未 push）。人工性能验收仍待 dong4j 完成。 | 保留本地分支与 worktree 供验收；如需删除或推送远端，等待 dong4j 单独授权。 |
 | `codex/skill-evaluator` | 本地 `../Starcat-skill-evaluator`；无远端专项分支 | 基于 `origin/dev@d436acf6`，为 Direct 的仓库 Skills 面板和本机管理窗口加入静态及 AI 评估、批量报告与 CLI/MCP 能力。 | `已合并`；2026-11-22 两次将 `dev` 合入本分支（`388f3bf8` / `4a49731e`），解决能力覆盖清单 CAP 编号、`StarcatMCPPublicFacade` init 与 `BRANCH.md` 冲突，并以 `eee16eea` 修复 `tasks` 初始化编译错误；在合并树上通过 121 项定向测试及双渠道构建，再经 `dab386de` 以 merge commit 合回本地 `dev`（未 push）。仍待 dong4j 功能与 UI 验收。 | 保留本地分支与 worktree 供验收；如需删除或推送远端，等待 dong4j 单独授权。 |
 | `codex/repo-list-loading-motion` | 本地，`../Starcat-repo-list-loading-motion` | 从 `dev@df9db309` 统一星标、探索与活动中栏的列表切换及加载衔接。按[专题清单](docs/4-工程进度/中栏列表加载动效专题/实施Checklist.md)执行。 | `已合并`；2026-11-22 将 `dev` 合入本分支并解决 `HomeView` / `RepoListView` 两处冲突（保留 dev 洞察全窗口覆盖与专题 `MiddleListPageFade` 动效），再 fast-forward 合回 `dev`。 | 保留本地分支与 worktree；如需删除，等待 dong4j 单独授权。 |
@@ -115,6 +115,7 @@ worktree 干净且无独有本地数据，以非强制方式删除后端专项 w
 
 | 分支 | 处理结论 | 清理依据 |
 |---|---|---|
+| `dong4j/review-session-01a20e02` | 已合入本地 `dev`；保留分支及 Orca `gurnard` worktree。 | 2026-11-29 将 `18444f48` 的 X 提及收藏需求、技术方案与外部平台集成决策合入；主仓 `main` 和远端未改动。 |
 | `dong4j/gist-management` | 已合入本地 `dev`，已删除本地分支及 `/Users/dong4j/orca/workspaces/Starcat/gist-management` worktree。 | 2026-11-28，分支头 `d65b4d49` 经 `d450fa81` 合入。确认 Gist 独有提交为 0、worktree 干净后按授权清理。分支上 54 项定向测试通过，合并后代码与测试内容一致。 |
 | `codex/skill-workspace-redesign` | 已合入本地 `dev`，已删除本地分支及 `../Starcat-skill-workspace-redesign` worktree。 | 2026-11-27，改版提交 `987995e9` 随分支头 `9594605e` 合入本地 `dev`。清理前核实专项独有提交为 0，工作区干净。按 dong4j 授权退出专项 Debug，删除 worktree、本地分支及覆盖 91 个旧文件的备份 `622eed50`。上次定向测试的两处窗口最小尺寸断言仍待处理。 |
 | `dong4j/ui-insights-subscription-polish` | 已合入本地 `dev` 并删除本地分支；Orca worktree 保留为 detached HEAD。 | 2026-11-22 按 dong4j 授权合并洞察页面与订阅发布窗口的图标、布局优化；专项分支先经 `f6ec813d` 合入，后续提交 `f40a8cc4`、`918c847f` 经 `20b4c3a7` 合入。确认分支为 `dev` 祖先后删除本地分支；主工作区其他未提交改动保留，界面效果待验收，未推送。 |

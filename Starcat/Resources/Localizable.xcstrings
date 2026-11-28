@@ -198942,6 +198942,72 @@
         "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Menunggu pembaruan" } }
       }
     },
+    "xProjects.following.manageTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sources & Accounts" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "来源与账号" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "來源與帳號" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ソースとアカウント" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "출처 및 계정" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Quellen und Konten" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Sources et comptes" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Fuentes y cuentas" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Fontes e contas" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Fonti e account" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Источники и аккаунты" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Bronnen en accounts" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Źródła i konta" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Джерела й акаунти" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Kaynaklar ve hesaplar" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Nguồn và tài khoản" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Sumber dan akun" } }
+      }
+    },
+    "xProjects.following.openInX" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open on X" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "在 X 打开" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "在 X 開啟" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "X で開く" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "X에서 열기" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Auf X öffnen" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Ouvrir sur X" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Abrir en X" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Abrir no X" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Apri su X" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Открыть в X" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Openen op X" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Otwórz na X" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Відкрити в X" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "X’te aç" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Mở trên X" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Buka di X" } }
+      }
+    },
+    "xProjects.following.personalHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reads recent public posts directly, without setting up the Discovery API." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "直接读取近期公开帖子，无需配置探索 API。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "直接讀取近期公開貼文，無需設定探索 API。" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "最近の公開ポストを直接読み込みます。探索 API の設定は不要です。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "최근 공개 게시물을 직접 읽습니다. 탐색 API 설정은 필요하지 않습니다." } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Liest aktuelle öffentliche Posts direkt. Die Discovery-API muss nicht eingerichtet werden." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Lit directement les publications publiques récentes, sans configuration de l’API Découverte." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Lee directamente las publicaciones públicas recientes, sin configurar la API de exploración." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Lê diretamente as publicações públicas recentes, sem configurar a API de exploração." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Legge direttamente i post pubblici recenti, senza configurare l’API di esplorazione." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Читает недавние открытые публикации напрямую, без настройки API поиска." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Leest recente openbare berichten rechtstreeks, zonder de Discovery-API in te stellen." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Odczytuje najnowsze publiczne wpisy bezpośrednio, bez konfiguracji API odkrywania." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Читає нещодавні публічні дописи напряму, без налаштування API пошуку." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Son herkese açık gönderileri Keşfet API’sini ayarlamadan doğrudan okur." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Đọc trực tiếp các bài đăng công khai gần đây mà không cần cấu hình API Khám phá." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Membaca kiriman publik terbaru secara langsung tanpa mengatur API Jelajahi." } }
+      }
+    },
     "xProjects.following.personal" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -9,10 +9,11 @@ struct XProjectsView: View {
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSettings.self) private var settings
     @Environment(AuthSession.self) private var authSession
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
     @Environment(\.starcatInterfaceScale) private var interfaceScale
+    @Environment(\.starcatReduceMotion) private var reduceMotion
     @Namespace private var selectionSpace
-    @State private var draft = XProjectsQuery()
     @State private var showsFilters = false
     @State private var showsAccounts = false
     @State private var searchExpanded = false
@@ -23,6 +24,7 @@ struct XProjectsView: View {
     private var store: XProjectsStore { dependencies.xProjectsStore }
     private var personal: Bool { store.mode == .following }
     private var canRefresh: Bool { !store.refreshing && !store.followingBusy && (!personal || !store.followingHandles.isEmpty) }
+    private var hasFilters: Bool { model.query.authorID != nil || model.query.language != nil }
     private var request: XProjectsListRequest? {
         store.summary.map { XProjectsListRequest(key: $0.metadata.key, query: model.query) }
     }
@@ -95,9 +97,10 @@ struct XProjectsView: View {
             onClear: { model.query.search = "" }
         ) {
             Button { showsAccounts.toggle() } label: {
-                Label("xProjects.following.title", systemImage: "person.2")
+                Label("xProjects.following.manageTitle", systemImage: "person.2")
                     .lineLimit(1)
             }
+            .help(Text("xProjects.following.manageTitle"))
             .popover(isPresented: $showsAccounts, arrowEdge: .bottom) {
                 XProjectsAccountsPopover(store: store, selectedAuthor: model.query.authorID) { account in
                     model.query.authorID = account
@@ -105,17 +108,7 @@ struct XProjectsView: View {
                 }
                 .appLocaleEnvironment()
             }
-            Button {
-                draft = model.query
-                showsFilters = true
-            } label: {
-                Label("xProjects.filter.title", systemImage: model.query.authorID != nil || model.query.language != nil
-                      ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                    .lineLimit(1)
-            }
-            .popover(isPresented: $showsFilters, arrowEdge: .bottom) {
-                filters.appLocaleEnvironment()
-            }
+            filterButton
             Spacer().layoutPriority(AdaptiveToolbarStatusText.spacerPriority)
             if let stamp = dataTime {
                 AdaptiveToolbarStatusText(text: stamp).font(interfaceScale.font(.caption)).foregroundStyle(.secondary)
@@ -138,35 +131,133 @@ struct XProjectsView: View {
         return date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(locale))
     }
 
-    private var filters: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("xProjects.filter.title").font(interfaceScale.font(.panelTitle, weight: .semibold))
-            Picker("xProjects.filter.account", selection: $draft.authorID) {
-                Text("general.all").tag(nil as String?)
-                ForEach(store.summary?.accounts ?? []) { account in
-                    Text("@\(account.handle)").tag(Optional(account.id))
-                }
-            }
-            Picker("list.filter.language", selection: $draft.language) {
-                Text("general.all").tag(nil as String?)
-                ForEach(store.summary?.languages ?? [], id: \.self) { language in
-                    Text(verbatim: language).tag(Optional(language))
-                }
-            }
-            HStack {
-                Button("list.filter.reset") { applyFilters(XProjectsQuery(search: model.query.search)) }
-                Spacer()
-                Button("action.apply") { applyFilters(draft) }
-                    .keyboardShortcut(.defaultAction)
-            }
+    private var filterButton: some View {
+        Button { showsFilters.toggle() } label: {
+            ToolbarIcon(hasFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(hasFilters ? Color.blue : Color.primary)
+                .frame(width: ToolbarIconMetrics.frameSize, height: ToolbarIconMetrics.frameSize)
         }
-        .padding(16)
-        .frame(width: 300 * interfaceScale.multiplier)
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+        .fixedSize()
+        .help(Text("xProjects.filter.title"))
+        .accessibilityLabel(Text("xProjects.filter.title"))
+        .accessibilityValue(Text(verbatim: filterSummary))
+        .popover(isPresented: $showsFilters, arrowEdge: .bottom) {
+            filters
+                .appLocaleEnvironment()
+                .onExitCommand { showsFilters = false }
+        }
     }
 
-    private func applyFilters(_ query: XProjectsQuery) {
-        model.query = query
-        showsFilters = false
+    private var filterSummary: String {
+        let handle = store.summary?.accounts.first(where: { $0.id == model.query.authorID })?.handle
+        let selections = [handle.map { "@\($0)" }, model.query.language].compactMap { $0 }
+        return selections.isEmpty ? String.l10n("general.all") : selections.joined(separator: " · ")
+    }
+
+    private var filters: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("xProjects.filter.title")
+                    .font(interfaceScale.font(.caption, weight: .semibold))
+                    .fixedSize()
+                Spacer(minLength: 8)
+                Text(verbatim: filterSummary)
+                    .font(interfaceScale.font(.captionSmall))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .help(Text(verbatim: filterSummary))
+            }
+            .padding(12)
+            Divider()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    filterSection("xProjects.filter.account") {
+                        filterChip(String.l10n("general.all"), symbol: "person.2", selected: model.query.authorID == nil) {
+                            model.query.authorID = nil
+                        }
+                        ForEach(store.summary?.accounts ?? []) { account in
+                            filterChip("@\(account.handle)", symbol: "person", selected: model.query.authorID == account.id) {
+                                model.query.authorID = account.id
+                            }
+                        }
+                    }
+                    Divider()
+                    filterSection("list.filter.language") {
+                        filterChip(String.l10n("general.all"), symbol: "square.grid.2x2", selected: model.query.language == nil) {
+                            model.query.language = nil
+                        }
+                        ForEach(store.summary?.languages ?? [], id: \.self) { language in
+                            filterChip(language, symbol: "chevron.left.forwardslash.chevron.right", selected: model.query.language == language) {
+                                model.query.language = language
+                            }
+                        }
+                    }
+                }
+                .padding(12)
+            }
+            .frame(maxHeight: 430 * interfaceScale.multiplier)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Divider()
+            Button {
+                model.query = XProjectsQuery(search: model.query.search)
+            } label: {
+                Label("list.filter.reset", systemImage: "arrow.counterclockwise")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .disabled(!hasFilters)
+        }
+        .frame(width: 320 * interfaceScale.multiplier, alignment: .leading)
+    }
+
+    private func filterSection<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(interfaceScale.font(.caption, weight: .semibold))
+                .foregroundStyle(.secondary)
+            TagChipFlowLayout(spacing: 6, constrainsItemWidth: true) {
+                content()
+            }
+        }
+    }
+
+    private func filterChip(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        let dark = colorScheme == .dark
+        let opacity = selected ? (dark ? 0.32 : 0.20) : (dark ? 0.16 : 0.08)
+        return Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: selected ? "checkmark" : symbol)
+                    .frame(width: 12, height: 12)
+                Text(verbatim: title)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .font(interfaceScale.font(.captionSmall))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Color.accentColor.opacity(opacity), in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(Color.accentColor.opacity(selected ? 0.9 : 0.35), lineWidth: 1)
+            }
+            .contentShape(Capsule())
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: selected)
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .help(Text(verbatim: title))
+        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .pressableHover(scale: 1)
     }
 
     @ViewBuilder private var result: some View {
@@ -186,48 +277,56 @@ struct XProjectsView: View {
                 Text(personal ? "xProjects.following.unavailable" : "xProjects.catalog.unavailable")
             } actions: {
                 if personal {
-                    Button("xProjects.following.title") { showsAccounts = true }
+                    Button("xProjects.following.manageTitle") { showsAccounts = true }
                 }
                 Button("action.retry") { Task { await refresh() } }.disabled(!canRefresh)
             }
         } else if showsCurrentQuery {
-            if personal, !store.followingFailures.isEmpty {
-                HStack {
-                    Label("xProjects.following.partial", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("xProjects.following.title") { showsAccounts = true }
-                }
-                .font(interfaceScale.font(.caption))
-                .padding(.horizontal, ManageListFilterBarMetrics.horizontalPadding)
-                .padding(.vertical, 6)
-            }
-            if store.failed || model.failedRequest == request {
-                Text("explore.cacheFallback.warning")
+            // MiddleListPresentation 使用 ZStack 交接骨架，提示和列表需共同占据一个内容层。
+            VStack(spacing: 0) {
+                if personal, !store.followingFailures.isEmpty {
+                    HStack {
+                        Label("xProjects.following.partial", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("xProjects.following.manageTitle") { showsAccounts = true }
+                    }
                     .font(interfaceScale.font(.caption))
-                    .foregroundStyle(.secondary)
-                    .padding(8)
-            }
-            if model.rows.isEmpty {
-                if model.request?.key == store.summary?.metadata.key && store.summary?.metadata.total == 0 {
-                    ContentUnavailableView {
-                        Label("xProjects.catalog.empty", systemImage: "tray")
-                    } description: {
-                        if personal { Text("xProjects.following.noProjects") }
-                    }
-                } else {
-                    ContentUnavailableView {
-                        Label("empty.noResults", systemImage: "line.3.horizontal.decrease.circle")
-                    } actions: {
-                        Button("list.filter.reset") {
-                            model.query = XProjectsQuery()
-                            searchDraft = ""
-                        }
-                    }
+                    .padding(.horizontal, ManageListFilterBarMetrics.horizontalPadding)
+                    .padding(.vertical, 6)
                 }
-            } else {
-                list
-                countFooter
+                if store.failed || model.failedRequest == request {
+                    Text("explore.cacheFallback.warning")
+                        .font(interfaceScale.font(.caption))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                }
+                if model.rows.isEmpty {
+                    emptyList
+                } else {
+                    list
+                    retryFooter
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var emptyList: some View {
+        if model.request?.key == store.summary?.metadata.key && store.summary?.metadata.total == 0 {
+            ContentUnavailableView {
+                Label("xProjects.catalog.empty", systemImage: "tray")
+            } description: {
+                if personal { Text("xProjects.following.noProjects") }
+            }
+        } else {
+            ContentUnavailableView {
+                Label("empty.noResults", systemImage: "line.3.horizontal.decrease.circle")
+            } actions: {
+                Button("list.filter.reset") {
+                    model.query = XProjectsQuery()
+                    searchDraft = ""
+                }
             }
         }
     }
@@ -276,20 +375,26 @@ struct XProjectsView: View {
         .refreshable { await refresh() }
     }
 
-    private var countFooter: some View {
-        HStack {
-            Text(String(format: String.l10n("xProjects.catalog.loaded"), locale: locale, model.rows.count, model.matchedTotal))
-                .font(interfaceScale.font(.captionSmall))
-                .foregroundStyle(.secondary)
-            Spacer()
-            if model.appendFailed, let request, request == model.request {
-                Button("action.retry") { Task { await append(request) } }
-            } else if let request, request == model.failedRequest {
-                Button("action.retry") { Task { await loadFirst(request) } }
+    @ViewBuilder private var retryFooter: some View {
+        if let request {
+            let retryAppend = model.appendFailed && request == model.request
+            if retryAppend || model.failedRequest == request {
+                Divider()
+                Button("action.retry") {
+                    Task {
+                        if retryAppend {
+                            await append(request)
+                        } else {
+                            await loadFirst(request)
+                        }
+                    }
+                }
+                .disabled(model.loading)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.horizontal, ManageListFilterBarMetrics.horizontalPadding)
+                .padding(.vertical, 6)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
     }
 
     private func loadFirst(_ request: XProjectsListRequest) async {

@@ -14,13 +14,14 @@ struct XProjectsOAuthCredential: Codable, Sendable {
 }
 
 enum XProjectsAuthorizationError: Error, Equatable {
-    case configuration, invalidCallback, expired, denied, connection, storage, revokeFailed
+    case configuration, callbackUnavailable, invalidCallback, expired, denied, connection, storage, revokeFailed
 }
 
 /// Each browser session owns its verifier and state. Validation happens before the one-time code leaves the Mac.
 struct XProjectsOAuthAttempt: Sendable {
     let authorizationURL: URL
     let callback: URL
+    let clientID: String
     let verifier: String
     let state: String
     let expiresAt: Date
@@ -50,16 +51,15 @@ struct XProjectsOAuthAttempt: Sendable {
 struct XProjectsOfficialAPI: Sendable {
     typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
-    static let callback = URL(string: "starcat://x-oauth-callback")!
+    // X matches the registered redirect URI exactly, including the port.
+    static let callback = URL(string: "http://127.0.0.1:51793/x-oauth-callback")!
     static let scopes = ["tweet.read", "users.read", "offline.access"]
     static let authorizationTimeout: TimeInterval = 10 * 60
     static let pageSize = 20
-    let clientID: String
     private let transport: Transport
     private let now: @Sendable () -> Date
 
-    init(clientID: String, transport: Transport? = nil, now: @escaping @Sendable () -> Date = Date.init) {
-        self.clientID = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
+    init(transport: Transport? = nil, now: @escaping @Sendable () -> Date = Date.init) {
         if let transport {
             self.transport = transport
         } else {
@@ -69,10 +69,14 @@ struct XProjectsOfficialAPI: Sendable {
         self.now = now
     }
 
-    var isConfigured: Bool { !clientID.isEmpty && !clientID.hasPrefix("$(") }
+    static func normalizedClientID(_ input: String) -> String? {
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !value.contains(where: \.isWhitespace) else { return nil }
+        return value
+    }
 
-    func beginAuthorization() throws -> XProjectsOAuthAttempt {
-        guard isConfigured else { throw XProjectsAuthorizationError.configuration }
+    func beginAuthorization(clientID input: String) throws -> XProjectsOAuthAttempt {
+        guard let clientID = Self.normalizedClientID(input) else { throw XProjectsAuthorizationError.configuration }
         let state = try Self.randomValue()
         let verifier = try Self.randomValue()
         let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEncodedString()
@@ -83,20 +87,22 @@ struct XProjectsOfficialAPI: Sendable {
             "code_challenge": challenge, "code_challenge_method": "S256"
         ])
         guard let url = components.url else { throw XProjectsAuthorizationError.configuration }
-        return XProjectsOAuthAttempt(authorizationURL: url, callback: Self.callback, verifier: verifier,
+        return XProjectsOAuthAttempt(authorizationURL: url, callback: Self.callback, clientID: clientID, verifier: verifier,
                                      state: state, expiresAt: now().addingTimeInterval(Self.authorizationTimeout))
     }
 
     func exchange(_ callback: URL, attempt: XProjectsOAuthAttempt) async throws -> XProjectsOAuthCredential {
         let code = try attempt.authorizationCode(from: callback, now: now())
-        return try await token([
+        return try await token(clientID: attempt.clientID, fields: [
             "grant_type": "authorization_code", "code": code,
             "redirect_uri": attempt.callback.absoluteString, "code_verifier": attempt.verifier
         ])
     }
 
     func refresh(_ credential: XProjectsOAuthCredential) async throws -> XProjectsOAuthCredential {
-        try await token(["grant_type": "refresh_token", "refresh_token": credential.refreshToken])
+        try await token(clientID: credential.clientID, fields: [
+            "grant_type": "refresh_token", "refresh_token": credential.refreshToken
+        ])
     }
 
     func revoke(_ credential: XProjectsOAuthCredential) async throws {
@@ -203,8 +209,7 @@ struct XProjectsOfficialAPI: Sendable {
         let scope: String?
     }
 
-    private func token(_ fields: [String: String]) async throws -> XProjectsOAuthCredential {
-        guard isConfigured else { throw XProjectsAuthorizationError.configuration }
+    private func token(clientID: String, fields: [String: String]) async throws -> XProjectsOAuthCredential {
         let request = formRequest(AppEndpoints.XAPI.Paths.token, fields: fields.merging(["client_id": clientID]) { value, _ in value })
         let (data, http) = try await send(request)
         let problem = try? Self.decoder().decode(Problem.self, from: data)

@@ -2,7 +2,7 @@
 //  WebAuthenticationSession.swift
 //  Starcat
 //
-//  GitHub 与 X 共用的系统认证窗口适配层。
+//  GitHub 登录的系统认证窗口适配层。
 //
 //  该文件只负责把授权 URL 交给 ASWebAuthenticationSession，并把系统回调 URL
 //  返回给 AuthSession。PKCE、state 校验、code 换 token 等 OAuth 规则仍由现有

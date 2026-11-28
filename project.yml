@@ -160,7 +160,6 @@ targets:
         # GitHub App 页面 URL 中的公开 slug，用于构造安装入口。
         # Client ID 与 slug 缺一时均保持 OAuth public fallback。
         STARCAT_GITHUB_APP_SLUG: $(STARCAT_GITHUB_APP_SLUG)
-        STARCAT_X_OAUTH_CLIENT_ID: $(STARCAT_X_OAUTH_CLIENT_ID)
         CFBundleURLTypes:
           - CFBundleURLName: com.starcat.app.store
             CFBundleURLSchemes:
@@ -336,7 +335,6 @@ targets:
         STARCAT_GITHUB_APP_CLIENT_ID: $(STARCAT_GITHUB_APP_CLIENT_ID)
         STARCAT_GITHUB_APP_CLIENT_SECRET: $(STARCAT_GITHUB_APP_CLIENT_SECRET)
         STARCAT_GITHUB_APP_SLUG: $(STARCAT_GITHUB_APP_SLUG)
-        STARCAT_X_OAUTH_CLIENT_ID: $(STARCAT_X_OAUTH_CLIENT_ID)
         CFBundleURLTypes:
           - CFBundleURLName: com.starcat.app.direct
             CFBundleURLSchemes:

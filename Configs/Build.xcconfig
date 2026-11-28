@@ -98,6 +98,4 @@ STARCAT_SPARKLE_PUBLIC_ED_KEY =
 // MARK: - 引入私密配置（可选）
 //
 // `?` 让 include 在文件缺失时静默跳过；新 contributor / CI 不需要 Secrets.xcconfig 也能编译。
-// X Native App 的公开 OAuth 2.0 Client ID；留空时客户端可以浏览本机目录。
-STARCAT_X_OAUTH_CLIENT_ID =
 #include? "Secrets.xcconfig"

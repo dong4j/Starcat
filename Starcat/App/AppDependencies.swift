@@ -1636,8 +1636,7 @@ final class AppDependencies {
         let discoveryRepo = DiscoveryRepository(api: discoveryAPIInstance, database: db)
         self.discoveryRepository = discoveryRepo
         self.linuxDoStore = LinuxDoStore(repository: LinuxDoRepository(api: discoveryAPIInstance))
-        let xAPI = XProjectsOfficialAPI(clientID: Bundle.main.object(forInfoDictionaryKey: "STARCAT_X_OAUTH_CLIENT_ID") as? String ?? "")
-        let xAuthorization = XProjectsAuthorization(api: xAPI)
+        let xAuthorization = XProjectsAuthorization()
         let xCollector = XProjectsCollector(github: api, authorization: xAuthorization)
         self.xProjectsStore = XProjectsStore(
             repository: XProjectsRepository(api: discoveryAPIInstance),

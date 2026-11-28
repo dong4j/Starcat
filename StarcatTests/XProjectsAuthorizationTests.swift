@@ -11,28 +11,30 @@ import Testing
 struct XProjectsAuthorizationTests {
     @Test func pkceAndExactCallbackAreCheckedBeforeTokenExchange() async throws {
         let fixture = XHTTPFixture()
-        let api = XProjectsOfficialAPI(clientID: "test+client", transport: { try await fixture.send($0) })
-        let attempt = try api.beginAuthorization()
+        let api = XProjectsOfficialAPI(transport: { try await fixture.send($0) })
+        let attempt = try api.beginAuthorization(clientID: " test+client\n")
         let parameters = try #require(URLComponents(url: attempt.authorizationURL, resolvingAgainstBaseURL: false)?.queryItems)
         #expect(attempt.authorizationURL.host == "x.com")
         #expect(parameters.first { $0.name == "client_id" }?.value == "test+client")
+        #expect(parameters.first { $0.name == "redirect_uri" }?.value == "http://127.0.0.1:51793/x-oauth-callback")
         #expect(parameters.first { $0.name == "scope" }?.value == "tweet.read users.read offline.access")
         #expect(parameters.first { $0.name == "code_challenge_method" }?.value == "S256")
         let challenge = Data(SHA256.hash(data: Data(attempt.verifier.utf8))).base64URLEncodedString()
         #expect(parameters.first { $0.name == "code_challenge" }?.value == challenge)
         #expect(attempt.state != attempt.verifier)
         #expect(throws: XProjectsAuthorizationError.configuration) {
-            try XProjectsOfficialAPI(clientID: "").beginAuthorization()
+            try api.beginAuthorization(clientID: " \n ")
         }
+        let redirect = XProjectsOfficialAPI.callback.absoluteString
         let wrongRoutes = [
-            "starcat://github-app/callback?state=\(attempt.state)&code=abc",
-            "starcat://x-oauth-callback?state=wrong&code=abc",
-            "starcat://x-oauth-callback?state=\(attempt.state)&state=\(attempt.state)&code=abc"
+            "http://127.0.0.1:51794/x-oauth-callback?state=\(attempt.state)&code=abc",
+            "\(redirect)?state=wrong&code=abc",
+            "\(redirect)?state=\(attempt.state)&state=\(attempt.state)&code=abc"
         ]
         for route in wrongRoutes {
             await #expect(throws: XProjectsAuthorizationError.invalidCallback) { try await api.exchange(URL(string: route)!, attempt: attempt) }
         }
-        let denied = URL(string: "starcat://x-oauth-callback?state=\(attempt.state)&error=access_denied")!
+        let denied = URL(string: "\(redirect)?state=\(attempt.state)&error=access_denied")!
         await #expect(throws: XProjectsAuthorizationError.denied) { try await api.exchange(denied, attempt: attempt) }
         #expect(throws: XProjectsAuthorizationError.expired) {
             try attempt.authorizationCode(from: denied, now: attempt.expiresAt)
@@ -40,7 +42,7 @@ struct XProjectsAuthorizationTests {
         #expect(await fixture.requests.isEmpty)
 
         await fixture.enqueue("/2/oauth2/token", XHTTPFixture.tokenReply)
-        let granted = URL(string: "starcat://x-oauth-callback?state=\(attempt.state)&code=hello%26plus%2B")!
+        let granted = URL(string: "\(redirect)?state=\(attempt.state)&code=hello%26plus%2B")!
         let credential = try await api.exchange(granted, attempt: attempt)
         #expect(credential.accessToken == "fixture-access")
         let request = try #require(await fixture.requests.first)
@@ -51,21 +53,24 @@ struct XProjectsAuthorizationTests {
         #expect(form["code"] == "hello&plus+")
         #expect(form["client_id"] == "test+client")
         #expect(form["code_verifier"] == attempt.verifier)
-        #expect(form["redirect_uri"] == "starcat://x-oauth-callback")
+        #expect(form["redirect_uri"] == redirect)
         #expect(form["client_secret"] == nil)
     }
 
-    @Test func cancelIgnoresStaleSystemCallbackAndDisconnectClearsOnlyX() async throws {
+    @Test func cancelIgnoresStaleBrowserCallbackAndDisconnectClearsOnlyX() async throws {
         let test = try StatusSetup()
         defer { test.cleanup() }
         try test.keychain.storeGithubToken("fixture-github")
-        test.model.connect()
+        #expect(test.model.status == .unconfigured)
+        #expect(test.model.canConnect)
+        test.model.connect(clientID: "first-draft")
         #expect(test.model.status == .connecting)
         let stale = try #require(test.browser.completion)
         let staleURL = try test.browser.callback()
         test.model.cancel()
-        #expect(test.model.status == .disconnected)
-        test.model.connect()
+        #expect(test.model.status == .unconfigured)
+        #expect(test.model.clientID.isEmpty)
+        test.model.connect(clientID: " test ")
         stale(.success(staleURL))
         #expect(test.model.status == .connecting)
         #expect(try test.keychain.loadXProjectsCredential() == nil)
@@ -73,6 +78,7 @@ struct XProjectsAuthorizationTests {
         test.browser.completion?(.success(try test.browser.callback()))
         for _ in 0..<100 where test.model.isConnecting { try await Task.sleep(for: .milliseconds(5)) }
         #expect(test.model.status == .enabled)
+        #expect(test.model.clientID == "test")
         #expect(try test.keychain.loadXProjectsCredential() != nil)
         #expect(await test.http.requests.compactMap { $0.url?.path } == ["/2/oauth2/token"])
 
@@ -83,8 +89,68 @@ struct XProjectsAuthorizationTests {
         #expect(test.model.error == .revokeFailed)
         #expect(try test.keychain.loadXProjectsCredential() == nil)
         #expect(try test.keychain.loadGithubToken() == "fixture-github")
+        let reopened = XProjectsAuthorization(api: test.api, keychain: test.keychain, defaults: test.defaults)
+        reopened.restore()
+        #expect(reopened.status == .disconnected)
+        #expect(reopened.clientID == "test")
         let revokes = await test.http.requests.filter { $0.url?.path == "/2/oauth2/revoke" }
         #expect(Set(revokes.compactMap { fields($0)?["token"] }) == ["fixture-access", "fixture-refresh"])
+    }
+
+    @Test func failedReplacementKeepsExistingConnectionAndQuotaIdentity() async throws {
+        let test = try StatusSetup()
+        defer { test.cleanup() }
+        try test.seed(expiresAt: Date().addingTimeInterval(3600))
+        test.model.restore()
+        test.model.setReadingEnabled(true)
+
+        await test.http.enqueue(AppEndpoints.XAPI.Paths.token, .init(400, "{}"))
+        test.model.connect(clientID: "replacement")
+        #expect(test.model.clientID == "test")
+        test.browser.completion?(.success(try test.browser.callback()))
+        for _ in 0..<100 where test.model.isConnecting { try await Task.sleep(for: .milliseconds(5)) }
+
+        #expect(test.model.error == .connection)
+        #expect(test.model.status == .enabled)
+        #expect(test.model.clientID == "test")
+        #expect(try await test.model.withAccess { _, token in token } == "old-access")
+        let submitted = try #require(await test.http.requests.first)
+        #expect(fields(submitted)?["client_id"] == "replacement")
+
+        let reopened = XProjectsAuthorization(api: test.api, keychain: test.keychain, defaults: test.defaults)
+        reopened.restore()
+        #expect(reopened.clientID == "test")
+        #expect(reopened.status == .enabled)
+    }
+
+    @Test func loopbackRejectsWrongStateAndReceivesBrowserCallback() async throws {
+        let attempt = try XProjectsOfficialAPI().beginAuthorization(clientID: "local-test")
+        var opened: URL?
+        var result: Result<URL, XProjectsAuthorizationError>?
+        let browser = XProjectsLoopbackAuthenticationSession {
+            opened = $0
+            return true
+        }
+        defer { browser.cancel() }
+        try browser.start(attempt) { result = $0 }
+        for _ in 0..<100 where opened == nil && result == nil { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(opened == attempt.authorizationURL)
+
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let wrongState = attempt.callback.appending(queryItems: [
+            URLQueryItem(name: "state", value: "wrong"), URLQueryItem(name: "code", value: "code")
+        ])
+        let (_, refused) = try await session.data(for: URLRequest(url: wrongState, timeoutInterval: 2))
+        #expect((refused as? HTTPURLResponse)?.statusCode == 400)
+        #expect(result == nil)
+
+        let callback = attempt.callback.appending(queryItems: [
+            URLQueryItem(name: "state", value: attempt.state), URLQueryItem(name: "code", value: "code")
+        ])
+        let (_, accepted) = try await session.data(for: URLRequest(url: callback, timeoutInterval: 2))
+        #expect((accepted as? HTTPURLResponse)?.statusCode == 200)
+        #expect(try result?.get() == callback)
     }
 
     @Test func refreshIsLazyAndRejectedGrantStaysPausedAfterReopen() async throws {
@@ -100,6 +166,7 @@ struct XProjectsAuthorizationTests {
         let renewal = try #require(await test.http.requests.first)
         #expect(fields(renewal)?["refresh_token"] == "old-refresh")
         #expect(fields(renewal)?["grant_type"] == "refresh_token")
+        #expect(fields(renewal)?["client_id"] == "test")
         let stored = try #require(try test.keychain.loadXProjectsCredential())
         let credential = try JSONDecoder().decode(XProjectsOAuthCredential.self, from: Data(stored.utf8))
         #expect(credential.refreshToken == "fixture-refresh")
@@ -126,7 +193,8 @@ struct XProjectsAuthorizationTests {
         test.model.setReadingEnabled(true)
         test.model.prepareForLocalReset()
         try test.keychain.deleteAllCredentials()
-        #expect(test.model.status == .disconnected)
+        #expect(test.model.status == .unconfigured)
+        #expect(test.model.clientID.isEmpty)
         await #expect(throws: XProjectsFollowingError.authorizationRequired) {
             try await test.model.withAccess { _, token in token }
         }
@@ -135,7 +203,7 @@ struct XProjectsAuthorizationTests {
 
     @Test func timelinesUsePublicAuthorAndPageBoundariesAndSurfaceQuota() async throws {
         let fixture = XHTTPFixture()
-        let api = XProjectsOfficialAPI(clientID: "test", transport: { try await fixture.send($0) })
+        let api = XProjectsOfficialAPI(transport: { try await fixture.send($0) })
         let lookup = "/2/users/by/username/coder"
         await fixture.enqueue(lookup, .init(200, #"{"data":{"id":"42","username":"Coder","protected":true}}"#))
         await #expect(throws: XProjectsFollowingError.protected) { try await api.publicAccount("coder", token: "fixture") }
@@ -244,12 +312,12 @@ private actor XHTTPFixture {
 
 /// Replays browser completion separately from HTTP completion to cover interleaved cancellation.
 @MainActor
-private final class XTestBrowser: WebAuthenticationSessionProviding {
+private final class XTestBrowser: XProjectsAuthorizationSession {
     private var authorizeURL: URL?
-    private(set) var completion: SystemWebAuthenticationSession.Completion?
+    private(set) var completion: XProjectsAuthorizationCompletion?
 
-    func start(authorizationURL: URL, callbackURLScheme: String, completion: @escaping SystemWebAuthenticationSession.Completion) throws {
-        authorizeURL = authorizationURL
+    func start(_ attempt: XProjectsOAuthAttempt, completion: @escaping XProjectsAuthorizationCompletion) throws {
+        authorizeURL = attempt.authorizationURL
         self.completion = completion
     }
 
@@ -275,12 +343,12 @@ private struct StatusSetup {
     init() throws {
         defaults = try #require(UserDefaults(suiteName: domain))
         let fixture = http
-        api = XProjectsOfficialAPI(clientID: "test", transport: { try await fixture.send($0) })
+        api = XProjectsOfficialAPI(transport: { try await fixture.send($0) })
         model = XProjectsAuthorization(api: api, browser: browser, keychain: keychain, defaults: defaults)
     }
 
     func seed(expiresAt: Date) throws {
-        let credential = XProjectsOAuthCredential(clientID: api.clientID, accessToken: "old-access",
+        let credential = XProjectsOAuthCredential(clientID: "test", accessToken: "old-access",
             refreshToken: "old-refresh", expiresAt: expiresAt)
         try keychain.storeXProjectsCredential(String(decoding: try JSONEncoder().encode(credential), as: UTF8.self))
     }

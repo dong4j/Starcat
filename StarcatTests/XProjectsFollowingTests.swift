@@ -201,9 +201,9 @@ private struct FollowingSetup {
         fixture = try XProjectsFixtures()
         source = FollowingTimelineFixture(fixture: fixture)
         defaults = try #require(UserDefaults(suiteName: domain))
-        let api = XProjectsOfficialAPI(clientID: "test-client", transport: { _ in throw URLError(.badServerResponse) })
+        let api = XProjectsOfficialAPI(transport: { _ in throw URLError(.badServerResponse) })
         let keychain = InMemoryKeychain()
-        let credential = XProjectsOAuthCredential(clientID: api.clientID, accessToken: "fixture-access",
+        let credential = XProjectsOAuthCredential(clientID: "test-client", accessToken: "fixture-access",
             refreshToken: "fixture-refresh", expiresAt: Date().addingTimeInterval(3600))
         try keychain.storeXProjectsCredential(String(decoding: try JSONEncoder().encode(credential), as: UTF8.self))
         authorization = XProjectsAuthorization(api: api, keychain: keychain, defaults: defaults)

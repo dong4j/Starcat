@@ -5,7 +5,7 @@
 import Foundation
 import Observation
 
-/// Owns the system session and credential on the main actor. Generation checks keep a cancelled
+/// Owns the browser session and credential on the main actor. Generation checks keep a cancelled
 /// or replaced authorization from being saved by a late browser or HTTP callback.
 @MainActor @Observable
 final class XProjectsAuthorization {
@@ -13,10 +13,11 @@ final class XProjectsAuthorization {
         case unconfigured, disconnected, connecting, enabled, paused, reauthorizationRequired, disconnecting
     }
 
+    private static let clientIDKey = "xProjects.oauth.clientID"
     private static let enabledKey = "xProjects.oauth.readingEnabled"
     private static let reauthorizationKey = "xProjects.oauth.reauthorizationRequired"
     @ObservationIgnored private let api: XProjectsOfficialAPI
-    @ObservationIgnored private let browser: any WebAuthenticationSessionProviding
+    @ObservationIgnored private let browser: any XProjectsAuthorizationSession
     @ObservationIgnored private let keychain: any KeychainManaging
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let now: () -> Date
@@ -27,6 +28,7 @@ final class XProjectsAuthorization {
     @ObservationIgnored private var restored = false
 
     private var credential: XProjectsOAuthCredential?
+    private(set) var clientID = ""
     private(set) var readingEnabled = false
     private(set) var needsReauthorization = false
     private(set) var isConnecting = false
@@ -34,18 +36,19 @@ final class XProjectsAuthorization {
     private(set) var error: XProjectsAuthorizationError?
 
     var hasConnection: Bool { credential != nil }
-    var canConnect: Bool { api.isConfigured && !isConnecting && !isDisconnecting }
+    var canConnect: Bool { !isConnecting && !isDisconnecting }
 
     var status: Status {
         if isDisconnecting { return .disconnecting }
         if isConnecting { return .connecting }
-        if !api.isConfigured { return .unconfigured }
+        if clientID.isEmpty { return .unconfigured }
         if !hasConnection { return .disconnected }
         if needsReauthorization { return .reauthorizationRequired }
         return readingEnabled ? .enabled : .paused
     }
 
-    init(api: XProjectsOfficialAPI, browser: any WebAuthenticationSessionProviding = SystemWebAuthenticationSession(),
+    init(api: XProjectsOfficialAPI = XProjectsOfficialAPI(),
+         browser: any XProjectsAuthorizationSession = XProjectsLoopbackAuthenticationSession(),
          keychain: any KeychainManaging = KeychainManager.shared, defaults: UserDefaults = .standard,
          now: @escaping () -> Date = Date.init) {
         self.api = api
@@ -59,27 +62,30 @@ final class XProjectsAuthorization {
     func restore() {
         guard !restored else { return }
         restored = true
+        clientID = defaults.string(forKey: Self.clientIDKey) ?? ""
         do {
             guard let saved = try keychain.loadXProjectsCredential() else { return }
             let credential = try JSONDecoder().decode(XProjectsOAuthCredential.self, from: Data(saved.utf8))
             self.credential = credential
-            needsReauthorization = credential.clientID != api.clientID || defaults.bool(forKey: Self.reauthorizationKey)
-            readingEnabled = api.isConfigured && !needsReauthorization && defaults.bool(forKey: Self.enabledKey)
+            clientID = credential.clientID
+            needsReauthorization = defaults.bool(forKey: Self.reauthorizationKey)
+            readingEnabled = !needsReauthorization && defaults.bool(forKey: Self.enabledKey)
         } catch {
             self.error = .storage
         }
     }
 
-    func connect() {
+    /// The draft becomes the current Client ID only after X returns tokens and the credential is saved.
+    func connect(clientID: String) {
         restore()
         guard canConnect else { return }
         error = nil
         do {
-            let attempt = try api.beginAuthorization()
+            let attempt = try api.beginAuthorization(clientID: clientID)
             let id = UUID()
             attemptID = id
             isConnecting = true
-            try browser.start(authorizationURL: attempt.authorizationURL, callbackURLScheme: attempt.callback.scheme!) { [weak self] result in
+            try browser.start(attempt) { [weak self] result in
                 self?.receive(result, attempt: attempt, id: id)
             }
             timeoutTask = Task { [weak self] in
@@ -101,6 +107,10 @@ final class XProjectsAuthorization {
         finishAttempt()
     }
 
+    func clearConnectionError() {
+        if error != .revokeFailed { error = nil }
+    }
+
     func setReadingEnabled(_ enabled: Bool) {
         guard !enabled || (hasConnection && canConnect && !needsReauthorization) else { return }
         readGeneration = UUID()
@@ -117,6 +127,7 @@ final class XProjectsAuthorization {
         do {
             try keychain.deleteXProjectsCredential()
             self.credential = nil
+            defaults.set(clientID, forKey: Self.clientIDKey)
             setReauthorizationRequired(false)
         } catch {
             self.error = .storage
@@ -134,6 +145,8 @@ final class XProjectsAuthorization {
         setReadingEnabled(false)
         setReauthorizationRequired(false)
         credential = nil
+        clientID = ""
+        defaults.removeObject(forKey: Self.clientIDKey)
         error = nil
         restored = true
     }
@@ -172,18 +185,20 @@ final class XProjectsAuthorization {
         guard readGeneration == generation, status == .enabled else { throw CancellationError() }
     }
 
-    private func receive(_ result: Result<URL, WebAuthenticationSessionError>, attempt: XProjectsOAuthAttempt, id: UUID) {
+    private func receive(_ result: Result<URL, XProjectsAuthorizationError>, attempt: XProjectsOAuthAttempt, id: UUID) {
         guard attemptID == id, exchangeTask == nil else { return }
         switch result {
         case .failure(let failure):
             finishAttempt()
-            if failure != .cancelled { error = .connection }
+            error = failure
         case .success(let callback):
             exchangeTask = Task { [weak self, api] in
                 do {
                     let credential = try await api.exchange(callback, attempt: attempt)
                     guard let self, self.attemptID == id, !Task.isCancelled else { return }
                     try self.save(credential)
+                    self.clientID = credential.clientID
+                    self.defaults.set(credential.clientID, forKey: Self.clientIDKey)
                     self.setReauthorizationRequired(false)
                     self.finishAttempt()
                     self.setReadingEnabled(true)

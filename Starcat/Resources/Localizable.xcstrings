@@ -706423,6 +706423,248 @@
         "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Koneksi di Mac ini sudah diputus. Cabut akses di bagian aplikasi terhubung pada X." } }
       }
     },
+    "settings.services.xPlatform.setupTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Einrichtung" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Setup steps" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Pasos de configuración" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Étapes de configuration" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Langkah penyiapan" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Passaggi di configurazione" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "設定手順" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "설정 단계" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Installatiestappen" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kroki konfiguracji" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Etapas de configuração" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Шаги настройки" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Kurulum adımları" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Кроки налаштування" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Các bước thiết lập" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "接入步骤" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "接入步驟" } }
+      }
+    },
+    "settings.services.xPlatform.setupApplication" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Erstelle eine App in der X-Entwicklerkonsole. Wähle unter User authentication settings die Optionen Read und Native App." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Create an app in the X Developer Console. In User authentication settings, select Read and Native App." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Crea una aplicación en la consola de desarrolladores de X. En User authentication settings, selecciona Read y Native App." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Créez une application dans la console développeur X. Dans User authentication settings, sélectionnez Read et Native App." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Buat aplikasi di Konsol Pengembang X. Di User authentication settings, pilih Read dan Native App." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Crea un’app nella console per sviluppatori di X. In User authentication settings, seleziona Read e Native App." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "X 開発者コンソールでアプリを作成します。User authentication settings で Read と Native App を選択します。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "X 개발자 콘솔에서 앱을 만드세요. User authentication settings에서 Read와 Native App을 선택하세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Maak een app in de X-ontwikkelaarsconsole. Kies bij User authentication settings voor Read en Native App." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Utwórz aplikację w konsoli deweloperskiej X. W sekcji User authentication settings wybierz Read i Native App." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Crie um aplicativo no console de desenvolvedores do X. Em User authentication settings, selecione Read e Native App." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Создайте приложение в консоли разработчика X. В разделе User authentication settings выберите Read и Native App." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "X geliştirici konsolunda bir uygulama oluşturun. User authentication settings bölümünde Read ve Native App seçeneklerini seçin." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Створіть застосунок у консолі розробника X. У розділі User authentication settings виберіть Read і Native App." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Tạo ứng dụng trong bảng điều khiển dành cho nhà phát triển X. Trong User authentication settings, chọn Read và Native App." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在 X 开发者控制台创建应用。在 User authentication settings 中选择 Read 和 Native App。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "在 X 開發者主控台建立應用程式。在 User authentication settings 中選擇 Read 和 Native App。" } }
+      }
+    },
+    "settings.services.xPlatform.openConsole" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "X-Entwicklerkonsole öffnen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open X Developer Console" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Abrir la consola de desarrolladores de X" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Ouvrir la console développeur X" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Buka Konsol Pengembang X" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Apri la console per sviluppatori di X" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "X 開発者コンソールを開く" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "X 개발자 콘솔 열기" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "X-ontwikkelaarsconsole openen" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Otwórz konsolę deweloperską X" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Abrir console de desenvolvedores do X" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Открыть консоль разработчика X" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "X geliştirici konsolunu aç" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Відкрити консоль розробника X" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Mở bảng điều khiển dành cho nhà phát triển X" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "打开 X 开发者控制台" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "開啟 X 開發者主控台" } }
+      }
+    },
+    "settings.services.xPlatform.setupCallback" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Füge die Adresse unten unter Callback URI / Redirect URL ein. Falls Website URL erforderlich ist, gib https://starcat.ink ein. Speichere die Einstellungen." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Paste the address below into Callback URI / Redirect URL. If Website URL is required, enter https://starcat.ink. Save the settings." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Pega la dirección de abajo en Callback URI / Redirect URL. Si Website URL es obligatorio, introduce https://starcat.ink. Guarda los ajustes." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Collez l’adresse ci-dessous dans Callback URI / Redirect URL. Si Website URL est obligatoire, saisissez https://starcat.ink. Enregistrez les réglages." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Tempel alamat di bawah ke Callback URI / Redirect URL. Jika Website URL wajib diisi, masukkan https://starcat.ink. Simpan pengaturan." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Incolla l’indirizzo qui sotto in Callback URI / Redirect URL. Se Website URL è obbligatorio, inserisci https://starcat.ink. Salva le impostazioni." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "下のアドレスを Callback URI / Redirect URL に貼り付けます。Website URL が必須の場合は https://starcat.ink を入力し、設定を保存します。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "아래 주소를 Callback URI / Redirect URL에 붙여 넣으세요. Website URL이 필수라면 https://starcat.ink를 입력하세요. 설정을 저장하세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Plak het onderstaande adres in Callback URI / Redirect URL. Vul bij Website URL zo nodig https://starcat.ink in. Sla de instellingen op." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wklej poniższy adres w polu Callback URI / Redirect URL. Jeśli pole Website URL jest wymagane, wpisz https://starcat.ink. Zapisz ustawienia." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Cole o endereço abaixo em Callback URI / Redirect URL. Se Website URL for obrigatório, informe https://starcat.ink. Salve as configurações." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Вставьте адрес ниже в поле Callback URI / Redirect URL. Если требуется заполнить Website URL, введите https://starcat.ink. Сохраните настройки." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Aşağıdaki adresi Callback URI / Redirect URL alanına yapıştırın. Website URL zorunluysa https://starcat.ink adresini girin. Ayarları kaydedin." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Вставте наведену нижче адресу в поле Callback URI / Redirect URL. Якщо потрібно заповнити Website URL, введіть https://starcat.ink. Збережіть налаштування." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Dán địa chỉ bên dưới vào Callback URI / Redirect URL. Nếu bắt buộc nhập Website URL, hãy điền https://starcat.ink. Lưu cài đặt." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "将下方地址粘贴到 Callback URI / Redirect URL。如果需要填写 Website URL，填 https://starcat.ink。然后保存设置。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "將下方位址貼到 Callback URI / Redirect URL。如果需要填寫 Website URL，請輸入 https://starcat.ink。接著儲存設定。" } }
+      }
+    },
+    "settings.services.xPlatform.copyCallback" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Rückrufadresse kopieren" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copy callback address" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Copiar dirección de retorno" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Copier l’adresse de rappel" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Salin alamat callback" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Copia indirizzo di callback" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "コールバックアドレスをコピー" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "콜백 주소 복사" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Callbackadres kopiëren" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kopiuj adres wywołania zwrotnego" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Copiar endereço de retorno" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Скопировать адрес обратного вызова" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Geri çağırma adresini kopyala" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Копіювати адресу зворотного виклику" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Sao chép địa chỉ gọi lại" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "复制回调地址" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "複製回呼位址" } }
+      }
+    },
+    "settings.services.xPlatform.setupClientID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Kopiere die OAuth 2.0 Client ID unter Keys & Tokens. Füge sie unten ein und verbinde dein X-Konto im Browser." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "In Keys & Tokens, copy the OAuth 2.0 Client ID. Paste it below, then connect your X account in the browser." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "En Keys & Tokens, copia el Client ID de OAuth 2.0. Pégalo abajo y conecta tu cuenta de X en el navegador." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Dans Keys & Tokens, copiez le Client ID OAuth 2.0. Collez-le ci-dessous, puis connectez votre compte X dans le navigateur." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Di Keys & Tokens, salin Client ID OAuth 2.0. Tempel di bawah, lalu hubungkan akun X Anda di browser." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "In Keys & Tokens, copia il Client ID OAuth 2.0. Incollalo qui sotto e collega il tuo account X nel browser." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Keys & Tokens で OAuth 2.0 Client ID をコピーします。下に貼り付け、ブラウザで X アカウントを接続します。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Keys & Tokens에서 OAuth 2.0 Client ID를 복사하세요. 아래에 붙여 넣은 뒤 브라우저에서 X 계정을 연결하세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kopieer bij Keys & Tokens de OAuth 2.0 Client ID. Plak deze hieronder en verbind je X-account in de browser." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "W sekcji Keys & Tokens skopiuj Client ID protokołu OAuth 2.0. Wklej go poniżej, a następnie połącz konto X w przeglądarce." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Em Keys & Tokens, copie o Client ID do OAuth 2.0. Cole-o abaixo e conecte sua conta do X no navegador." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "В разделе Keys & Tokens скопируйте Client ID для OAuth 2.0. Вставьте его ниже и подключите аккаунт X в браузере." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Keys & Tokens bölümünden OAuth 2.0 Client ID değerini kopyalayın. Aşağıya yapıştırın, ardından tarayıcıda X hesabınızı bağlayın." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "У розділі Keys & Tokens скопіюйте Client ID для OAuth 2.0. Вставте його нижче й підключіть обліковий запис X у браузері." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Trong Keys & Tokens, sao chép Client ID của OAuth 2.0. Dán vào bên dưới, rồi kết nối tài khoản X trong trình duyệt." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在 Keys & Tokens 中复制 OAuth 2.0 Client ID。粘贴到下方，然后在浏览器中连接 X 账号。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "在 Keys & Tokens 中複製 OAuth 2.0 Client ID。貼到下方，再於瀏覽器中連結 X 帳號。" } }
+      }
+    },
+    "settings.services.xPlatform.clientID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "OAuth-2.0-Client-ID" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "OAuth 2.0 Client ID" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "ID de cliente de OAuth 2.0" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "ID client OAuth 2.0" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "ID klien OAuth 2.0" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "ID client OAuth 2.0" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "OAuth 2.0 クライアント ID" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "OAuth 2.0 클라이언트 ID" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "OAuth 2.0-client-ID" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Identyfikator klienta OAuth 2.0" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "ID de cliente do OAuth 2.0" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Идентификатор клиента OAuth 2.0" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "OAuth 2.0 istemci kimliği" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Ідентифікатор клієнта OAuth 2.0" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "ID ứng dụng khách OAuth 2.0" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "OAuth 2.0 Client ID" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "OAuth 2.0 Client ID" } }
+      }
+    },
+    "settings.services.xPlatform.enterClientID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Gib die OAuth-2.0-Client-ID deiner X-App ein." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Enter your X app’s OAuth 2.0 Client ID." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Introduce el ID de cliente de OAuth 2.0 de tu aplicación de X." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Saisissez l’ID client OAuth 2.0 de votre application X." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Masukkan ID klien OAuth 2.0 aplikasi X Anda." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Inserisci l’ID client OAuth 2.0 della tua app X." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "X アプリの OAuth 2.0 クライアント ID を入力してください。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "X 앱의 OAuth 2.0 클라이언트 ID를 입력하세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Voer de OAuth 2.0-client-ID van je X-app in." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wpisz identyfikator klienta OAuth 2.0 swojej aplikacji X." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Informe o ID de cliente do OAuth 2.0 do seu aplicativo do X." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Введите идентификатор клиента OAuth 2.0 вашего приложения X." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "X uygulamanızın OAuth 2.0 istemci kimliğini girin." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Введіть ідентифікатор клієнта OAuth 2.0 вашого застосунку X." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Nhập ID ứng dụng khách OAuth 2.0 của ứng dụng X." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "填入你的 X 应用的 OAuth 2.0 Client ID。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "輸入你的 X 應用程式的 OAuth 2.0 Client ID。" } }
+      }
+    },
+    "settings.services.xPlatform.personalUsage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Beim Aktualisieren und Lesen älterer Beiträge wird API-Guthaben deiner X-Entwickler-App verbraucht." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Refreshing or reading older posts uses API credits from your X developer app." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Actualizar o leer publicaciones anteriores consume créditos de API de tu aplicación de desarrollador de X." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "L’actualisation et la lecture de publications plus anciennes utilisent les crédits API de votre application développeur X." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Memuat ulang atau membaca postingan lama menggunakan kredit API dari aplikasi pengembang X Anda." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "L’aggiornamento e la lettura di post precedenti consumano i crediti API della tua app per sviluppatori X." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "更新や過去のポストの読み込みには、X 開発者アプリの API クレジットが使われます。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "새로 고치거나 이전 게시물을 읽으면 X 개발자 앱의 API 크레딧이 사용됩니다." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Vernieuwen of oudere berichten lezen kost API-tegoed van je X-ontwikkelaarsapp." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Odświeżanie i odczytywanie starszych wpisów zużywa środki API Twojej aplikacji deweloperskiej X." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Atualizar ou ler publicações mais antigas usa créditos de API do seu aplicativo de desenvolvedor do X." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "При обновлении и чтении старых публикаций расходуются кредиты API вашего приложения разработчика X." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Yenileme veya eski gönderileri okuma, X geliştirici uygulamanızın API kredilerini kullanır." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Оновлення та читання старіших дописів витрачає кредити API вашого застосунку розробника X." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Làm mới hoặc đọc bài đăng cũ hơn sẽ dùng hạn mức API của ứng dụng dành cho nhà phát triển X của bạn." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "刷新或读取更早的帖子会使用你的 X 开发者应用的 API 额度。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "重新整理或讀取較早的貼文會使用你的 X 開發者應用程式的 API 額度。" } }
+      }
+    },
+    "settings.services.xPlatform.callbackUnavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Der lokale Rückruf konnte nicht gestartet werden. Prüfe, ob der Port belegt ist, und versuche es erneut." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Could not start the local callback. Check whether the callback port is in use and try again." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "No se pudo iniciar el retorno local. Comprueba si el puerto está en uso y vuelve a intentarlo." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Impossible de démarrer le rappel local. Vérifiez si le port est utilisé, puis réessayez." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Callback lokal tidak dapat dimulai. Periksa apakah port callback sedang digunakan, lalu coba lagi." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Impossibile avviare il callback locale. Verifica se la porta è in uso e riprova." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ローカルコールバックを開始できませんでした。ポートが使用中か確認してから再試行してください。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "로컬 콜백을 시작할 수 없습니다. 콜백 포트가 사용 중인지 확인한 뒤 다시 시도하세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kan de lokale callback niet starten. Controleer of de poort in gebruik is en probeer het opnieuw." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Nie można uruchomić lokalnego wywołania zwrotnego. Sprawdź, czy port jest zajęty, i spróbuj ponownie." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Não foi possível iniciar o retorno local. Verifique se a porta está em uso e tente novamente." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Не удалось запустить локальный обратный вызов. Проверьте, занят ли порт, и повторите попытку." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Yerel geri çağırma başlatılamadı. Bağlantı noktasının kullanımda olup olmadığını kontrol edip tekrar deneyin." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Не вдалося запустити локальний зворотний виклик. Перевірте, чи зайнятий порт, і повторіть спробу." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Không thể khởi chạy địa chỉ gọi lại cục bộ. Hãy kiểm tra cổng có đang được sử dụng không rồi thử lại." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "无法启动本机回调。请检查回调端口是否已被占用，然后重试。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "無法啟動本機回呼。請檢查回呼連接埠是否已被占用，然後重試。" } }
+      }
+    },
+    "settings.services.xPlatform.returnFromBrowser" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Kehre zu Starcat zurück, um das Ergebnis zu sehen." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Return to Starcat to see the result." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Vuelve a Starcat para ver el resultado." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Retournez dans Starcat pour voir le résultat." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Kembali ke Starcat untuk melihat hasilnya." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Torna a Starcat per vedere il risultato." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Starcat に戻って認証結果を確認してください。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Starcat으로 돌아가 인증 결과를 확인하세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Ga terug naar Starcat om het resultaat te bekijken." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wróć do Starcat, aby zobaczyć wynik." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Volte ao Starcat para ver o resultado." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Вернитесь в Starcat, чтобы увидеть результат." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Sonucu görmek için Starcat’e dönün." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Поверніться до Starcat, щоб переглянути результат." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Quay lại Starcat để xem kết quả." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请返回 Starcat 查看授权结果。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "請返回 Starcat 查看授權結果。" } }
+      }
+    },
     "settings.services.xPlatform.connectedApps" : {
       "extractionState" : "manual",
       "localizations" : {

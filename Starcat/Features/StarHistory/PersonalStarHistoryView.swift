@@ -5,6 +5,7 @@ import SwiftUI
 /// 每次打开读取当前账户一份星标快照，关窗时随共用 WebView 一起释放播放任务。
 struct PersonalStarHistoryView: View {
     private static let rootID = "account"
+    private static let recentRepositoryLimit = 5
 
     let repository: any RepoRepositoryProtocol
     let user: GitHubUserDTO
@@ -227,12 +228,15 @@ struct PersonalStarHistoryView: View {
     }
 
     private var recentRepositories: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        let avatarSize: CGFloat = 20
+        let spacing: CGFloat = 5
+        let height = CGFloat(Self.recentRepositoryLimit) * (avatarSize + spacing) - spacing
+        return VStack(alignment: .leading, spacing: spacing) {
             ForEach(recent) { entry in
                 HStack(spacing: 8) {
                     RemoteAvatar(
                         urlString: entry.repo.ownerAvatar,
-                        size: 20,
+                        size: avatarSize,
                         fallbackSymbol: "book.closed",
                         showBorder: false
                     )
@@ -245,7 +249,7 @@ struct PersonalStarHistoryView: View {
                 .transition(.opacity)
             }
         }
-        .frame(width: 220, height: 70, alignment: .bottomLeading)
+        .frame(width: 220, height: height, alignment: .bottomLeading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, 8)
         .allowsHitTesting(false)
@@ -325,7 +329,7 @@ struct PersonalStarHistoryView: View {
         recentUpdatedAt = now
         recentCount = count
         withAnimation(.easeInOut(duration: reduceMotion ? 0.08 : 0.22)) {
-            recent = Array(snapshot.entries[max(0, count - 3)..<count].reversed())
+            recent = Array(snapshot.entries.prefix(count).suffix(Self.recentRepositoryLimit).reversed())
         }
     }
 

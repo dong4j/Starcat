@@ -6,7 +6,9 @@
 //  不读取当前登录用户或 Keychain，不产生 GitHub 请求。
 //
 
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Starcat
 
@@ -18,6 +20,51 @@ private func page(_ source: Int, _ targets: [Int], next: String? = nil, remainin
     .init(source: node(source), nodes: targets.map(node), cursor: next, hasNextPage: next != nil,
           totalCount: targets.count, remaining: remaining,
           resetAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(3_600)))
+}
+
+/// 用不显示的 AppKit 窗口验证布局回调与覆盖层挂载的先后顺序。
+@MainActor
+@Suite("图谱覆盖层挂载")
+struct FollowGraphWindowOverlayTests {
+    @Test("图谱挂载等当前布局结束，已关闭的覆盖层不会迟到挂载")
+    func mountsAfterLayoutAndCancelsPendingPresentation() async throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
+        let content = try #require(window.contentView)
+        let container = try #require(content.superview)
+        let probe = FollowGraphWindowOverlay<EmptyView>.Probe()
+        let coordinator = FollowGraphWindowOverlay<EmptyView>.Coordinator()
+        content.addSubview(probe)
+        defer { coordinator.detach() }
+
+        coordinator.update(AnyView(EmptyView()), from: probe)
+        coordinator.detach()
+        await afterQueuedMount()
+        #expect(coordinator.host == nil)
+
+        let windowFrame = window.frame
+        coordinator.update(AnyView(EmptyView()), from: probe)
+        #expect(coordinator.host == nil)
+        await afterQueuedMount()
+        let host = try #require(coordinator.host)
+        #expect(host.superview === container)
+        #expect(host.frame == container.bounds)
+        #expect(window.frame == windowFrame)
+        window.setContentSize(NSSize(width: 920, height: 660))
+        #expect(host.frame == container.bounds)
+        coordinator.detach()
+        #expect(host.superview == nil)
+    }
+
+    private func afterQueuedMount() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
 }
 
 @Suite("FollowGraph graph semantics")

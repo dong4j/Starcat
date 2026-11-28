@@ -20,7 +20,7 @@ struct FollowGraphWindowOverlay<Content: View>: NSViewRepresentable {
     func makeNSView(context: Context) -> Probe {
         let view = Probe()
         view.changed = { [weak coordinator = context.coordinator, weak view] in
-            if let view { coordinator?.attach(view) }
+            if let view { coordinator?.scheduleAttach(view) }
         }
         return view
     }
@@ -30,13 +30,7 @@ struct FollowGraphWindowOverlay<Content: View>: NSViewRepresentable {
         coordinator.onEscape = onEscape
         guard isPresented else { coordinator.detach(); return }
         let root = AnyView(content().environment(\.self, context.environment).appLocaleEnvironment())
-        if let host = coordinator.host { host.rootView = root }
-        else {
-            coordinator.host = NSHostingView(rootView: root)
-            coordinator.host?.sizingOptions = []
-            coordinator.host?.safeAreaRegions = []
-        }
-        coordinator.attach(view)
+        coordinator.update(root, from: view)
     }
 
     static func dismantleNSView(_ nsView: Probe, coordinator: Coordinator) {
@@ -46,30 +40,64 @@ struct FollowGraphWindowOverlay<Content: View>: NSViewRepresentable {
 
     /// Escape monitor 仅消费所属窗口的 Escape，不拦截其他窗口的键盘操作。
     @MainActor final class Coordinator {
-        var host: NSHostingView<AnyView>?
+        private(set) var host: NSHostingView<AnyView>?
         var onEscape: (() -> Void)?
+        private var pendingRoot: AnyView?
+        private var attachScheduled = false
         private weak var window: NSWindow?
         private weak var previousResponder: NSResponder?
         private var monitor: Any?
 
-        func attach(_ probe: Probe) {
-            guard let host, let window = probe.window, let container = window.contentView?.superview else { return }
-            if host.superview !== container {
+        func update(_ root: AnyView, from probe: Probe) {
+            pendingRoot = root
+            scheduleAttach(probe)
+        }
+
+        /// SwiftUI 正在布局导航树时，挂载另一个 hosting tree 和转移焦点可能重入窗口布局。
+        /// 等当前布局结束再应用最新内容。挂载后由 autoresizing 跟随窗口尺寸。
+        func scheduleAttach(_ probe: Probe) {
+            guard !attachScheduled, let container = probe.window?.contentView?.superview,
+                  pendingRoot != nil || (host != nil && host?.superview !== container) else { return }
+            attachScheduled = true
+            DispatchQueue.main.async { [weak self, weak probe] in
+                guard let self else { return }
+                attachScheduled = false
+                if let probe { attach(probe) }
+            }
+        }
+
+        private func attach(_ probe: Probe) {
+            guard let window = probe.window, let container = window.contentView?.superview else { return }
+            if let root = pendingRoot {
+                pendingRoot = nil
+                if let host {
+                    host.rootView = root
+                } else {
+                    let view = NSHostingView(rootView: root)
+                    view.sizingOptions = []
+                    view.safeAreaRegions = []
+                    view.autoresizingMask = [.width, .height]
+                    host = view
+                }
+            }
+            guard let host, host.superview !== container else { return }
+            host.frame = container.bounds
+            if self.window !== window {
+                if let monitor { NSEvent.removeMonitor(monitor) }
                 self.window = window
                 previousResponder = window.firstResponder
-                container.addSubview(host, positioned: .above, relativeTo: nil)
-                window.makeFirstResponder(host)
                 monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                     guard let self, event.window === self.window, event.keyCode == 53 else { return event }
                     self.onEscape?()
                     return nil
                 }
             }
-            host.frame = container.bounds
-            host.autoresizingMask = [.width, .height]
+            container.addSubview(host, positioned: .above, relativeTo: nil)
+            window.makeFirstResponder(host)
         }
 
         func detach() {
+            pendingRoot = nil
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
             let wasMounted = host?.superview != nil

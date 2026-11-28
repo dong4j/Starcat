@@ -120,8 +120,7 @@ struct XProjectsView: View {
     }
 
     private var dataTime: String? {
-        guard let date = LinuxDoTimestampParser().parse(store.summary?.metadata.generatedAt) else { return nil }
-        return date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(locale))
+        store.summary.map { RelativeTimeText.pastEvent($0.metadata.checkedAt, locale: locale) }
     }
 
     private var filterButton: some View {

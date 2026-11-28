@@ -154,7 +154,6 @@ struct UnifiedRepoRow: View {
     let selectionNamespace: Namespace.ID?
     let linuxDoBadgeSource: LinuxDoBadgeSource
     let xProjectsEvidence: XProjectsRow?
-    @Environment(\.locale) private var locale
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.starcatReduceMotion) private var reduceMotion
@@ -419,13 +418,12 @@ struct UnifiedRepoRow: View {
             if let evidence = xProjectsEvidence {
                 HStack(spacing: 4) {
                     XProjectsMark(pointSize: 10 * interfaceScale.multiplier)
-                    let stamp = evidence.publishedAt.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(locale))
-                    Text(verbatim: "@\(evidence.authorHandle) · \(stamp)")
+                    Text(verbatim: "@\(evidence.authorHandle)")
                         .truncationMode(.middle)
                 }
                 .font(interfaceScale.font(.captionSmall))
                 .foregroundStyle(.secondary)
-                .help(Text(verbatim: "@\(evidence.authorHandle) · \(evidence.publishedAt.formatted(.dateTime.locale(locale)))"))
+                .help(Text(verbatim: "@\(evidence.authorHandle)"))
             }
             if showReadStatusBadge,
                card.isStarred,

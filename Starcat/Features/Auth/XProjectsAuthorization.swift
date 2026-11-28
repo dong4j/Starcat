@@ -92,6 +92,7 @@ final class XProjectsAuthorization {
                 do { try await Task.sleep(for: .seconds(XProjectsOfficialAPI.authorizationTimeout)) }
                 catch { return }
                 guard let self, self.attemptID == id else { return }
+                self.browser.completeCallback(.failure(.expired))
                 self.cancel()
                 self.error = .expired
             }
@@ -202,10 +203,13 @@ final class XProjectsAuthorization {
                     self.setReauthorizationRequired(false)
                     self.finishAttempt()
                     self.setReadingEnabled(true)
+                    self.browser.completeCallback(.success(()))
                 } catch {
                     guard let self, self.attemptID == id, !Task.isCancelled else { return }
+                    let failure = (error as? XProjectsAuthorizationError) ?? .connection
                     self.finishAttempt()
-                    self.error = (error as? XProjectsAuthorizationError) ?? .connection
+                    self.error = failure
+                    self.browser.completeCallback(.failure(failure))
                 }
             }
         }
@@ -232,5 +236,21 @@ final class XProjectsAuthorization {
         timeoutTask?.cancel()
         timeoutTask = nil
         isConnecting = false
+    }
+}
+
+/// Both Settings and the browser result describe the same authorization failure.
+extension XProjectsAuthorizationError {
+    var messageKey: String {
+        switch self {
+        case .configuration: "settings.services.xPlatform.enterClientID"
+        case .callbackUnavailable: "settings.services.xPlatform.callbackUnavailable"
+        case .expired: "settings.services.xPlatform.expired"
+        case .denied: "settings.services.xPlatform.denied"
+        case .storage: "settings.services.xPlatform.storageFailed"
+        case .revokeFailed: "settings.services.xPlatform.revokeFailed"
+        case .invalidCallback: "settings.services.xPlatform.invalidCallback"
+        case .connection: "settings.services.xPlatform.connectionFailed"
+        }
     }
 }

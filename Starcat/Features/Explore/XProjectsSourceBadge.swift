@@ -17,6 +17,7 @@ struct XProjectsMark: View {
 struct XProjectsSourceBadge: View {
     let context: XProjectsDetailContext
     @Environment(AppDependencies.self) private var dependencies
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @State private var isPresented = false
@@ -35,12 +36,16 @@ struct XProjectsSourceBadge: View {
             HStack(spacing: 4) {
                 XProjectsMark(pointSize: 12 * interfaceScale.multiplier)
                 Text(String(format: String.l10n("xProjects.sources.count"), locale: locale, context.sourceCount))
-                    .font(interfaceScale.font(.captionSmall))
+                    .font(interfaceScale.font(.captionSmall, weight: .semibold))
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.primary)
             .padding(.horizontal, 7)
             .frame(minHeight: 22)
-            .background(.secondary.opacity(0.10), in: Capsule())
+            .background(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.08), in: Capsule())
+            .overlay {
+                Capsule()
+                    .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.26 : 0.16), lineWidth: 1)
+            }
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
@@ -50,6 +55,7 @@ struct XProjectsSourceBadge: View {
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             sourceList
                 .appLocaleEnvironment()
+                .onExitCommand { isPresented = false }
                 .task(id: attempt) { await loadSources(for: attempt) }
         }
         .onChange(of: context) { isPresented = false }
@@ -57,12 +63,10 @@ struct XProjectsSourceBadge: View {
 
     private var sourceList: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 6) {
                 XProjectsMark(pointSize: 14 * interfaceScale.multiplier)
                 Text("xProjects.sources.title")
                     .font(interfaceScale.font(.panelTitle, weight: .semibold))
-                Spacer()
-                SheetCloseButton(action: { isPresented = false })
             }
             Divider()
             switch state {
@@ -79,8 +83,8 @@ struct XProjectsSourceBadge: View {
                 sourceRows(sources)
             }
         }
-        .padding(16)
-        .frame(width: 332 * interfaceScale.multiplier)
+        .padding(12)
+        .frame(width: 264 * interfaceScale.multiplier)
     }
 
     private func sourceRows(_ sources: [XProjectsSource]) -> some View {
@@ -92,6 +96,9 @@ struct XProjectsSourceBadge: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("@\(source.authorHandle)")
                                     .font(interfaceScale.font(.captionStrong))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                    .help(Text(verbatim: "@\(source.authorHandle)"))
                                 if let date = LinuxDoTimestampParser().parse(source.publishedAt) {
                                     Text(date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(locale)))
                                         .font(interfaceScale.font(.captionSmall))
@@ -100,7 +107,9 @@ struct XProjectsSourceBadge: View {
                             }
                             Spacer(minLength: 4)
                             Link("xProjects.sources.open", destination: url)
+                                .font(interfaceScale.font(.captionStrong))
                                 .lineLimit(1)
+                                .layoutPriority(1)
                         }
                         .frame(minHeight: 35)
                         if source.id != sources.last?.id { Divider() }

@@ -20,6 +20,11 @@ struct SettingsSectionHeader<Icon: View>: View {
     private let title: Text
     private let icon: Icon
 
+    init(_ titleKey: LocalizedStringKey, @ViewBuilder icon: () -> Icon) {
+        self.title = Text(titleKey)
+        self.icon = icon()
+    }
+
     /// 服务商等已有专属标识可直接复用，标题和图标列仍遵循统一设置页规格。
     init(verbatim title: String, @ViewBuilder icon: () -> Icon) {
         self.title = Text(verbatim: title)

@@ -87,7 +87,7 @@ python3 scripts/serve-x-fixture.py --host 127.0.0.1 --port 5017 --api-key starca
 | X-O1 | [x] | 从「关注账号 → 管理 X 连接…」进入「X 平台」。页内提供控制台入口、回调复制和 Client ID 输入。测试验证 PKCE、本机回调、取消和拒绝旧回调、换应用失败后保留原连接、按需续期、本机清理和撤销失败。 |
 | X-O2 | [x] | 添加只写名单，显式读取每账号最多 20 条帖子。验证旧缓存继续使用，证据与游标一起落盘，失败续读，暂停中途请求，以及账号保护后撤下该账号的证据。 |
 | X-O3 | [x] | CLI 和 MCP 查询仅用缓存。批量刷新默认预览，实际执行需要 `allow_x_api` 并返回任务。单账号刷新和更早帖子沿用相同额度确认。 |
-| X-O4 | [ ] | 在 Direct 的「X 平台 → 接入步骤」打开 X 控制台。登记 `http://127.0.0.1:51793/x-oauth-callback`，在 Starcat 粘贴自己的 Client ID，连接后检查浏览器返回、读帖开关和真实用量。 |
+| X-O4 | [x] | 2026-11-28，dong4j 在 Direct 验收真实授权与读帖。X 控制台接受 `http://127.0.0.1:51793/x-oauth-callback`，Starcat 连接后展示了来自公开账号的仓库和原帖。 |
 | X-O5 | [ ] | 真机核对深浅外观、键盘、Reduce Motion、长译文、关注弹层及设置定位。依据实际用量确认已缓存来源的复核周期。 |
 
 2026-11-28 定向测试共 81 项、9 个套件通过，覆盖授权、个人关注、目录、分页、设置、恢复出厂及实际 Go CLI／stdio MCP 回环。`make build-direct`、`make build-appstore` 均通过 Debug 构建和产物校验。公共能力静态检查通过 146 个工具、196 条登记。X 授权的 29 个新增 key 和服务名称的 7 个新增 key 均覆盖 17 种语言，人工译审待验收。
@@ -102,7 +102,11 @@ make test TEST_ARGS="-only-testing:StarcatTests/XProjectsAuthorizationTests \
 -only-testing:StarcatTests/StarcatMCPPublicCapabilityTests -only-testing:StarcatTests/AppDataResetServiceTests"
 ```
 
-直接读取真实帖子需要按设置页指引登记本机回调并填写个人 X 开发者应用的 Client ID。X 授权和读帖的自动化测试使用模拟的 X 响应，真实账号和 API 用量待 X-O4 验收。配置步骤见[真实数据验收](实现方案.md#真实数据验收)。
+直接读取真实帖子需要按设置页指引登记本机回调并填写个人 X 开发者应用的 Client ID。X-O4 已验证真实授权和读帖，X-O5 继续核对改版界面与实际 API 用量。配置步骤见[真实数据验收](实现方案.md#真实数据验收)。
+
+2026-11-28 界面收尾验证通过 88 项定向测试、10 个套件，以及 Direct 和 App Store 的 Debug 构建和产物校验。本机 HTTP 回环验证了无效 `state`、保存凭据后返回成功、拒绝授权和兑换失败。9 条新文案的 17 种语言已逐项核对两套构建产物，译文人工审核和新版界面实机验收待完成。
+
+CLI 与 MCP 暴露评估为不适用。设置指引、时间和原帖浮层属于界面调整，浏览器回调结果属于用户交互式授权。
 
 ### 三轮自审
 

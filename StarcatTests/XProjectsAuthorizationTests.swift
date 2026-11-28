@@ -123,34 +123,67 @@ struct XProjectsAuthorizationTests {
         #expect(reopened.status == .enabled)
     }
 
-    @Test func loopbackRejectsWrongStateAndReceivesBrowserCallback() async throws {
-        let attempt = try XProjectsOfficialAPI().beginAuthorization(clientID: "local-test")
+    @Test func loopbackReportsTheSavedAuthorizationOutcome() async throws {
+        let test = try StatusSetup()
         var opened: URL?
-        var result: Result<URL, XProjectsAuthorizationError>?
         let browser = XProjectsLoopbackAuthenticationSession {
             opened = $0
             return true
         }
-        defer { browser.cancel() }
-        try browser.start(attempt) { result = $0 }
-        for _ in 0..<100 where opened == nil && result == nil { try await Task.sleep(for: .milliseconds(5)) }
-        try #require(opened == attempt.authorizationURL)
-
+        let model = XProjectsAuthorization(api: test.api, browser: browser, keychain: test.keychain, defaults: test.defaults)
         let session = URLSession(configuration: .ephemeral)
-        defer { session.invalidateAndCancel() }
-        let wrongState = attempt.callback.appending(queryItems: [
-            URLQueryItem(name: "state", value: "wrong"), URLQueryItem(name: "code", value: "code")
-        ])
-        let (_, refused) = try await session.data(for: URLRequest(url: wrongState, timeoutInterval: 2))
-        #expect((refused as? HTTPURLResponse)?.statusCode == 400)
-        #expect(result == nil)
+        defer {
+            model.cancel()
+            session.invalidateAndCancel()
+            test.cleanup()
+        }
 
-        let callback = attempt.callback.appending(queryItems: [
-            URLQueryItem(name: "state", value: attempt.state), URLQueryItem(name: "code", value: "code")
+        func beginCallback(clientID: String, result: URLQueryItem) async throws -> URL {
+            opened = nil
+            model.connect(clientID: clientID)
+            for _ in 0..<100 where opened == nil && model.isConnecting { try await Task.sleep(for: .milliseconds(5)) }
+            let authorizationURL = try #require(opened)
+            let state = try #require(URLComponents(url: authorizationURL, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "state" })
+            return XProjectsOfficialAPI.callback.appending(queryItems: [state, result])
+        }
+
+        let code = URLQueryItem(name: "code", value: "fixture-browser-code")
+        await test.http.enqueue(AppEndpoints.XAPI.Paths.token, XHTTPFixture.tokenReply)
+        let granted = try await beginCallback(clientID: "local-test", result: code)
+        let wrongState = XProjectsOfficialAPI.callback.appending(queryItems: [
+            URLQueryItem(name: "state", value: "wrong"), code
         ])
-        let (_, accepted) = try await session.data(for: URLRequest(url: callback, timeoutInterval: 2))
-        #expect((accepted as? HTTPURLResponse)?.statusCode == 200)
-        #expect(try result?.get() == callback)
+        let (refusedBody, refused) = try await session.data(for: URLRequest(url: wrongState, timeoutInterval: 2))
+        #expect((refused as? HTTPURLResponse)?.statusCode == 400)
+        #expect(String(decoding: refusedBody, as: UTF8.self).contains("data-outcome=\"failure\""))
+        #expect(model.status == .connecting)
+        #expect(await test.http.requests.isEmpty)
+
+        let (successBody, success) = try await session.data(for: URLRequest(url: granted, timeoutInterval: 2))
+        let html = String(decoding: successBody, as: UTF8.self)
+        #expect((success as? HTTPURLResponse)?.statusCode == 200)
+        #expect((success as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") == "text/html; charset=utf-8")
+        #expect((success as? HTTPURLResponse)?.value(forHTTPHeaderField: "Cache-Control") == "no-store")
+        #expect(html.contains("data-outcome=\"success\""))
+        #expect(html.contains(String.l10n("settings.services.xPlatform.browserSuccess")))
+        #expect(!html.contains("fixture-browser-code") && !html.contains("fixture-access"))
+        #expect(model.status == .enabled)
+        #expect(try test.keychain.loadXProjectsCredential() != nil)
+
+        let denied = try await beginCallback(clientID: "replacement", result: .init(name: "error", value: "access_denied"))
+        let (deniedBody, _) = try await session.data(for: URLRequest(url: denied, timeoutInterval: 2))
+        #expect(String(decoding: deniedBody, as: UTF8.self).contains("data-outcome=\"failure\""))
+        #expect(model.error == .denied)
+        #expect(await test.http.requests.count == 1)
+
+        await test.http.enqueue(AppEndpoints.XAPI.Paths.token, .init(400, "{}"))
+        let rejected = try await beginCallback(clientID: "replacement", result: code)
+        let (rejectedBody, _) = try await session.data(for: URLRequest(url: rejected, timeoutInterval: 2))
+        #expect(String(decoding: rejectedBody, as: UTF8.self).contains("data-outcome=\"failure\""))
+        #expect(model.error == .connection)
+        #expect(model.clientID == "local-test" && model.status == .enabled)
+        #expect(await test.http.requests.count == 2)
     }
 
     @Test func refreshIsLazyAndRejectedGrantStaysPausedAfterReopen() async throws {
@@ -320,6 +353,8 @@ private final class XTestBrowser: XProjectsAuthorizationSession {
         authorizeURL = attempt.authorizationURL
         self.completion = completion
     }
+
+    func completeCallback(_ result: Result<Void, XProjectsAuthorizationError>) {}
 
     func cancel() { completion = nil }
 

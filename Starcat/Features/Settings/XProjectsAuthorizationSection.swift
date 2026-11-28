@@ -6,6 +6,7 @@ import SwiftUI
 
 struct XProjectsAuthorizationSection: View {
     private static let developerConsole = URL(string: "https://console.x.com")!
+    private static let website = URL(string: "https://starcat.ink")!
 
     let store: XProjectsStore
     let authorization: XProjectsAuthorization
@@ -50,9 +51,16 @@ struct XProjectsAuthorizationSection: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         } header: {
-            SettingsSectionHeader("settings.services.xPlatform.title", systemImage: "at")
+            SettingsSectionHeader("settings.services.xPlatform.title") {
+                XProjectsMark(pointSize: 13)
+            }
         } footer: {
-            Text("settings.services.xPlatform.personalUsage").font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("settings.services.xPlatform.personalUsage")
+                Text("settings.services.xPlatform.localStorage")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
         .confirmationDialog(
             "settings.services.xPlatform.disconnectTitle", isPresented: $confirmsDisconnect, titleVisibility: .visible
@@ -74,29 +82,33 @@ struct XProjectsAuthorizationSection: View {
 
     private var setupGuide: some View {
         DisclosureGroup(isExpanded: $showsSetup) {
-            VStack(alignment: .leading, spacing: 8) {
-                setupStep(1, "settings.services.xPlatform.setupApplication")
-                Link("settings.services.xPlatform.openConsole", destination: Self.developerConsole)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                setupStep(2, "settings.services.xPlatform.setupCallback")
-                HStack(spacing: 8) {
-                    Text(verbatim: XProjectsOfficialAPI.callback.absoluteString)
-                        .font(.caption.monospaced())
-                        .lineLimit(1)
-                        .textSelection(.enabled)
-                        .help(Text(verbatim: XProjectsOfficialAPI.callback.absoluteString))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    CopyFeedbackButton(providesContent: { XProjectsOfficialAPI.callback.absoluteString },
-                                       tooltip: "settings.services.xPlatform.copyCallback") { didCopy in
-                        Image(systemName: didCopy ? "checkmark.circle.fill" : "doc.on.doc")
-                            .font(SettingsIconMetrics.standardGlyph)
-                            .foregroundStyle(didCopy ? Color.green : Color.secondary)
-                            .frame(width: SettingsIconMetrics.actionFrameSize, height: SettingsIconMetrics.actionFrameSize)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel(Text("settings.services.xPlatform.copyCallback"))
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    setupStep(1, "settings.services.xPlatform.guideApp")
+                    Text(verbatim: "User authentication settings › Read · Native app")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Link("settings.services.xPlatform.openConsole", destination: Self.developerConsole)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                setupStep(3, "settings.services.xPlatform.setupClientID")
+                Divider()
+                VStack(alignment: .leading, spacing: 4) {
+                    setupStep(2, "settings.services.xPlatform.guideAddresses")
+                    callbackRow
+                    LabeledContent {
+                        Link(destination: Self.website) {
+                            Text(verbatim: Self.website.absoluteString)
+                                .font(.caption.monospaced())
+                        }
+                    } label: {
+                        Text(verbatim: "Website URL")
+                    }
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 4) {
+                    setupStep(3, "settings.services.xPlatform.guideClientID")
+                    Text(verbatim: "Keys & Tokens › OAuth 2.0 Client ID")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -106,11 +118,38 @@ struct XProjectsAuthorizationSection: View {
         .disclosureGroupStyle(SettingsDisclosureGroupStyle(accessibilityLabel: Text("settings.services.xPlatform.setupTitle")))
     }
 
+    private var callbackRow: some View {
+        let address = XProjectsOfficialAPI.callback.absoluteString
+        return LabeledContent {
+            HStack(spacing: 6) {
+                Text(verbatim: address)
+                    .font(.caption.monospaced())
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .help(Text(verbatim: address))
+                CopyFeedbackButton(providesContent: { address },
+                                   tooltip: "settings.services.xPlatform.copyCallback") { didCopy in
+                    Image(systemName: didCopy ? "checkmark.circle.fill" : "doc.on.doc")
+                        .font(SettingsIconMetrics.standardGlyph)
+                        .foregroundStyle(didCopy ? Color.green : Color.secondary)
+                        .frame(width: SettingsIconMetrics.actionFrameSize, height: SettingsIconMetrics.actionFrameSize)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text("settings.services.xPlatform.copyCallback"))
+            }
+        } label: {
+            Text(verbatim: "Callback URI")
+        }
+    }
+
     private func setupStep(_ number: Int, _ key: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(verbatim: "\(number).")
             Text(key).fixedSize(horizontal: false, vertical: true)
         }
+        .fontWeight(.semibold)
+        .foregroundStyle(.primary)
     }
 
     private var clientIDField: some View {
@@ -133,7 +172,7 @@ struct XProjectsAuthorizationSection: View {
                 if !reduceMotion { ProgressView().controlSize(.small).accessibilityHidden(true) }
             }
             if let error = authorization.error {
-                Label(error.labelKey, systemImage: "exclamationmark.circle")
+                Label(LocalizedStringKey(error.messageKey), systemImage: "exclamationmark.circle")
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(authorization.status.labelKey)
@@ -191,20 +230,6 @@ extension XProjectsAuthorization.Status {
         case .paused: "settings.services.xPlatform.paused"
         case .reauthorizationRequired: "settings.services.xPlatform.needsReauthorization"
         case .disconnecting: "settings.services.xPlatform.disconnecting"
-        }
-    }
-}
-
-private extension XProjectsAuthorizationError {
-    var labelKey: LocalizedStringKey {
-        switch self {
-        case .configuration: "settings.services.xPlatform.enterClientID"
-        case .callbackUnavailable: "settings.services.xPlatform.callbackUnavailable"
-        case .expired: "settings.services.xPlatform.expired"
-        case .denied: "settings.services.xPlatform.denied"
-        case .storage: "settings.services.xPlatform.storageFailed"
-        case .revokeFailed: "settings.services.xPlatform.revokeFailed"
-        case .connection, .invalidCallback: "settings.services.xPlatform.connectionFailed"
         }
     }
 }

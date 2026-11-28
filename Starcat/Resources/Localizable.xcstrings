@@ -706643,6 +706643,204 @@
         "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "無法啟動本機回呼。請檢查回呼連接埠是否已被占用，然後重試。" } }
       }
     },
+    "settings.services.xPlatform.guideApp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "X-App erstellen" } },
+        "en" : { "stringUnit" : { "state" : "needs_review", "value" : "Create an X app" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Crear una aplicación de X" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Créer une application X" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Buat aplikasi X" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Crea un’app per X" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "X アプリを作成" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "X 앱 만들기" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Maak een X-app" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Utwórz aplikację X" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Criar um aplicativo do X" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Создайте приложение X" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "X uygulaması oluşturun" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Створіть застосунок X" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Tạo ứng dụng X" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "创建 X 应用" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "建立 X 應用程式" } }
+      }
+    },
+    "settings.services.xPlatform.guideAddresses" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "URLs hinterlegen" } },
+        "en" : { "stringUnit" : { "state" : "needs_review", "value" : "Register URLs" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Registrar las URL" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Enregistrer les URL" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Daftarkan URL" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Registra gli URL" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "URL を登録" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "URL 등록" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Registreer de URL’s" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zarejestruj adresy URL" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Cadastrar os URLs" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Укажите URL" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "URL’leri kaydedin" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Зареєструйте URL-адреси" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Đăng ký các URL" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "填写地址" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "填寫網址" } }
+      }
+    },
+    "settings.services.xPlatform.guideClientID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Client ID kopieren und einfügen" } },
+        "en" : { "stringUnit" : { "state" : "needs_review", "value" : "Copy and paste the Client ID" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Copiar y pegar el Client ID" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Copier et coller le Client ID" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Salin dan tempel Client ID" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Copia e incolla il Client ID" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Client ID をコピーして貼り付け" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Client ID 복사 및 붙여넣기" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kopieer en plak de Client ID" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Skopiuj i wklej Client ID" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Copiar e colar o Client ID" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Скопируйте и вставьте Client ID" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Client ID’yi kopyalayıp yapıştırın" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Скопіюйте та вставте Client ID" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Sao chép và dán Client ID" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "复制并粘贴 Client ID" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "複製並貼上 Client ID" } }
+      }
+    },
+    "settings.services.xPlatform.localStorage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Deine X-Einstellungen und Zugangsdaten werden nur auf diesem Mac gespeichert." } },
+        "en" : { "stringUnit" : { "state" : "needs_review", "value" : "Your X setup and credentials are stored only on this Mac." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Tu configuración de X y tus credenciales solo se guardan en este Mac." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Vos réglages X et vos identifiants sont conservés uniquement sur ce Mac." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Konfigurasi X dan kredensial Anda hanya disimpan di Mac ini." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Le impostazioni di X e le credenziali sono salvate solo su questo Mac." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "X の設定と認証情報はこの Mac にのみ保存されます。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "X 연결 설정과 인증 정보는 이 Mac에만 저장됩니다." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Je X-instellingen en toegangsgegevens worden alleen op deze Mac opgeslagen." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Ustawienia X i dane uwierzytelniające są przechowywane tylko na tym Macu." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Suas configurações do X e credenciais são armazenadas apenas neste Mac." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Настройки подключения к X и учётные данные хранятся только на этом Mac." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "X ayarlarınız ve kimlik bilgileriniz yalnızca bu Mac’te saklanır." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Налаштування X та облікові дані зберігаються лише на цьому Mac." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Cấu hình X và thông tin xác thực chỉ được lưu trên máy Mac này." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "你的 X 接入配置和授权凭据仅保存在本机。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "你的 X 設定與授權憑證只儲存在這台 Mac。" } }
+      }
+    },
+    "settings.services.xPlatform.invalidCallback" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Der Autorisierungslink für X ist ungültig." } },
+        "en" : { "stringUnit" : { "state" : "needs_review", "value" : "The X authorization link is invalid." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "El enlace de autorización de X no es válido." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Le lien d’autorisation X est invalide." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Tautan otorisasi X tidak valid." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Il link di autorizzazione di X non è valido." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "X の認証リンクが無効です。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "X 인증 링크가 유효하지 않습니다." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "De autorisatielink voor X is ongeldig." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Link autoryzacyjny X jest nieprawidłowy." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "O link de autorização do X é inválido." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Ссылка авторизации X недействительна." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "X yetkilendirme bağlantısı geçersiz." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Посилання авторизації X недійсне." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Liên kết cấp quyền X không hợp lệ." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "X 授权链接无效。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "X 授權連結無效。" } }
+      }
+    },
+    "settings.services.xPlatform.browserSuccess" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "X-Konto verbunden" } },
+        "en" : { "stringUnit" : { "state" : "needs_review", "value" : "X account connected" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Cuenta de X conectada" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Compte X connecté" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Akun X terhubung" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Account X collegato" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "X アカウントを接続しました" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "X 계정 연결 완료" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "X-account verbonden" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Konto X zostało połączone" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Conta do X conectada" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Аккаунт X подключён" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "X hesabı bağlandı" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Обліковий запис X підключено" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Đã kết nối tài khoản X" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "X 账号已连接" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "X 帳號已連線" } }
+      }
+    },
+    "settings.services.xPlatform.browserFailure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Verbindung zu X fehlgeschlagen" } },
+        "en" : { "stringUnit" : { "state" : "needs_review", "value" : "X connection failed" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Error al conectar con X" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Échec de la connexion à X" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Gagal menghubungkan X" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Connessione a X non riuscita" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "X に接続できませんでした" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "X 계정 연결 실패" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Verbinding met X mislukt" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Nie udało się połączyć z X" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Falha ao conectar ao X" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Не удалось подключиться к X" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "X bağlantısı başarısız" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Не вдалося підключитися до X" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Không thể kết nối với X" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "X 连接失败" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "X 連線失敗" } }
+      }
+    },
+    "settings.services.xPlatform.browserReturn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Du kannst diesen Tab schließen und zu Starcat zurückkehren." } },
+        "en" : { "stringUnit" : { "state" : "needs_review", "value" : "You can close this tab and return to Starcat." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Puedes cerrar esta pestaña y volver a Starcat." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Vous pouvez fermer cet onglet et revenir à Starcat." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Anda dapat menutup tab ini dan kembali ke Starcat." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Puoi chiudere questa scheda e tornare a Starcat." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "このタブを閉じて Starcat に戻れます。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "이 탭을 닫고 Starcat으로 돌아가세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Je kunt dit tabblad sluiten en teruggaan naar Starcat." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Możesz zamknąć tę kartę i wrócić do Starcat." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Você pode fechar esta aba e voltar ao Starcat." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Можно закрыть эту вкладку и вернуться в Starcat." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bu sekmeyi kapatıp Starcat’e dönebilirsiniz." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Можете закрити цю вкладку та повернутися до Starcat." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Bạn có thể đóng thẻ này và quay lại Starcat." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "可以关闭此页面并返回 Starcat。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "你可以關閉此分頁並返回 Starcat。" } }
+      }
+    },
+    "settings.services.xPlatform.browserRetry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Kehre zu Starcat zurück und versuche es erneut." } },
+        "en" : { "stringUnit" : { "state" : "needs_review", "value" : "Return to Starcat to try again." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Vuelve a Starcat para intentarlo de nuevo." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Revenez à Starcat pour réessayer." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Kembali ke Starcat untuk mencoba lagi." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Torna a Starcat per riprovare." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Starcat に戻ってもう一度お試しください。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Starcat으로 돌아가 다시 시도하세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Ga terug naar Starcat om het opnieuw te proberen." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wróć do Starcat i spróbuj ponownie." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Volte ao Starcat para tentar novamente." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Вернитесь в Starcat и попробуйте снова." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Yeniden denemek için Starcat’e dönün." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Поверніться до Starcat і спробуйте ще раз." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Quay lại Starcat để thử lại." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "请返回 Starcat 重试。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "請返回 Starcat 重試。" } }
+      }
+    },
     "settings.services.xPlatform.returnFromBrowser" : {
       "extractionState" : "manual",
       "localizations" : {

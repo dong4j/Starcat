@@ -358,7 +358,7 @@ function drawNode(node, ctx, scale) {
   const hover = stars && !reduceMotion ? starHoverProgress(node.id, now) : 0;
   const hoveredStar = stars && (node.id === hoveredStarID || hover > 0);
   if (selectedStar) r = Math.max(r, 6 / scale);
-  r *= 1 + hover * 0.12;
+  r *= 1 + hover * 0.15;
   const emphasized = anchor || selectedStar || hoveredStar || node.id === selected ||
     highlightedNodes.has(node.id) || adjacentNodes.has(node.id);
   ctx.save();
@@ -1115,6 +1115,17 @@ const onError = () => post('error');
 window.addEventListener('error', onError);
 window.followGraph = {
   update,
+  // 全窗覆盖层由原生跟踪移动，再沿用 ForceGraph 的拾取与悬停过渡。
+  movePointer(location) {
+    if (destroyed || !isStarHistory()) return;
+    const canvas = container.querySelector('canvas');
+    if (!canvas) return;
+    const { left, top } = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, pointerType: 'mouse', isPrimary: true,
+      clientX: left + (location?.[0] ?? -1), clientY: top + (location?.[1] ?? -1)
+    }));
+  },
   destroy() {
     destroyed = true;
     starHistory = null;

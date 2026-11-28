@@ -173,23 +173,23 @@ test('star hover eases in and out, reverses from the current size and leaves pic
   assert.equal(width(first), firstWidth);
   replay.frame(60);
   const growing = width(first);
-  assert.ok(growing > firstWidth && growing < firstWidth * 1.12);
+  assert.ok(growing > firstWidth && growing < firstWidth * 1.15);
 
   hover(second);
   assert.equal(width(first), growing, 'moving directly between nodes does not snap the old size');
   replay.frame(75);
   assert.ok(width(first) > firstWidth && width(first) < growing);
-  assert.ok(width(second) > secondWidth && width(second) < secondWidth * 1.12);
+  assert.ok(width(second) > secondWidth && width(second) < secondWidth * 1.15);
   hover(first);
   replay.frame(150);
-  assert.equal(width(first), firstWidth * 1.12);
+  assert.equal(width(first), firstWidth * 1.15);
   assert.equal(width(second), secondWidth);
   replay.props.get('nodePointerAreaPaint')(first, '#123456', replay.canvasContext, 1);
   assert.equal(replay.calls.findLast(([name]) => name === 'arc')[3], first.radius);
 
   hover(null);
   replay.frame(75);
-  assert.ok(width(first) > firstWidth && width(first) < firstWidth * 1.12);
+  assert.ok(width(first) > firstWidth && width(first) < firstWidth * 1.15);
   replay.frame(75);
   assert.equal(width(first), firstWidth);
   assert.equal(replay.frames.size, 0);

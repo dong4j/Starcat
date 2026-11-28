@@ -67,7 +67,9 @@ struct FollowGraphWebView: NSViewRepresentable {
         configuration.websiteDataStore = .nonPersistent()
         configuration.setURLSchemeHandler(context.coordinator.avatars, forURLScheme: FollowGraphAvatarURL.scheme)
         configuration.userContentController.add(context.coordinator, name: "followGraph")
-        let web = WKWebView(frame: .zero, configuration: configuration)
+        let web: WKWebView = input?.kind == .stars
+            ? StarHistoryTrackingWebView(frame: .zero, configuration: configuration)
+            : WKWebView(frame: .zero, configuration: configuration)
         // 复用 README WebView 的透明底色策略，文档首次提交前不绘制 WebKit 默认白底。
         web.setValue(false, forKey: "drawsBackground")
         web.navigationDelegate = context.coordinator
@@ -280,6 +282,68 @@ struct FollowGraphWebView: NSViewRepresentable {
         }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             reportFailure()
+        }
+    }
+}
+
+/// 全窗覆盖层挂在 contentView 的外侧，WebKit 内部用 contentView 命中测试时会漏掉
+/// 鼠标移动。单独把星标图谱的移动坐标交回原画布命中流程，点击和拖动仍由 WebKit 处理。
+final class StarHistoryTrackingWebView: WKWebView {
+    private lazy var pointerTracking = NSTrackingArea(
+        rect: .zero,
+        options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+        owner: self,
+        userInfo: nil
+    )
+    private var pointerLocation: CGPoint?
+    private var sentLocation: CGPoint?
+    private var isSendingPointer = false
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if !trackingAreas.contains(pointerTracking) { addTrackingArea(pointerTracking) }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        mouseMoved(with: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let location = event.locationInWindow
+        let localPoint = convert(location, from: nil)
+        if bounds.contains(localPoint),
+           let container = window?.contentView?.superview,
+           let hit = container.hitTest(container.superview?.convert(location, from: nil) ?? location),
+           hit.isDescendant(of: self) {
+            pointerLocation = CGPoint(
+                x: localPoint.x - bounds.minX,
+                y: isFlipped ? localPoint.y - bounds.minY : bounds.maxY - localPoint.y
+            )
+        } else {
+            pointerLocation = nil
+        }
+        sendPointerIfNeeded()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        pointerLocation = nil
+        sendPointerIfNeeded()
+    }
+
+    /// 只保留一个在途调用，快速移动时用最新坐标替换等待中的位置。
+    private func sendPointerIfNeeded() {
+        guard window != nil, !isSendingPointer, sentLocation != pointerLocation else { return }
+        sentLocation = pointerLocation
+        isSendingPointer = true
+        let location = pointerLocation.map { [Double($0.x), Double($0.y)] } as Any? ?? NSNull()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = try? await callAsyncJavaScript(
+                "window.followGraph?.movePointer(location)",
+                arguments: ["location": location], in: nil, contentWorld: .page
+            )
+            isSendingPointer = false
+            sendPointerIfNeeded()
         }
     }
 }

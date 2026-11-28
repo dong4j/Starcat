@@ -337,7 +337,7 @@ struct RepoDetailInsightsHost<ReadmeContent: View>: View {
 enum RepoDetailOverlayLayout {
     static let verticalGap: CGFloat = 4
     static let minimumNotesDrawerWidth: CGFloat = 400
-    static let minimumStarHistoryDrawerWidth: CGFloat = 480
+    static let minimumStarHistoryDrawerWidth: CGFloat = 720
     static let minimumExposedStarGraphWidth: CGFloat = 120
 
     static func verticalInsets(topChromeInset: CGFloat, bottomChromeInset: CGFloat) -> EdgeInsets {
@@ -362,7 +362,7 @@ enum RepoDetailOverlayLayout {
         )
     }
 
-    /// 图谱详情默认占半屏，右边缘固定，最大宽度也给图谱留出交互空间。
+    /// 图谱详情默认从最小宽度打开，最大宽度给图谱留出交互空间。
     static func starHistoryDrawerWidth(
         windowWidth: CGFloat,
         preferredWidth: CGFloat?,
@@ -370,7 +370,7 @@ enum RepoDetailOverlayLayout {
     ) -> CGFloat {
         drawerWidth(
             availableWidth: max(0, windowWidth - minimumExposedStarGraphWidth),
-            preferredWidth: preferredWidth ?? windowWidth / 2,
+            preferredWidth: preferredWidth ?? minimumStarHistoryDrawerWidth,
             horizontalDrag: horizontalDrag,
             minimumWidth: minimumStarHistoryDrawerWidth
         )

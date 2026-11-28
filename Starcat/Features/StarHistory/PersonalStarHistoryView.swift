@@ -404,6 +404,9 @@ private struct StarHistoryDetailDrawer: View {
         .allowsHitTesting(repo != nil)
         .accessibilityHidden(repo == nil)
         .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.24), value: repo != nil)
+        .onChange(of: repo == nil) { _, isClosed in
+            if isClosed { preferredWidth = nil }
+        }
     }
 
     private func drawerWidth(drag: CGFloat) -> CGFloat {

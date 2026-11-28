@@ -68,27 +68,27 @@ struct RepoAIOverlayLayoutTests {
         ) == 320)
     }
 
-    @Test("星标详情默认半窗，拖到边缘时仍露出图谱")
+    @Test("星标详情从 720pt 开始，拖到边缘时仍露出图谱")
     func resizesStarHistoryDrawerFromLeadingEdge() {
         #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
-            windowWidth: 1200, preferredWidth: nil, horizontalDrag: 0
-        ) == 600)
+            windowWidth: 1600, preferredWidth: nil, horizontalDrag: 0
+        ) == 720)
         #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
-            windowWidth: 1200, preferredWidth: 600, horizontalDrag: -80
-        ) == 680)
+            windowWidth: 1600, preferredWidth: 720, horizontalDrag: -80
+        ) == 800)
         #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
-            windowWidth: 1200, preferredWidth: 600, horizontalDrag: -900
-        ) == 1080)
+            windowWidth: 1600, preferredWidth: 720, horizontalDrag: -900
+        ) == 1480)
         #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
-            windowWidth: 1200, preferredWidth: 600, horizontalDrag: 500
-        ) == 480)
+            windowWidth: 1600, preferredWidth: 900, horizontalDrag: 500
+        ) == 720)
     }
 
     @Test("窗口收窄时从实际显示的详情宽度起拖")
     func clampsStarHistoryDrawerToCurrentWindow() {
         #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
-            windowWidth: 800, preferredWidth: 900, horizontalDrag: 40
-        ) == 640)
+            windowWidth: 1440, preferredWidth: 1500, horizontalDrag: 40
+        ) == 1280)
         #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
             windowWidth: 550, preferredWidth: nil, horizontalDrag: 0
         ) == 430)

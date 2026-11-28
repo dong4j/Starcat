@@ -293,7 +293,8 @@ private struct DiscoveryReadmeContent: View {
                     translationVM: translationVM,
                     settings: settings
                 ) : nil,
-                starHistoryRepo: repo
+                starHistoryRepo: repo,
+                parentHandlesRepositoryTransition: true
             ) {
                 readmeVM.loadTrending(
                     owner: repo.owner,

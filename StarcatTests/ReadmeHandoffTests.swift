@@ -54,6 +54,22 @@ struct ReadmeHandoffTests {
         #expect(key(.error(message: "first")) == key(.error(message: "second")))
     }
 
+    @Test("探索详情退场后隐藏上一仓正文，同仓及其他入口保留自己的退场")
+    func parentRetirementAppliesOnlyToRepositoryChanges() {
+        #expect(ReadmeStateView.parentRetiredReadmeDocument(
+            enabled: true, retainedRepository: "public-owner/a", currentRepository: "public-owner/b"
+        ))
+        #expect(!ReadmeStateView.parentRetiredReadmeDocument(
+            enabled: true, retainedRepository: "public-owner/a", currentRepository: "public-owner/a"
+        ))
+        #expect(!ReadmeStateView.parentRetiredReadmeDocument(
+            enabled: true, retainedRepository: nil, currentRepository: "public-owner/b"
+        ))
+        #expect(!ReadmeStateView.parentRetiredReadmeDocument(
+            enabled: false, retainedRepository: "manage-a", currentRepository: "manage-b"
+        ))
+    }
+
     /// 与 View 使用同一构造入口，覆盖异步任务重启所需的范围、阶段及文档身份。
     private func key(_ state: ReadmeViewModel.LoadState, scope: String = "manage-A",
                      documentIdentity: String? = nil, isStateStale: Bool = false) -> ReadmeStateView.HandoffKey {

@@ -43,6 +43,8 @@ struct DiscoveryDetailView: View {
                     .detailContentTransition()
             }
         }
+        // 有选中项时只交接 Hero 内容和正文，整栏过渡仅用于进出空态。
+        .repositorySelectionAnimation(value: item != nil)
     }
 }
 
@@ -60,10 +62,9 @@ private struct DiscoveryScaffoldShell: View {
 
     @State private var presentation = DiscoveryDetailPresentation()
     @State private var readmeVM: ReadmeViewModel?
-    /// 来源说明和仓库使用同一份展示快照，旧页退场时不能提前换成下一仓库的证据。
+    /// 来源说明和仓库使用同一份展示快照，旧正文退场时仍显示自己的来源。
     @State private var displayedSupplementalHeader: AnyView?
-    @State private var displayedXProjectsSource: XProjectsDetailContext?
-    @State private var isContentVisible = false
+    @State private var isDetailBodyVisible = false
 
     private struct MetadataLoadKey: Equatable {
         let requestID: UUID?
@@ -78,28 +79,10 @@ private struct DiscoveryScaffoldShell: View {
         let metadataKey = MetadataLoadKey(
             requestID: presentation.metadataRequestID, scope: RepoDetailDatabaseScope(dependencies)
         )
-        Group {
-            if let displayRepo = presentation.repo, let readmeVM {
-                scaffold(for: displayRepo, readmeVM: readmeVM)
-                    .opacity(isContentVisible ? 1 : 0)
-                    .blur(radius: reduceMotion || isContentVisible ? 0 : 10)
-                    .allowsHitTesting(isContentVisible && displayRepo.id == item.repoID)
-                    .accessibilityHidden(!isContentVisible || displayRepo.id != item.repoID)
-                    .onAppear {
-                        // 首次挂载后再入场，避免 task 同帧写入仓库与可见态时被 SwiftUI 合并。
-                        withAnimation(contentAnimation) {
-                            isContentVisible = true
-                        }
-                    }
-            } else {
-                VStack(spacing: 16) {
-                    ListLoadingSkeleton(rowCount: 1, rowHeight: 110)
-                    ReadmeSkeletonView()
-                }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
+        let heroRepo = presentation.heroRepo(
+            for: item, requiresCompleteMetadata: requiresCompleteMetadata, registry: dependencies.starredRegistry
+        )
+        scaffold(for: heroRepo)
         // 同一仓库的 Awesome 缓存刷新只会改变 description / createdAt / updatedAt 等元数据，
         // repoID 不变；任务必须跟随完整快照，否则 @State 会继续展示刷新前的空字段。
         .task(id: item) {
@@ -129,7 +112,7 @@ private struct DiscoveryScaffoldShell: View {
         }
     }
 
-    private func scaffold(for repo: Repo, readmeVM: ReadmeViewModel) -> some View {
+    private func scaffold(for repo: Repo) -> some View {
         RepoDetailScaffold(
             repo: repo,
             viewData: RepoDetailViewData(
@@ -138,43 +121,62 @@ private struct DiscoveryScaffoldShell: View {
                 translation: repo.id != 0 ? ReadmeTranslationContext(fullName: repo.fullName) : nil,
                 backendHint: nil,
                 loadsMissingSubscriberCount: !requiresCompleteMetadata,
-                xProjectsSource: repo.id == item.repoID ? xProjectsSource : displayedXProjectsSource
+                xProjectsSource: xProjectsSource,
+                heroSelectionID: item.repoID
             ),
             starHelpKey: repo.isStarred ? "repo.unstar" : "repo.star",
             onStarTapped: { cleanupScope in
                 try await handleStarTapped(repo: repo, cleanupScope: cleanupScope)
             },
-            body: { onScrollReport in
-                VStack(spacing: 0) {
-                    if presentation.metadataFailed {
-                        HStack {
-                            Label("error.loadFailed", systemImage: "wifi.exclamationmark")
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Button("action.retry") {
-                                presentation.retryMetadata()
-                            }
-                        }
-                        .padding(16)
-                        .transition(.opacity)
-                        Divider()
-                    }
-                    // 当前仓库使用最新说明；切仓退场时才保留旧快照，避免反馈状态滞后。
-                    if let header = DiscoveryHeaderSnapshotPolicy.resolve(
-                        displayedID: repo.id,
-                        selectedID: item.repoID,
-                        current: supplementalHeader,
-                        snapshot: displayedSupplementalHeader
-                    ) {
-                        header
-                        Divider()
-                    }
-                    DiscoveryReadmeContent(repo: repo, onScrollReport: onScrollReport)
-                        .environment(readmeVM)
-                }
-                .animation(contentAnimation, value: presentation.metadataFailed)
-            }
+            body: detailBody
         )
+    }
+
+    @ViewBuilder
+    private func detailBody(onScrollReport: @escaping (RepoDetailScrollReport) -> Void) -> some View {
+        if let repo = presentation.repo, let readmeVM {
+            let isInteractive = isDetailBodyVisible && repo.id == item.repoID
+            VStack(spacing: 0) {
+                if presentation.metadataFailed {
+                    HStack {
+                        Label("error.loadFailed", systemImage: "wifi.exclamationmark")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("action.retry") {
+                            presentation.retryMetadata()
+                        }
+                    }
+                    .padding(16)
+                    .transition(.opacity)
+                    Divider()
+                }
+                // 来源说明跟随正在退场的 README，不能提前换成新仓库的说明。
+                if let header = DiscoveryHeaderSnapshotPolicy.resolve(
+                    displayedID: repo.id,
+                    selectedID: item.repoID,
+                    current: supplementalHeader,
+                    snapshot: displayedSupplementalHeader
+                ) {
+                    header
+                    Divider()
+                }
+                DiscoveryReadmeContent(repo: repo) { report in
+                    // 退场中的旧文档仍会上报滚动，不能用它折叠刚选中仓库的 Hero。
+                    if repo.id == item.repoID { onScrollReport(report) }
+                }
+                .environment(readmeVM)
+            }
+            .animation(contentAnimation, value: presentation.metadataFailed)
+            .opacity(isDetailBodyVisible ? 1 : 0)
+            .blur(radius: reduceMotion || isDetailBodyVisible ? 0 : 10)
+            .clipped()
+            .animation(contentAnimation, value: isDetailBodyVisible)
+            .allowsHitTesting(isInteractive)
+            .accessibilityHidden(!isInteractive)
+            .onAppear { isDetailBodyVisible = true }
+        } else {
+            ReadmeSkeletonView()
+        }
     }
 
     private func trailingActions(for repo: Repo) -> [RepoDetailAction] {
@@ -188,31 +190,26 @@ private struct DiscoveryScaffoldShell: View {
     private func resolveRepo() async {
         let isInitialPresentation = presentation.repo == nil
         if let displayRepo = presentation.repo, displayRepo.id != item.repoID {
-            // 完成回调仅控制视觉交接；快速连点取消的任务不能再发布旧仓库。
+            // Hero 已随选择开始交叉淡化；这里只等旧正文退场，才允许替换阅读器内容。
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 withAnimation(contentAnimation, completionCriteria: .removed) {
-                    isContentVisible = false
+                    isDetailBodyVisible = false
                 } completion: {
                     continuation.resume()
                 }
             }
         }
         guard !Task.isCancelled else { return }
-        // Hero 先使用当前行的真实快照；公共资料由另一 task 补齐，
-        // README 立即走自己的缓存 / 网络 / 文档 ready 链路，不能互相阻塞。
+        // 提交正文的仓库后，资料补齐与 README 的缓存、网络和文档就绪各自推进。
         presentation.present(
             item: item, requiresCompleteMetadata: requiresCompleteMetadata,
             registry: dependencies.starredRegistry
         )
         displayedSupplementalHeader = supplementalHeader
-        displayedXProjectsSource = xProjectsSource
         loadReadmeIfNeeded()
-        // 新页先展示元信息与真实加载状态，README 自身仍等当前文档 ready 才交出骨架。
-        // 同仓刷新不重播；A → B → A 打断退场时也要恢复仍保留的 A。
-        if !isInitialPresentation && !isContentVisible {
-            withAnimation(contentAnimation) {
-                isContentVisible = true
-            }
+        // README 等当前文档就绪才交出骨架。A → B → A 打断退场时恢复仍保留的正文。
+        if !isInitialPresentation {
+            isDetailBodyVisible = true
         }
     }
 

@@ -19,14 +19,14 @@
 //          if let project {
 //              WeeklyDetailScaffoldShell(project: project)
 //                  .id(project.id)              // ← 关键!外层挂 .id 让 shell 重建
-//                  .detailContentTransition()   // ← "轻轻落下"非对称 transition
+//                  .detailContentTransition()   // ← 新旧内容原位交叉模糊淡化
 //          } else {
 //              emptyState
 //                  .id("weekly-empty")
 //                  .detailContentTransition()
 //          }
 //      }
-//      .animation(.easeOut(duration: 0.4), value: weeklyAnimationKey)
+//      .repositorySelectionAnimation(value: weeklyAnimationKey)
 //
 //  **关键约束(写入注释作为永久记录)**:
 //
@@ -39,8 +39,7 @@
 //     state 变化 → 切换瞬切无动画。v3 挂 `.id(project.id)`(`WeeklyProject.id`
 //     等价于 `fullName`,与 trending 同款设计)→ shell 整体重建,@State 自动
 //     重置 → loadAll 入口同步推 fallback 让第二帧立即有内容 → 配合
-//     `.detailContentTransition()` insertion(opacity 0 + offset y:14)→
-//     "轻轻落下"动画稳定触发,**与 trending 完全同款**。
+//     `.detailContentTransition()`，让新旧仓库同步交接，与趋势共用切换曲线。
 //
 //  3. **D-27 ghosting 不会复活**:v1/v2 担心的"shell 重建但外层 @State 不重置"
 //     问题在 v3 不存在 —— @State 现在搬到 shell 内部,shell 重建时 @State 自然
@@ -62,8 +61,7 @@
 //
 //  本 view (WeeklyDetailView) 只负责:
 //  - **路由**:有 project → 装配 shell;无 project → 显示空态
-//  - **入场动画**:外层 ZStack + .id(project.id) + .detailContentTransition() +
-//    .animation(value:),让 shell 切换走"轻轻落下"
+//  - **入场动画**：外层 ZStack 保留离场的 shell，按选中项身份驱动交叉淡化。
 //
 
 import SwiftUI
@@ -72,17 +70,9 @@ struct WeeklyDetailView: View {
 
     let item: WeeklyFeedItem?
 
-    /// 2026-06-15:外层 0.4s easeOut 包裹的 detail transition 在「关闭应用内动画」
-    /// 时降级为瞬切(.detailContentTransition() 内部已按 reduceMotion 兜底为 .opacity,
-    /// 这里再守住 .animation 包裹时长 = 0)。
-    @Environment(\.starcatReduceMotion) private var reduceMotion
-
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let item {
-                // D-28 v3 关键:外层挂 .id(project.id) 让 shell 整体重建,
-                // @State displayRepo / readmeVM 自动重置 →
-                // 配合 .detailContentTransition() 触发"轻轻落下"动画(与 trending 同款)。
                 WeeklyDetailScaffoldShell(item: item)
                     .id(item.id)
                     .detailContentTransition()
@@ -92,10 +82,7 @@ struct WeeklyDetailView: View {
                     .detailContentTransition()
             }
         }
-        // 监听 project.id 变化,用 0.4s easeOut 包裹 shell removal + insertion,
-        // 让 .detailContentTransition() 的非对称 transition(insertion: opacity + offset y:14
-        // / removal: 仅 opacity)在 0.4s 内完成插值 — 视觉上"轻轻落下"。
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: item?.id ?? 0)
+        .repositorySelectionAnimation(value: item?.id ?? 0)
     }
 
     private var emptyState: some View {

@@ -23,6 +23,19 @@ extension View {
         modifier(DetailContentTransitionModifier())
     }
 
+    /// 趋势、周刊与探索 Hero 使用同一条切仓曲线，只由仓库选择变化触发。
+    func repositorySelectionAnimation<Value: Equatable>(value: Value) -> some View {
+        modifier(RepositorySelectionAnimation(value: value))
+    }
+}
+
+private struct RepositorySelectionAnimation<Value: Equatable>: ViewModifier {
+    let value: Value
+    @Environment(\.starcatReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: value)
+    }
 }
 
 /// 详情页 root 切换 transition 实现（私有,通过 `.detailContentTransition()`

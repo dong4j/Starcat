@@ -33,17 +33,6 @@ struct RepoDetailView: View {
     @Environment(HomeViewModel.self) private var viewModel
     // W4 B1：取消 star 需要的依赖
     @Environment(AppDependencies.self) private var dependencies
-    // D-28 修订（2026-06-11）：原 `@Environment(\.starcatReduceMotion) reduceMotion`
-    // 移除 —— 该开关唯一消费点 `private var detailContentTransition` 已抽到
-    // `Shared/Components/DetailContentTransition.swift` 共享 modifier,reduceMotion 由
-    // modifier 内部读取,本 view 不再需要持有该 environment。
-    //
-    // 2026-06-15 修订:为支持「关闭应用内动画」用户偏好,需要再消费 reduceMotion
-    // 给 line 154 的 `.animation(.easeOut(duration: 0.4), value: detailContentID)`
-    // 与 line 544 翻译按钮 hover 切图标的 0.15s 淡入做"关动画"兜底。modifier 那
-    // 一份不动(包内闭合,view 透明),这里独立持一份是 SwiftUI Environment 的
-    // 标准模式,view 之间不共享 @Environment 实例,各 view 按需读取无副作用。
-    @Environment(\.starcatReduceMotion) private var reduceMotion
     /// v1.4 修订 (2026-06-10)：trailingActions(.share/.ai) 加 isAuthenticated 守卫的依赖。
     /// Manage 场景业务上必须登录才能看到 repo 列表（HomeViewModel 从本地 starred_repos
     /// 拉数据,登出会清 token + StarredRegistry,但本地 starred_repos 表不清,理论上多账号
@@ -171,13 +160,7 @@ struct RepoDetailView: View {
         // 严格只看 `detailContentID`（Manage 分支固定为 "manage"，其它分支按内容计算），
         // 避免让 .animation 把详情页内部的状态变化（编辑标签、输入笔记、折叠 hero
         // 等）也吃进 implicit 动画，那会引起意外的全局 fade/move 副作用。
-        //
-        // duration 0.4s（21:44 从 0.28s 调大）：
-        // README WebView 启动有 100~200ms 白屏 → 加载 HTML → 渲染的延迟。
-        // 之前 0.28s 太快，transition 在 WebView 还没出内容时就结束了，肉眼几乎
-        // 看不见"轻轻落下"。0.4s 是经验值，比 README 首帧渲染稍慢一点，让用户
-        // 能明确感受到内容从上方滑入。
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: detailContentID)
+        .repositorySelectionAnimation(value: detailContentID)
     }
 
     /// 智能集合首页守卫：home 只承载集合入口总览，不显示 repo / trending 详情。
@@ -199,12 +182,6 @@ struct RepoDetailView: View {
         if viewModel.selection.isSmartCollectionDetailContext { return "smart-collection-panel-\(viewModel.selection.id)" }
         return "empty"
     }
-
-    // D-28 修订（2026-06-11）：原 `private var detailContentTransition` 已抽到
-    // `Shared/Components/DetailContentTransition.swift` 暴露成 `.detailContentTransition()`
-    // modifier,4 详情页（manage / trending / activity / weekly）共享同一份非对称 transition
-    // 配置(insertion: opacity + offset y:14 / removal: opacity / reduceMotion 兜底)。
-    // 详细设计见共享文件文件头注释段。
 
     // R-01 §3.2.3：performUnstar / errorAlertBinding 已迁移到 StarActionService 单点维护
     // （RepoDetailView 不再持有 unstar 业务逻辑）。
@@ -373,7 +350,7 @@ struct ReadmeStateView: View {
     /// 非 Manage README 详情页传入 repo 后，自动复用 Star History 加载与底部兜底。
     /// nil 表示调用方自行提供 `starHistoryRenderState` / `onApproachingBottom`。
     let starHistoryRepo: Repo?
-    /// 外层先完成整页退场的场景，切仓后不能再次展示旧 README。
+    /// 外层负责正文退场时，切仓后不能再次展示旧 README。
     let parentHandlesRepositoryTransition: Bool
     let onRetry: @MainActor @Sendable () -> Void
     /// 未登录用户点击"登录"按钮时的回调
@@ -611,7 +588,7 @@ struct ReadmeStateView: View {
         "\(refreshCommandIdentity)|database:\(dependencies.databaseScopeRevision)"
     }
 
-    /// 外层已经完成整页退场；仅在仓库变化时跳过正文的重复退场，同仓文档切换仍由阅读器负责。
+    /// 外层已完成正文退场。仅在仓库变化时跳过重复退场，同仓文档切换仍由阅读器负责。
     private var parentRetiredReadmeDocument: Bool {
         Self.parentRetiredReadmeDocument(
             enabled: parentHandlesRepositoryTransition,
@@ -657,7 +634,7 @@ struct ReadmeStateView: View {
     /// HTML 到达后仅等当前 documentID 的正文 DOM 与布局就绪，不等媒体；取消的任务不得发布旧快照。
     private func handOffReadmeDocument() async {
         if parentRetiredReadmeDocument {
-            // 父级入场和 task 重启可能发生在同一帧，必须先无动画遮住已退场的旧正文。
+            // 父级正文入场和 task 重启可能在同一帧，必须先无动画遮住已退场的旧 README。
             var transaction = Transaction(animation: nil)
             transaction.disablesAnimations = true
             withTransaction(transaction) {

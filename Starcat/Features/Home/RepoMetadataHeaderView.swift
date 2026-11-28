@@ -73,6 +73,7 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
     let openIssuesCount: Int?
     let onIssuesTapped: (() -> Void)?
     let xProjectsSource: XProjectsDetailContext?
+    let selectionID: Int64?
     private let trailingActions: TrailingActions
 
     /// OpenSSF 与 Repo Health 都放在 `full_name` 同行。
@@ -102,6 +103,7 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
         openIssuesCount: Int? = nil,
         onIssuesTapped: (() -> Void)? = nil,
         xProjectsSource: XProjectsDetailContext? = nil,
+        selectionID: Int64? = nil,
         onStarTapped: @escaping () async throws -> Void,
         @ViewBuilder trailingActions: () -> TrailingActions
     ) {
@@ -117,28 +119,24 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
         self.openIssuesCount = openIssuesCount
         self.onIssuesTapped = onIssuesTapped
         self.xProjectsSource = xProjectsSource
+        self.selectionID = selectionID
         self.onStarTapped = onStarTapped
         self.trailingActions = trailingActions()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            descriptionSection
-            VStack(alignment: .leading, spacing: 8) {
-                statsSection
-                if let onLanguageTapped {
-                    RepositoryLanguageDistributionBar(
-                        repo: repo,
-                        service: RepositoryLanguageService(
-                            apiClient: dependencies.apiClient,
-                            cache: dependencies.repositoryInsightsCache
-                        ),
-                        onLanguageTapped: onLanguageTapped
-                    )
+        Group {
+            if let selectionID {
+                // 只交接仓库字段，保留外层面板的测高、折叠、弹窗及 owner 查询。
+                ZStack(alignment: .topLeading) {
+                    headerContent
+                        .id(selectionID)
+                        .detailContentTransition()
                 }
+                .repositorySelectionAnimation(value: selectionID)
+            } else {
+                headerContent.stableDetailTransition(value: repo.fullName)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 24)
         .padding(.top, 16)
@@ -164,6 +162,27 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
         }
         .task(id: repo.owner) {
             await loadOwnerFollowing(owner: repo.owner)
+        }
+    }
+
+    private var headerContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            descriptionSection
+            VStack(alignment: .leading, spacing: 8) {
+                statsSection
+                if let onLanguageTapped {
+                    RepositoryLanguageDistributionBar(
+                        repo: repo,
+                        service: RepositoryLanguageService(
+                            apiClient: dependencies.apiClient,
+                            cache: dependencies.repositoryInsightsCache
+                        ),
+                        onLanguageTapped: onLanguageTapped
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

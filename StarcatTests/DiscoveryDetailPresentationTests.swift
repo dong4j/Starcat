@@ -13,6 +13,37 @@ import Testing
 @Suite("Discovery detail presentation")
 @MainActor
 struct DiscoveryDetailPresentationTests {
+    @Test("切仓当帧 Hero 跟随选择，正文退场及快速回切保留各自快照")
+    func heroFollowsSelectionBeforeReadmeRetires() async throws {
+        let model = DiscoveryDetailPresentation()
+        let registry = StarredRegistry()
+        let first = recommendation(1)
+        let second = recommendation(2)
+        let third = recommendation(3)
+
+        #expect(model.heroRepo(for: first, requiresCompleteMetadata: false, registry: registry).id == first.repoID)
+        #expect(model.repo == nil)
+        model.present(item: first, requiresCompleteMetadata: true, registry: registry)
+        let firstRequest = try #require(model.metadataRequestID)
+        var enriched = first.toEphemeralRepo(isStarred: false)
+        enriched.openIssuesCount = 8
+        await model.resolveMetadata(requestID: firstRequest, registry: registry) { enriched }
+
+        let nextHero = model.heroRepo(for: second, requiresCompleteMetadata: true, registry: registry)
+        #expect(nextHero.fullName == second.fullName)
+        #expect(nextHero.openIssuesCount == nil)
+        let thirdHero = model.heroRepo(for: third, requiresCompleteMetadata: false, registry: registry)
+        #expect(thirdHero.id == third.repoID)
+        #expect(thirdHero.openIssuesCount == third.openIssues)
+        #expect(model.heroRepo(for: first, requiresCompleteMetadata: true, registry: registry) == enriched)
+        #expect(model.repo == enriched)
+        #expect(model.metadataRequestID == firstRequest)
+
+        model.present(item: second, requiresCompleteMetadata: true, registry: registry)
+        #expect(model.repo == nextHero)
+        #expect(model.metadataRequestID != firstRequest)
+    }
+
     @Test("慢资料请求期间立即保留当前 Hero，缺失计数和日期不是伪造零值")
     func snapshotRemainsVisibleWhileMetadataIsPending() async throws {
         let model = DiscoveryDetailPresentation()

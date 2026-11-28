@@ -507,7 +507,8 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
                 language: repo.language,
                 fallback: fallbackAccentColor
             ),
-            opacity: 1 - metadataPanelCollapseProgress
+            opacity: 1 - metadataPanelCollapseProgress,
+            selectionID: viewData.heroSelectionID
         )
         // 切仓直接更新现有视图，避免入场位移让 Hero 在加载时上下抖动。
         // 保持 Scaffold / Notes / Tags / WKWebView 的结构身份，首帧统计仍在让出执行权后记录。
@@ -903,12 +904,11 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
                     openIssuesCount: repoIssuesVM?.openCount ?? repo.openIssuesCount,
                     onIssuesTapped: issuesEntryAction,
                     xProjectsSource: viewData.xProjectsSource,
+                    selectionID: viewData.heroSelectionID,
                     onStarTapped: handleStarTapped
                 ) {
                     trailingActionsView
                 }
-                // 标题内部也有按 repo 加载的统计任务，淡化时保留其身份，避免重复挂载。
-                .stableDetailTransition(value: repo.fullName)
                 .background(WorkspaceSceneWindowReader(reference: workspaceWindow, minimumContentSize: nil))
                 heroExtension_()
                 // v1.5（2026-06-10）：RepoLocalSections 内置渲染,跟随面板整段折叠。

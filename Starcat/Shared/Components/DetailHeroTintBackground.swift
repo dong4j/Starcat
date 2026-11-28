@@ -69,9 +69,10 @@ struct DetailHeroTintBackground: View {
 extension View {
 
     /// 详情根节点顶部 accent 光晕（透明 toolbar 前提下延伸到标题栏）。
-    func detailHeroTintBackground(tint: Color, opacity: CGFloat = 1) -> some View {
+    func detailHeroTintBackground(tint: Color, opacity: CGFloat = 1, selectionID: Int64? = nil) -> some View {
         background(alignment: .top) {
             DetailHeroTintBackground(tint: tint, overallOpacity: opacity)
+                .repositorySelectionAnimation(value: selectionID)
         }
     }
 }

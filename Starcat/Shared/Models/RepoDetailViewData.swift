@@ -293,6 +293,8 @@ struct RepoDetailViewData {
     /// 宿主已负责请求完整资料时，详情头只消费结果，避免重复调用 GitHub。
     let loadsMissingSubscriberCount: Bool
     let xProjectsSource: XProjectsDetailContext?
+    /// 稳定宿主可单独交接 Hero 内容。已在外层切换整个详情的场景沿用外层过渡。
+    let heroSelectionID: Int64?
 
     init(
         hero: RepoDetailHero,
@@ -301,7 +303,8 @@ struct RepoDetailViewData {
         backendHint: StarcatRepoCardDTO? = nil,
         headerSourceBadge: RepoDetailHeaderSourceBadge? = nil,
         loadsMissingSubscriberCount: Bool = true,
-        xProjectsSource: XProjectsDetailContext? = nil
+        xProjectsSource: XProjectsDetailContext? = nil,
+        heroSelectionID: Int64? = nil
     ) {
         self.hero = hero
         self.trailingActions = trailingActions
@@ -310,6 +313,7 @@ struct RepoDetailViewData {
         self.headerSourceBadge = headerSourceBadge
         self.loadsMissingSubscriberCount = loadsMissingSubscriberCount
         self.xProjectsSource = xProjectsSource
+        self.heroSelectionID = heroSelectionID
     }
 }
 

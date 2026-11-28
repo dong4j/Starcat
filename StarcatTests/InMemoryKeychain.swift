@@ -58,6 +58,18 @@ final class InMemoryKeychain: KeychainManaging, @unchecked Sendable {
         setValue(nil, forKey: "github_app_user_credential")
     }
 
+    func storeXProjectsCredential(_ credentialJSON: String) throws {
+        setValue(credentialJSON, forKey: "x_projects_user_credential")
+    }
+
+    func loadXProjectsCredential() throws -> String? {
+        value(forKey: "x_projects_user_credential")
+    }
+
+    func deleteXProjectsCredential() throws {
+        setValue(nil, forKey: "x_projects_user_credential")
+    }
+
     // MARK: - AI Key（兼容老接口 + provider-keyed 接口）
 
     func storeAIKey(_ key: String) throws {

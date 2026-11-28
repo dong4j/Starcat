@@ -23,6 +23,7 @@ struct XProjectsSummary: Equatable, Sendable {
     let metadata: XProjectsCatalogMetadata
     let accounts: [XProjectsAccount]
     let languages: [String]
+    let timelines: [String: XProjectsTimelineProgress]
 }
 
 struct XProjectsQuery: Hashable, Sendable {
@@ -97,6 +98,9 @@ struct XProjectsSQLiteCache {
                 );
                 """)
         }
+        migrator.registerMigration("v2-x-projects-timelines") { db in
+            try db.execute(sql: "CREATE TABLE timelines (provider TEXT PRIMARY KEY, body BLOB NOT NULL)")
+        }
         try migrator.migrate(reader)
     }
 
@@ -114,7 +118,9 @@ struct XProjectsSQLiteCache {
                 SELECT DISTINCT language FROM repos WHERE provider = ? AND language IS NOT NULL
                 ORDER BY language COLLATE NOCASE, language
                 """, arguments: [providerID])
-            return XProjectsSummary(metadata: metadata, accounts: accounts, languages: languages)
+            let timelines = try Data.fetchOne(db, sql: "SELECT body FROM timelines WHERE provider = ?", arguments: [providerID])
+            let progress = try timelines.map { try JSONDecoder().decode([String: XProjectsTimelineProgress].self, from: $0) } ?? [:]
+            return XProjectsSummary(metadata: metadata, accounts: accounts, languages: languages, timelines: progress)
         }
     }
 
@@ -167,9 +173,10 @@ struct XProjectsSQLiteCache {
         }
     }
 
-    /// Personal collection has full evidence at publication time, so detail lists are offline-ready in the same transaction.
+    /// Personal collection has full evidence at publication time. Cursors advance with the evidence
+    /// in the same transaction, so a crash or failed write cannot skip a page.
     func replace(_ catalog: XProjectsCatalog, providerID: String, etag: String?, checkedAt: Date,
-                 localSources: [XProjectsSource]? = nil) throws {
+                 localSources: [XProjectsSource]? = nil, timelines: [String: XProjectsTimelineProgress]? = nil) throws {
         try catalog.validate()
         let counts = Dictionary(grouping: catalog.evidenceIndex, by: \.repoID).mapValues(\.count)
         let timestamp = LinuxDoTimestampParser()
@@ -215,6 +222,9 @@ struct XProjectsSQLiteCache {
             }
             try db.execute(sql: "INSERT OR REPLACE INTO snapshots VALUES (?, ?, ?, ?, ?, ?)",
                            arguments: [providerID, catalog.revision, catalog.generatedAt, checkedAt.timeIntervalSince1970, etag, catalog.total])
+            if let timelines {
+                try db.execute(sql: "INSERT OR REPLACE INTO timelines VALUES (?, ?)", arguments: [providerID, try encoder.encode(timelines)])
+            }
         }
     }
 

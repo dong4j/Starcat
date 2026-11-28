@@ -85,7 +85,7 @@ final class StarcatMCPPublicFacade {
             if let dependencies, ["refresh_x_projects_catalog", "update_x_projects_following"].contains(name) {
                 try StarcatMCPAccess.requireWrite(dependencies.settings)
             }
-            return try await xProjects.call(name, arguments: arguments)
+            return try await xProjects.call(name, arguments: arguments, tasks: tasks)
         default: break
         }
         guard let app = dependencies else { throw StarcatMCPError.unsupported("App services are unavailable.") }

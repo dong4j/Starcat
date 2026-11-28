@@ -165,8 +165,41 @@ enum XProjectsCacheError: Error, Equatable {
 }
 
 /// Personal following is local to the Mac. These outcomes keep absent accounts and transient failures distinct.
-enum XProjectsFollowingError: String, Error, Sendable {
-    case invalidHandle, duplicate, notFollowed, noAccounts, busy, notFound, protected, rateLimited, unavailable
+enum XProjectsFollowingError: Error, Equatable, Sendable {
+    case invalidHandle, duplicate, notFollowed, noAccounts, busy, notFound, protected, unavailable
+    case authorizationRequired, paused, quota, noOlderPosts
+    case rateLimited(retryAt: Date?)
+
+    var code: String {
+        switch self {
+        case .invalidHandle: "invalidHandle"
+        case .duplicate: "duplicate"
+        case .notFollowed: "notFollowed"
+        case .noAccounts: "noAccounts"
+        case .busy: "busy"
+        case .notFound: "notFound"
+        case .protected: "protected"
+        case .unavailable: "unavailable"
+        case .authorizationRequired: "authorizationRequired"
+        case .paused: "paused"
+        case .quota: "quota"
+        case .noOlderPosts: "noOlderPosts"
+        case .rateLimited: "rateLimited"
+        }
+    }
+
+    var retryAt: Date? {
+        if case .rateLimited(let date) = self { return date }
+        return nil
+    }
+
+    /// A rejected grant or app-wide spending limit applies to the rest of this explicit batch.
+    var stopsBatch: Bool {
+        switch self {
+        case .authorizationRequired, .paused, .quota, .rateLimited: true
+        default: false
+        }
+    }
 }
 
 struct XProjectsPersonalContents: Sendable {
@@ -178,6 +211,50 @@ struct XProjectsPersonalContents: Sendable {
 struct XProjectsFollowingUpdate: Sendable {
     let summary: XProjectsSummary?
     let failures: [String: XProjectsFollowingError]
+}
+
+enum XProjectsTimelineDirection: Equatable, Sendable {
+    case latest, older
+}
+
+/// The first page splits into history and latest. A new high-water mark is only committed after
+/// all pages in its latest interval are read, so a failure cannot skip an unread batch of posts.
+struct XProjectsTimelineProgress: Codable, Equatable, Sendable {
+    let accountID: String
+    var didReadFirstPage = false
+    var latestID: String?
+    var latestCursor: String?
+    var pendingNewestID: String?
+    var historyCursor: String?
+    var lastBatchHadProjects = false
+
+    mutating func advance(_ direction: XProjectsTimelineDirection, postIDs: [String], nextToken: String?, foundProjects: Bool) {
+        lastBatchHadProjects = foundProjects
+        let newest = postIDs.compactMap(UInt64.init).max().map(String.init)
+        switch direction {
+        case .older:
+            historyCursor = nextToken
+        case .latest:
+            if !didReadFirstPage {
+                didReadFirstPage = true
+                latestID = newest
+                historyCursor = nextToken
+            } else {
+                if pendingNewestID == nil { pendingNewestID = newest }
+                latestCursor = nextToken
+                if nextToken == nil {
+                    latestID = pendingNewestID ?? latestID
+                    pendingNewestID = nil
+                }
+            }
+        }
+    }
+}
+
+struct XProjectsCollectedPage: Sendable {
+    let contents: XProjectsPersonalContents
+    let progress: XProjectsTimelineProgress
+    let postIDs: Set<String>
 }
 
 struct XProjectsHTTPResult<Value: Sendable>: Sendable {

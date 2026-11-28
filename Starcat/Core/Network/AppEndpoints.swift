@@ -623,6 +623,25 @@ enum AppEndpoints {
         }
     }
 
+    /// X 官方本机授权与读帖使用固定域名，避免将用户令牌发送到自定义服务。
+    enum XAPI {
+        static let baseURL = URL(string: "https://api.x.com")!
+        static let authorizationURL = URL(string: "https://x.com/i/oauth2/authorize")!
+
+        enum Paths {
+            static let token = "/2/oauth2/token"
+            static let revoke = "/2/oauth2/revoke"
+            static let userLookupRoot = "/2/users/by/username/"
+
+            static func userByUsername(_ handle: String) -> String { "\(userLookupRoot)\(handle)" }
+            static func userPosts(_ id: String) -> String { "/2/users/\(id)/tweets" }
+        }
+
+        static func url(_ path: String) -> URL {
+            appendPath(path, to: baseURL)
+        }
+    }
+
     /// 编辑周报与 Weekly 独立配置，正式环境共用聚合 host，用服务头分流
     enum AIEvents {
         static let productionURL = StarcatGatewayRouting.aggregatedProductionURL

@@ -1636,10 +1636,13 @@ final class AppDependencies {
         let discoveryRepo = DiscoveryRepository(api: discoveryAPIInstance, database: db)
         self.discoveryRepository = discoveryRepo
         self.linuxDoStore = LinuxDoStore(repository: LinuxDoRepository(api: discoveryAPIInstance))
-        let xProfileCollector = XProjectsPublicCollector(github: api)
+        let xAPI = XProjectsOfficialAPI(clientID: Bundle.main.object(forInfoDictionaryKey: "STARCAT_X_OAUTH_CLIENT_ID") as? String ?? "")
+        let xAuthorization = XProjectsAuthorization(api: xAPI)
+        let xCollector = XProjectsCollector(github: api, authorization: xAuthorization)
         self.xProjectsStore = XProjectsStore(
             repository: XProjectsRepository(api: discoveryAPIInstance),
-            following: XProjectsRepository(following: xProfileCollector.collect)
+            following: XProjectsRepository(following: xCollector.collect),
+            authorization: xAuthorization
         )
         self.exploreCatalogStore = ExploreCatalogStore(repository: discoveryRepo)
         let awesomeRepository = AwesomeRepository(api: discoveryAPIInstance, database: db)
@@ -2240,6 +2243,7 @@ final class AppDependencies {
                 await self.dailyRecommendationPreparation.suspendAndWait()
                 try await self.dailyRecommendationStore.clearForFactoryReset(accountID: target.userID)
                 try await self.dailyRecommendationExplanationStore.clearForFactoryReset(accountID: target.userID)
+                self.xProjectsStore.prepareForLocalReset()
             },
             releaseCurrentSession: { [authSession] in
                 await authSession.signOut()

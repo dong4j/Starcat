@@ -21,6 +21,7 @@
 import SwiftUI
 
 struct ServicesSettingsTab: View {
+    static let xPlatformTarget = "services.xPlatform"
 
     /// Better Stack 公开状态页；非 REST 端点，就近常量（见 AppEndpoints.swift 文件头约定）。
     private static let serviceStatusPageURL = URL(string: "https://starcat.betteruptime.com/")!
@@ -59,6 +60,16 @@ struct ServicesSettingsTab: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            serviceForm
+                .onReceive(NotificationCenter.default.publisher(for: .starcatJumpToSettingsTab)) { note in
+                    guard note.object as? String == Self.xPlatformTarget else { return }
+                    DispatchQueue.main.async { proxy.scrollTo(Self.xPlatformTarget, anchor: .top) }
+                }
+        }
+    }
+
+    private var serviceForm: some View {
         Form {
             SettingsPageIntroduction(
                 title: "settings.navigation.item.customServices",
@@ -83,6 +94,10 @@ struct ServicesSettingsTab: View {
 
             ForEach(ThirdPartyService.allCases) { service in
                 serviceSection(for: service)
+                if service == .discovery, let authorization = dependencies.xProjectsStore.authorization {
+                    XProjectsAuthorizationSection(store: dependencies.xProjectsStore, authorization: authorization)
+                        .id(Self.xPlatformTarget)
+                }
             }
         }
         .formStyle(.grouped)

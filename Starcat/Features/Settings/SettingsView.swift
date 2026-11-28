@@ -702,6 +702,8 @@ struct SettingsView: View {
                                keywords: ["model context protocol", "server", "端口", "隐私"]),
             SettingsSearchItem("services", titleKey: "settings.navigation.item.customServices", tab: .services,
                                keywords: ["自定义服务", "自托管", "trending", "weekly", "api", "endpoint", "状态"]),
+            SettingsSearchItem(ServicesSettingsTab.xPlatformTarget, titleKey: "settings.services.xPlatform.title", tab: .services,
+                               target: ServicesSettingsTab.xPlatformTarget, keywords: ["x", "twitter", "oauth"]),
             SettingsSearchItem("browserExtensions", titleKey: "settings.navigation.item.browserExtensions", tab: .browserExtensions,
                                keywords: ["浏览器", "chrome", "safari", "extension", "plugin", "本地 api"]),
             SettingsSearchItem("integrations.agentRuntime", titleKey: "settings.integration.agentRuntime.title",
@@ -787,6 +789,8 @@ struct SettingsView: View {
             return SettingsLocation(tab: .mcp)
         case "services":
             return SettingsLocation(tab: .services)
+        case ServicesSettingsTab.xPlatformTarget:
+            return SettingsLocation(tab: .services, target: target)
         case "integrations", "integrations.localAPIKey", "integrations.browserPlugin":
             return SettingsLocation(tab: .browserExtensions, target: target == "integrations" ? nil : target)
         case "integrations.agentRuntime", "integrations.codebaseMemory":
@@ -840,7 +844,8 @@ struct SettingsView: View {
             case "ai.repoContext":
                 NotificationCenter.default.post(name: .starcatJumpToAIRepoContextSection, object: nil)
             case "integrations.agentRuntime", "integrations.localAPIKey", "integrations.browserPlugin",
-                 "integrations.externalSearch", "ai.externalSearch", "integrations.codebaseMemory":
+                 "integrations.externalSearch", "ai.externalSearch", "integrations.codebaseMemory",
+                 ServicesSettingsTab.xPlatformTarget:
                 isRedispatchingSettingsJump = true
                 NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: target)
                 isRedispatchingSettingsJump = false

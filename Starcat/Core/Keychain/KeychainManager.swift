@@ -52,6 +52,9 @@ protocol KeychainManaging: Sendable {
     func storeProjectAccessCredential(_ credentialJSON: String) throws
     func loadProjectAccessCredential() throws -> String?
     func deleteProjectAccessCredential() throws
+    func storeXProjectsCredential(_ credentialJSON: String) throws
+    func loadXProjectsCredential() throws -> String?
+    func deleteXProjectsCredential() throws
 
     func storeAIKey(_ key: String) throws
     func loadAIKey() throws -> String?
@@ -90,6 +93,7 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
         /// GitHub App user token 与现有 OAuth token 必须物理分 account 保存，
         /// 避免项目授权撤销或刷新失败触发现有登录自动登出。
         static let projectAccessCredential = "github_app_user_credential"
+        static let xProjectsCredential = "x_projects_user_credential"
         static let aiKey = "ai_api_key"
         static let selfCheck = "self_check_canary"
         static func aiKey(providerID: String) -> String {
@@ -282,6 +286,19 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
     func deleteProjectAccessCredential() throws {
         try setValue(nil, forAccount: Account.projectAccessCredential)
         AppLog.keychain.info("Project access credential removed")
+    }
+
+    /// The X grant is stored independently so revocation cannot affect GitHub or custom service keys.
+    func storeXProjectsCredential(_ credentialJSON: String) throws {
+        try setValue(credentialJSON, forAccount: Account.xProjectsCredential)
+    }
+
+    func loadXProjectsCredential() throws -> String? {
+        value(forAccount: Account.xProjectsCredential)
+    }
+
+    func deleteXProjectsCredential() throws {
+        try setValue(nil, forAccount: Account.xProjectsCredential)
     }
 
     func storeAIKey(_ key: String) throws {

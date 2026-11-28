@@ -76,6 +76,9 @@ private final class PairingKeychainStub: KeychainManaging, @unchecked Sendable {
     func storeProjectAccessCredential(_ credentialJSON: String) throws { values["github-app"] = credentialJSON }
     func loadProjectAccessCredential() throws -> String? { values["github-app"] }
     func deleteProjectAccessCredential() throws { values.removeValue(forKey: "github-app") }
+    func storeXProjectsCredential(_ credentialJSON: String) throws { values["x-projects"] = credentialJSON }
+    func loadXProjectsCredential() throws -> String? { values["x-projects"] }
+    func deleteXProjectsCredential() throws { values.removeValue(forKey: "x-projects") }
     func storeAIKey(_ key: String) throws { values["ai"] = key }
     func loadAIKey() throws -> String? { values["ai"] }
     func deleteAIKey() throws { values.removeValue(forKey: "ai") }

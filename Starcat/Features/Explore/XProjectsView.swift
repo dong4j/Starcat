@@ -23,7 +23,9 @@ struct XProjectsView: View {
 
     private var store: XProjectsStore { dependencies.xProjectsStore }
     private var personal: Bool { store.mode == .following }
-    private var canRefresh: Bool { !store.refreshing && !store.followingBusy && (!personal || !store.followingHandles.isEmpty) }
+    private var canRefresh: Bool {
+        !store.refreshing && !store.followingBusy && (!personal || (store.canReadFollowing && !store.followingHandles.isEmpty))
+    }
     private var hasFilters: Bool { model.query.authorID != nil || model.query.language != nil }
     private var request: XProjectsListRequest? {
         store.summary.map { XProjectsListRequest(key: $0.metadata.key, query: model.query) }
@@ -43,6 +45,7 @@ struct XProjectsView: View {
         }
         .task(id: store.providerGeneration) {
             if personal {
+                if !TestEnvironment.isRunning { store.authorization?.restore() }
                 await store.restore()
             } else {
                 _ = try? await store.refresh(force: false)
@@ -56,10 +59,6 @@ struct XProjectsView: View {
             await loadCardSignals()
         }
         .onChange(of: dependencies.databaseScopeRevision) { library.removeAll() }
-        .onChange(of: store.mode) {
-            model.query = XProjectsQuery()
-            searchDraft = ""
-        }
         .onChange(of: store.summary?.accounts) {
             if let author = model.query.authorID, store.summary?.accounts.contains(where: { $0.id == author }) != true {
                 model.query.authorID = nil
@@ -97,10 +96,10 @@ struct XProjectsView: View {
             onClear: { model.query.search = "" }
         ) {
             Button { showsAccounts.toggle() } label: {
-                Label("xProjects.following.manageTitle", systemImage: "person.2")
+                Label("xProjects.following.title", systemImage: "person.2")
                     .lineLimit(1)
             }
-            .help(Text("xProjects.following.manageTitle"))
+            .help(Text("xProjects.following.title"))
             .popover(isPresented: $showsAccounts, arrowEdge: .bottom) {
                 XProjectsAccountsPopover(store: store, selectedAuthor: model.query.authorID) { account in
                     model.query.authorID = account
@@ -274,12 +273,30 @@ struct XProjectsView: View {
                 Label(personal && store.followingFailures.isEmpty ? "xProjects.following.pending" : "error.loadFailed",
                       systemImage: "exclamationmark.triangle")
             } description: {
-                Text(personal ? "xProjects.following.unavailable" : "xProjects.catalog.unavailable")
+                if personal {
+                    if let error = store.followingHandles.lazy.compactMap({ store.followingFailures[$0] }).first {
+                        XProjectsFollowingMessage(error: error)
+                    } else if let authorization = store.authorization, !store.canReadFollowing {
+                        Text(authorization.status.labelKey)
+                    } else {
+                        Text("xProjects.following.refreshHint")
+                    }
+                } else {
+                    Text("xProjects.catalog.unavailable")
+                }
             } actions: {
                 if personal {
-                    Button("xProjects.following.manageTitle") { showsAccounts = true }
+                    if store.canReadFollowing {
+                        Button("xProjects.following.title") { showsAccounts = true }
+                    } else {
+                        Button("settings.services.xPlatform.manage") {
+                            AppDelegate.openSettingsWindow(target: ServicesSettingsTab.xPlatformTarget)
+                        }
+                    }
                 }
-                Button("action.retry") { Task { await refresh() } }.disabled(!canRefresh)
+                if canRefresh {
+                    Button("explore.refresh.tooltip") { Task { await refresh() } }
+                }
             }
         } else if showsCurrentQuery {
             // MiddleListPresentation 使用 ZStack 交接骨架，提示和列表需共同占据一个内容层。
@@ -289,7 +306,7 @@ struct XProjectsView: View {
                         Label("xProjects.following.partial", systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Button("xProjects.following.manageTitle") { showsAccounts = true }
+                        Button("xProjects.following.title") { showsAccounts = true }
                     }
                     .font(interfaceScale.font(.caption))
                     .padding(.horizontal, ManageListFilterBarMetrics.horizontalPadding)
@@ -317,7 +334,7 @@ struct XProjectsView: View {
             ContentUnavailableView {
                 Label("xProjects.catalog.empty", systemImage: "tray")
             } description: {
-                if personal { Text("xProjects.following.noProjects") }
+                if personal { Text("xProjects.following.batchEmpty") }
             }
         } else {
             ContentUnavailableView {

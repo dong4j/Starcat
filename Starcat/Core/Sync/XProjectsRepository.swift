@@ -8,10 +8,11 @@ import Foundation
 actor XProjectsRepository {
     static let freshness: TimeInterval = 30 * 60
     private static let followingProviderID = "x-projects-following"
+    typealias CollectPage = @Sendable (String, XProjectsTimelineProgress?, XProjectsTimelineDirection) async throws -> XProjectsCollectedPage
 
     private enum Origin {
         case discovery(any XProjectsAPI)
-        case following(@Sendable (String) async throws -> XProjectsPersonalContents)
+        case following(CollectPage)
     }
 
     private let origin: Origin
@@ -32,7 +33,7 @@ actor XProjectsRepository {
         self.now = now
     }
 
-    init(following: @escaping @Sendable (String) async throws -> XProjectsPersonalContents,
+    init(following: @escaping CollectPage,
          file: URL? = nil, now: @escaping @Sendable () -> Date = Date.init) {
         origin = .following(following)
         self.file = file ?? Self.cacheURL("following.sqlite")
@@ -88,67 +89,125 @@ actor XProjectsRepository {
         return try await pending.value
     }
 
-    /// UI and CLI share one writer in XProjectsStore. Refresh just the requested accounts and keep the
-    /// rest of the revision intact. A confirmed protection change is distinct from a transient fetch error.
-    func updateFollowing(handles: [String], fetching requested: [String]) async throws -> XProjectsFollowingUpdate {
+    /// The Store serializes personal writes. Commit each page before contacting the next account,
+    /// so even a cancelled batch can resume from the last successfully verified page.
+    func readFollowing(_ requested: [String], direction: XProjectsTimelineDirection) async throws -> XProjectsFollowingUpdate {
         guard case .following(let collect) = origin else { throw XProjectsFollowingError.unavailable }
         let provider = Self.followingProviderID
-        let original = try database()?.personalContents(providerID: provider) ?? XProjectsPersonalContents()
-        let previous = try database()?.metadata(providerID: provider)
-        let selected = Set(handles)
-        var accounts = original.accounts.filter { selected.contains($0.handle.lowercased()) }
-        var removed = Set(original.accounts.filter { !selected.contains($0.handle.lowercased()) }.map(\.id))
-        var newContents = XProjectsPersonalContents()
+        var contents = try database()?.personalContents(providerID: provider) ?? XProjectsPersonalContents()
+        var current = try database()?.summary(providerID: provider)
+        var timelines = current?.timelines ?? [:]
+        if direction == .older, requested.first.flatMap({ timelines[$0]?.historyCursor }) == nil {
+            throw XProjectsFollowingError.noOlderPosts
+        }
         var failures: [String: XProjectsFollowingError] = [:]
-        for handle in requested where selected.contains(handle) {
+        for handle in requested {
             try Task.checkCancellation()
+            let page: XProjectsCollectedPage
             do {
-                let hydrated = try await collect(handle)
-                guard hydrated.accounts.count == 1, let account = hydrated.accounts.first,
-                      account.handle.lowercased() == handle else { throw XProjectsCacheError.invalidSnapshot }
-                let replaced = accounts.filter {
-                    $0.handle.lowercased() == handle || $0.id == account.id
-                }
-                removed.formUnion(replaced.map(\.id))
-                accounts.removeAll { $0.handle.lowercased() == handle || $0.id == account.id }
-                newContents.accounts += hydrated.accounts
-                newContents.repositories += hydrated.repositories
-                newContents.sources += hydrated.sources
+                page = try await collect(handle, timelines[handle], direction)
             } catch {
                 try Task.checkCancellation()
                 let failure: XProjectsFollowingError
-                if case NetworkError.rateLimited = error {
-                    failure = .rateLimited
+                if case NetworkError.rateLimited(let delay) = error {
+                    failure = .rateLimited(retryAt: now().addingTimeInterval(delay))
                 } else {
                     failure = (error as? XProjectsFollowingError) ?? .unavailable
                 }
                 failures[handle] = failure
-                if failure == .protected {
-                    removed.formUnion(accounts.filter { $0.handle.lowercased() == handle }.map(\.id))
-                    accounts.removeAll { $0.handle.lowercased() == handle }
+                if failure == .protected || failure == .notFound {
+                    if Self.remove(handle, contents: &contents, timelines: &timelines) {
+                        current = try saveFollowing(contents, timelines: timelines, previous: current)
+                    }
                 }
+                if failure.stopsBatch { break }
+                continue
             }
+            try Task.checkCancellation()
+            guard page.contents.accounts.count == 1, let account = page.contents.accounts.first,
+                  account.handle.lowercased() == handle, page.progress.accountID == account.id else {
+                throw XProjectsCacheError.invalidSnapshot
+            }
+            Self.merge(page, account: account, into: &contents, timelines: &timelines)
+            timelines[handle] = page.progress
+            current = try saveFollowing(contents, timelines: timelines, previous: current)
         }
-        try Task.checkCancellation()
-        if newContents.accounts.isEmpty, removed.isEmpty {
-            return XProjectsFollowingUpdate(summary: try database()?.summary(providerID: provider), failures: failures)
-        }
+        return XProjectsFollowingUpdate(summary: current, failures: failures)
+    }
 
-        let sources = original.sources.filter { !removed.contains($0.authorID) } + newContents.sources
-        let used = Set(sources.map(\.repoID))
+    func removeFollowing(_ handle: String) throws -> XProjectsFollowingUpdate {
+        guard case .following = origin else { throw XProjectsFollowingError.unavailable }
+        let provider = Self.followingProviderID
+        var current = try database()?.summary(providerID: provider)
+        var timelines = current?.timelines ?? [:]
+        var contents = try database()?.personalContents(providerID: provider) ?? XProjectsPersonalContents()
+        if Self.remove(handle, contents: &contents, timelines: &timelines) {
+            current = try saveFollowing(contents, timelines: timelines, previous: current)
+        }
+        return XProjectsFollowingUpdate(summary: current, failures: [:])
+    }
+
+    /// Preserve old evidence on all unread posts. An ID change invalidates only the replaced author,
+    /// while a case-only handle change keeps their previous posts and updates those links.
+    private static func merge(_ page: XProjectsCollectedPage, account: XProjectsAccount, into contents: inout XProjectsPersonalContents,
+                              timelines: inout [String: XProjectsTimelineProgress]) {
+        let handle = account.handle.lowercased()
+        let oldHandle = contents.accounts.first(where: { $0.id == account.id })?.handle
+        if let oldHandle, oldHandle.lowercased() != handle {
+            timelines.removeValue(forKey: oldHandle.lowercased())
+        }
+        let displaced = Set(contents.accounts.filter { $0.handle.lowercased() == handle && $0.id != account.id }.map(\.id))
+        contents.accounts.removeAll { $0.id == account.id || displaced.contains($0.id) }
+        contents.accounts.append(account)
+        contents.sources = contents.sources.compactMap { source in
+            if displaced.contains(source.authorID) { return nil }
+            guard source.authorID == account.id else { return source }
+            guard !page.postIDs.contains(source.postID) else { return nil }
+            if source.authorHandle == account.handle { return source }
+            return XProjectsSource(repoID: source.repoID, postID: source.postID, authorID: source.authorID,
+                                   authorHandle: account.handle, publishedAt: source.publishedAt,
+                                   url: "https://x.com/\(account.handle)/status/\(source.postID)",
+                                   linkKind: source.linkKind, verifiedAt: source.verifiedAt)
+        }
+        contents.sources += page.contents.sources
+        contents.repositories += page.contents.repositories
+        pruneRepositories(in: &contents)
+    }
+
+    private static func remove(_ handle: String, contents: inout XProjectsPersonalContents,
+                               timelines: inout [String: XProjectsTimelineProgress]) -> Bool {
+        let removed = Set(contents.accounts.filter { $0.handle.lowercased() == handle }.map(\.id))
+        let hadTimeline = timelines.removeValue(forKey: handle) != nil
+        guard hadTimeline || !removed.isEmpty else { return false }
+        contents.accounts.removeAll { removed.contains($0.id) }
+        contents.sources.removeAll { removed.contains($0.authorID) }
+        pruneRepositories(in: &contents)
+        return true
+    }
+
+    private static func pruneRepositories(in contents: inout XProjectsPersonalContents) {
+        let used = Set(contents.sources.map(\.repoID))
         let repositories = Dictionary(
-            (original.repositories + newContents.repositories).filter { used.contains($0.repoID) }.map { ($0.repoID, $0) },
+            contents.repositories.filter { used.contains($0.repoID) }.map { ($0.repoID, $0) },
             uniquingKeysWith: { _, latest in latest }
-        ).values.sorted { $0.repoID < $1.repoID }
+        )
+        contents.repositories = repositories.values.sorted { $0.repoID < $1.repoID }
+    }
+
+    private func saveFollowing(_ contents: XProjectsPersonalContents, timelines: [String: XProjectsTimelineProgress],
+                               previous: XProjectsSummary?) throws -> XProjectsSummary {
+        try Task.checkCancellation()
         let date = now()
         let catalog = XProjectsCatalog(
-            revision: (previous?.key.revision ?? 0) + 1, generatedAt: date.ISO8601Format(), complete: true,
-            total: repositories.count, accounts: accounts + newContents.accounts,
-            repositories: repositories, evidenceIndex: sources.map(\.evidence)
+            revision: (previous?.metadata.key.revision ?? 0) + 1, generatedAt: date.ISO8601Format(), complete: true,
+            total: contents.repositories.count, accounts: contents.accounts,
+            repositories: contents.repositories, evidenceIndex: contents.sources.map(\.evidence)
         )
-        let cache = try database(create: true)
-        try cache?.replace(catalog, providerID: provider, etag: nil, checkedAt: date, localSources: sources)
-        return XProjectsFollowingUpdate(summary: try cache?.summary(providerID: provider), failures: failures)
+        let provider = Self.followingProviderID
+        guard let cache = try database(create: true) else { throw XProjectsCacheError.missingCachedBody }
+        try cache.replace(catalog, providerID: provider, etag: nil, checkedAt: date, localSources: contents.sources, timelines: timelines)
+        guard let summary = try cache.summary(providerID: provider) else { throw XProjectsCacheError.missingCachedBody }
+        return summary
     }
 
     /// Source reads remain local until a user opens the popover or explicitly retries it.

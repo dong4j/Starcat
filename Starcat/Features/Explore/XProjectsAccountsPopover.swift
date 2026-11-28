@@ -18,46 +18,29 @@ struct XProjectsAccountsPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("xProjects.following.manageTitle")
+            Text("xProjects.following.title")
                 .font(interfaceScale.font(.panelTitle, weight: .semibold))
-            Picker("xProjects.following.source", selection: Binding(get: { store.mode }, set: { store.changeMode($0) })) {
-                Text("xProjects.following.personal").tag(XProjectsMode.following)
-                Text("xProjects.following.discovery").tag(XProjectsMode.discovery)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .disabled(store.followingBusy)
-
-            ZStack(alignment: .topLeading) {
-                if store.mode == .following {
-                    personalAccounts.transition(.opacity)
-                } else {
-                    serviceDirectory.transition(.opacity)
+            personalAccounts
+            Divider()
+            HStack {
+                if let authorization = store.authorization {
+                    Text(authorization.status.labelKey)
+                        .font(interfaceScale.font(.caption))
+                        .foregroundStyle(.secondary)
                 }
+                Spacer()
+                Button("settings.services.xPlatform.manage") {
+                    dismiss()
+                    AppDelegate.openSettingsWindow(target: ServicesSettingsTab.xPlatformTarget)
+                }
+                .fixedSize()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: store.mode)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: store.authorization?.status)
         }
         .font(interfaceScale.font(.body))
         .padding(12)
         .frame(width: 320 * interfaceScale.multiplier, alignment: .leading)
-        .onAppear { inputFocused = store.mode == .following }
-        .onChange(of: store.mode) {
-            inputError = nil
-            inputFocused = store.mode == .following
-        }
-    }
-
-    private var serviceDirectory: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("xProjects.following.discoveryHint")
-                .foregroundStyle(.secondary)
-            Button("settings.navigation.item.customServices") {
-                dismiss()
-                AppDelegate.openSettingsWindow(target: "services")
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
-        }
+        .onAppear { inputFocused = true }
     }
 
     private var personalAccounts: some View {
@@ -72,22 +55,15 @@ struct XProjectsAccountsPopover: View {
                     .buttonStyle(.borderedProminent)
                     .fixedSize()
                     .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                if store.followingFetching.contains(where: { !store.followingHandles.contains($0) }) {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel(Text("xProjects.following.add"))
-                }
             }
             .disabled(store.followingBusy)
 
             if let inputError {
-                Label(errorLabel(inputError), systemImage: "exclamationmark.circle")
+                XProjectsFollowingMessage(error: inputError)
                     .font(interfaceScale.font(.caption))
                     .foregroundStyle(.secondary)
             }
-            Text("xProjects.following.personalHint")
-                .font(interfaceScale.font(.caption))
-                .foregroundStyle(.secondary)
+            Text("xProjects.following.local").font(interfaceScale.font(.caption)).foregroundStyle(.secondary)
             if !store.followingHandles.isEmpty {
                 Divider()
                 ScrollView {
@@ -97,9 +73,6 @@ struct XProjectsAccountsPopover: View {
                 }
                 .frame(maxHeight: 224 * interfaceScale.multiplier)
                 .fixedSize(horizontal: false, vertical: true)
-                Text("xProjects.following.local")
-                    .font(interfaceScale.font(.caption))
-                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -107,6 +80,7 @@ struct XProjectsAccountsPopover: View {
     private func accountRow(_ handle: String) -> some View {
         let account = store.summary?.accounts.first { $0.handle.lowercased() == handle }
         let failure = store.followingFailures[handle]
+        let timeline = store.summary?.timelines[handle]
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 if let account {
@@ -125,13 +99,18 @@ struct XProjectsAccountsPopover: View {
                     Text(verbatim: "@\(handle)")
                 }
                 if let failure {
-                    Text(errorLabel(failure))
+                    XProjectsFollowingMessage(error: failure)
                         .font(interfaceScale.font(.caption))
                         .foregroundStyle(.secondary)
+                } else if let timeline {
+                    if !timeline.lastBatchHadProjects {
+                        accountNote("xProjects.following.batchEmpty")
+                    }
+                    if timeline.historyCursor == nil {
+                        accountNote("xProjects.following.historyEnd")
+                    }
                 } else if account == nil, !store.followingFetching.contains(handle) {
-                    Text("xProjects.following.pending")
-                        .font(interfaceScale.font(.caption))
-                        .foregroundStyle(.secondary)
+                    accountNote("xProjects.following.pending")
                 }
             }
             Spacer()
@@ -145,7 +124,17 @@ struct XProjectsAccountsPopover: View {
                 .buttonStyle(.borderless)
                 .help(Text("xProjects.following.openInX"))
             }
-            SyncIconButton(isRefreshing: store.followingFetching.contains(handle), disabled: store.followingBusy,
+            if timeline?.historyCursor != nil {
+                Button("xProjects.following.readOlder", systemImage: "clock.arrow.circlepath") {
+                    Task { await run(.older, value: handle) }
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help(Text("xProjects.following.readOlder"))
+                .disabled(store.followingBusy || !store.canReadFollowing)
+            }
+            SyncIconButton(isRefreshing: store.followingFetching.contains(handle),
+                           disabled: store.followingBusy || !store.canReadFollowing,
                            tooltip: String.l10n("explore.refresh.tooltip")) {
                 Task { await run(.refresh, value: handle) }
             }
@@ -158,6 +147,10 @@ struct XProjectsAccountsPopover: View {
             .disabled(store.followingBusy)
         }
         .padding(.vertical, 4)
+    }
+
+    private func accountNote(_ key: LocalizedStringKey) -> some View {
+        Text(key).font(interfaceScale.font(.caption)).foregroundStyle(.secondary)
     }
 
     private func add() {
@@ -185,13 +178,33 @@ struct XProjectsAccountsPopover: View {
         }
     }
 
-    private func errorLabel(_ error: XProjectsFollowingError) -> LocalizedStringKey {
+}
+
+/// Status is shared with the main X list, including the upstream rate-limit reset when available.
+struct XProjectsFollowingMessage: View {
+    let error: XProjectsFollowingError
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        if let date = error.retryAt {
+            Text(String(format: String.l10n("xProjects.following.retryAtFormat"),
+                        date.formatted(.dateTime.month().day().hour().minute().locale(locale))))
+        } else {
+            Text(labelKey)
+        }
+    }
+
+    private var labelKey: LocalizedStringKey {
         switch error {
         case .invalidHandle: "xProjects.following.invalid"
         case .duplicate: "xProjects.following.duplicate"
         case .notFound: "xProjects.following.notFound"
         case .protected: "xProjects.following.protected"
         case .rateLimited: "xProjects.following.rateLimited"
+        case .quota: "xProjects.following.quota"
+        case .authorizationRequired: "settings.services.xPlatform.needsReauthorization"
+        case .paused: "settings.services.xPlatform.paused"
+        case .noOlderPosts: "xProjects.following.historyEnd"
         default: "xProjects.following.unavailable"
         }
     }

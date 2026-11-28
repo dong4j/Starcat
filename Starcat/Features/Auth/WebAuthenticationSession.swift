@@ -2,7 +2,7 @@
 //  WebAuthenticationSession.swift
 //  Starcat
 //
-//  GitHub Web Flow 的系统认证窗口适配层。
+//  GitHub 与 X 共用的系统认证窗口适配层。
 //
 //  该文件只负责把授权 URL 交给 ASWebAuthenticationSession，并把系统回调 URL
 //  返回给 AuthSession。PKCE、state 校验、code 换 token 等 OAuth 规则仍由现有
@@ -45,7 +45,7 @@ protocol WebAuthenticationSessionProviding: AnyObject {
     func cancel()
 }
 
-/// 使用 `ASWebAuthenticationSession` 展示 GitHub Web Flow。
+/// 使用 `ASWebAuthenticationSession` 展示 OAuth 服务方的登录页。
 ///
 /// 生命周期约束：实例由 AuthSession 长期持有，但 NSWindow 和系统 session 只在一次认证
 /// 期间持有；结束或取消后立即释放，避免引入额外全局窗口或改变 Starcat 的窗口模型。
@@ -58,6 +58,7 @@ final class SystemWebAuthenticationSession: NSObject, WebAuthenticationSessionPr
     ) -> Void
 
     private var session: ASWebAuthenticationSession?
+    private var sessionID: UUID?
     private var presentationWindow: NSWindow?
     private var completion: Completion?
 
@@ -79,22 +80,25 @@ final class SystemWebAuthenticationSession: NSObject, WebAuthenticationSessionPr
             ?? NSApp.windows.first(where: { $0.isVisible })
         else {
             throw WebAuthenticationSessionError.failed(
-                message: "Unable to present the GitHub sign-in window."
+                message: "Unable to present the sign-in window."
             )
         }
 
         self.presentationWindow = window
         self.completion = completion
+        let sessionID = UUID()
+        self.sessionID = sessionID
 
         let session = ASWebAuthenticationSession(
             url: authorizationURL,
             callback: .customScheme(callbackURLScheme),
             completionHandler: Self.makeSystemCallback { [weak self] result in
-                self?.finish(with: result)
+                guard let self, self.sessionID == sessionID else { return }
+                self.finish(with: result)
             }
         )
         session.presentationContextProvider = self
-        // 保留 GitHub 的系统浏览器 Cookie，用户已有会话时无需重复输入账号密码。
+        // 允许服务方在系统认证窗口中复用用户的浏览器会话。
         session.prefersEphemeralWebBrowserSession = false
 
         self.session = session
@@ -131,6 +135,7 @@ final class SystemWebAuthenticationSession: NSObject, WebAuthenticationSessionPr
 
     private func cleanup() {
         session = nil
+        sessionID = nil
         presentationWindow = nil
         completion = nil
     }
@@ -167,7 +172,7 @@ final class SystemWebAuthenticationSession: NSObject, WebAuthenticationSessionPr
         }
 
         return .failure(
-            .failed(message: error?.localizedDescription ?? "GitHub sign-in did not return a callback URL.")
+            .failed(message: error?.localizedDescription ?? "Sign-in did not return a callback URL.")
         )
     }
 }

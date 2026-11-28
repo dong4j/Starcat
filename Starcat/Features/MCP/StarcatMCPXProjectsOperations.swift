@@ -11,7 +11,7 @@ import MCP
 struct StarcatMCPXProjectsOperations {
     let store: XProjectsStore
 
-    func call(_ name: String, arguments: [String: Value]) async throws -> Value {
+    func call(_ name: String, arguments: [String: Value], tasks: StarcatMCPTaskStore) async throws -> Value {
         let repository = store.repository
         do {
             switch name {
@@ -33,24 +33,34 @@ struct StarcatMCPXProjectsOperations {
                 ])
             case "refresh_x_projects_catalog":
                 if arguments["dry_run"]?.boolValue != false {
+                    let usesX = store.mode == .following
                     return .object([
                         "operation": .string(name), "dry_run": .bool(true), "applied": .bool(false),
                         "source": .string(store.mode.rawValue),
+                        "accounts": .array(usesX ? store.followingHandles.map(Value.string) : []),
+                        "requires_allow_x_api": .bool(usesX), "network_used": .bool(false),
+                        "x_api_quota": usesX ? .string("starcat") : .null,
                         "target": cached(try await repository.summary().map(summaryValue))
                     ])
                 }
-                let fresh = try await store.refresh(force: true)
-                return .object([
-                    "operation": .string(name), "applied": .bool(true), "network_used": .bool(true),
-                    "source": .string(store.mode.rawValue),
-                    "failed_accounts": failureValue(store.mode == .following ? store.followingFailures : [:]),
-                    "data": try summaryValue(fresh)
-                ])
+                if store.mode == .following {
+                    try requireXAPIConsent(true, arguments: arguments)
+                    guard !tasks.hasActive(kind: name), !store.followingBusy else { throw XProjectsFollowingError.busy }
+                    return try tasks.start(kind: name) {
+                        do { return try await refreshCatalog(name) }
+                        catch let error as XProjectsFollowingError { throw publicError(error) }
+                    }
+                }
+                return try await refreshCatalog(name)
             case "list_x_projects_following":
+                store.authorization?.restore()
+                let progress = try await repository.summary()?.timelines ?? [:]
                 return .object([
                     "source": .string(store.mode.rawValue), "network_used": .bool(false),
+                    "authorization_status": store.authorization.map { .string($0.status.rawValue) } ?? .null,
                     "accounts": .array(store.followingHandles.map(Value.string)),
-                    "failed_accounts": failureValue(store.followingFailures)
+                    "history_available": .array(store.followingHandles.filter { progress[$0]?.historyCursor != nil }.map(Value.string)),
+                    "failed_accounts": failureValue(store.followingFailures), "retry_at": retryValue(store.followingFailures)
                 ])
             case "update_x_projects_following":
                 return try await changeFollowing(arguments)
@@ -61,14 +71,32 @@ struct StarcatMCPXProjectsOperations {
             throw StarcatPublicCapabilityError(code: "X_PROJECTS_REVISION_CHANGED",
                 message: "Restart from the current cached catalog before continuing pagination.")
         } catch let error as XProjectsFollowingError {
-            let code: String
-            switch error {
-            case .invalidHandle, .duplicate, .notFollowed, .noAccounts: code = "INVALID_ARGUMENTS"
-            case .busy: code = "X_PROJECTS_REFRESH_IN_PROGRESS"
-            default: code = "X_PROJECTS_SOURCE_UNAVAILABLE"
-            }
-            throw StarcatPublicCapabilityError(code: code, message: error.rawValue)
+            throw publicError(error)
         }
+    }
+
+    private func refreshCatalog(_ name: String) async throws -> Value {
+        let fresh = try await store.refresh(force: true)
+        let failures = store.mode == .following ? store.followingFailures : [:]
+        return .object([
+            "operation": .string(name), "applied": .bool(true), "network_used": .bool(true),
+            "source": .string(store.mode.rawValue), "failed_accounts": failureValue(failures),
+            "retry_at": retryValue(failures), "data": try summaryValue(fresh)
+        ])
+    }
+
+    private func publicError(_ error: XProjectsFollowingError) -> StarcatPublicCapabilityError {
+        let code: String
+        switch error {
+        case .invalidHandle, .duplicate, .notFollowed, .noAccounts: code = "INVALID_ARGUMENTS"
+        case .busy: code = "X_PROJECTS_REFRESH_IN_PROGRESS"
+        case .authorizationRequired, .paused: code = "X_PROJECTS_AUTHORIZATION_REQUIRED"
+        case .quota: code = "X_PROJECTS_QUOTA_UNAVAILABLE"
+        case .noOlderPosts: code = "X_PROJECTS_HISTORY_EXHAUSTED"
+        case .rateLimited: code = "X_PROJECTS_RATE_LIMITED"
+        default: code = "X_PROJECTS_SOURCE_UNAVAILABLE"
+        }
+        return StarcatPublicCapabilityError(code: code, message: error.retryAt.map { "Retry after \($0.ISO8601Format())" } ?? error.code)
     }
 
     private func changeFollowing(_ arguments: [String: Value]) async throws -> Value {
@@ -79,18 +107,32 @@ struct StarcatMCPXProjectsOperations {
         let target = try store.followingTarget(action, input: input)
         if arguments["dry_run"]?.boolValue != false {
             return .object(["dry_run": .bool(true), "applied": .bool(false), "account": .string(target),
-                            "action": .string(action.rawValue), "network_used": .bool(false)])
+                            "action": .string(action.rawValue), "network_used": .bool(false),
+                            "requires_allow_x_api": .bool(action.usesXAPI),
+                            "x_api_quota": action.usesXAPI ? .string("starcat") : .null])
         }
+        try requireXAPIConsent(action.usesXAPI, arguments: arguments)
         let update = try await store.changeFollowing(action, input: target)
         return .object([
             "dry_run": .bool(false), "applied": .bool(true), "action": .string(action.rawValue), "account": .string(target),
-            "network_used": .bool(action != .remove), "failed_accounts": failureValue(update.failures),
+            "network_used": .bool(action.usesXAPI), "failed_accounts": failureValue(update.failures),
+            "retry_at": retryValue(update.failures),
             "catalog": try update.summary.map(summaryValue) ?? .null
         ])
     }
 
+    private func requireXAPIConsent(_ required: Bool, arguments: [String: Value]) throws {
+        guard !required || arguments["allow_x_api"]?.boolValue == true else {
+            throw StarcatMCPError.invalidArguments("arguments.allow_x_api: must be true for billed X reads")
+        }
+    }
+
     private func failureValue(_ failures: [String: XProjectsFollowingError]) -> Value {
-        .object(failures.mapValues { .string($0.rawValue) })
+        .object(failures.mapValues { .string($0.code) })
+    }
+
+    private func retryValue(_ failures: [String: XProjectsFollowingError]) -> Value {
+        .object(failures.compactMapValues { error in error.retryAt.map { .string($0.ISO8601Format()) } })
     }
 
     private func listPage(_ arguments: [String: Value]) async throws -> Value {

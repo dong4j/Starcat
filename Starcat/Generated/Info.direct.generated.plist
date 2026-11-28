@@ -79,6 +79,8 @@
 	<string>$(STARCAT_PRODUCTION_API_KEY_WIKI)</string>
 	<key>STARCAT_WIDGET_APP_GROUP</key>
 	<string>8WCUMGCWMB.com.starcat.app.direct.widgets</string>
+	<key>STARCAT_X_OAUTH_CLIENT_ID</key>
+	<string>$(STARCAT_X_OAUTH_CLIENT_ID)</string>
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
 	<key>SUFeedURL</key>

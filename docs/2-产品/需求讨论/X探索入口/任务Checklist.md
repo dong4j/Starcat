@@ -40,23 +40,25 @@
 - `make build-appstore`、`make build-direct` 均通过 build-only 编译与产物校验，日志 `build/x-projects-appstore-final.log`、`build/x-projects-direct-final.log`。首轮 App Store 构建中 Git HEAD 变更导致 Widget 与宿主版本不同，固定源码版本后复测通过。
 - 新增 9 个本地化 key、17 种语言，共 153 项。已用 `AppLocale` 与本地化仓 `b267e19` 的 `locales.json` 比对语言集合，逐项核对占位符及双渠道编译后的 `.lproj/Localizable.strings`。144 个译文继续标记 `needs_review`，人工审核、长文本和最大字号实机检查待完成。
 
-## 回环与实机走查
+## 服务目录回环记录
 
-本机 [fixture 脚本](../../../../scripts/serve-x-fixture.py) 提供 X 目录验收数据。`/healthz` 用于匿名探活。「测试并保存」请求 `GET /api/v1/ping`，使用 Discovery 路由头和 Bearer Key。成功响应须包含 `data.service = "discovery"` 和布尔值 `data.ok = true`，本地服务另返回 `data.version = "fixture"`。缺少或错误的 Key 返回 401。
+这段记录用于服务目录联调。公开客户端的个人关注走[本机授权验收](#本机授权验收)。本机 [fixture 脚本](../../../../scripts/serve-x-fixture.py) 提供 X 目录验收数据。`/healthz` 用于匿名探活。「测试并保存」请求 `GET /api/v1/ping`，使用 Discovery 路由头和 Bearer Key。成功响应须包含 `data.service = "discovery"` 和布尔值 `data.ok = true`，本地服务另返回 `data.version = "fixture"`。缺少或错误的 Key 返回 401。
 
 ```sh
 python3 scripts/serve-x-fixture.py --host 127.0.0.1 --port 5017 --api-key starcat-local-fixture
 ```
 
-1. 在 X 分支的 Starcat 打开「设置 → 自定义服务 → 探索 API」，地址填 `http://127.0.0.1:5017`，API Key 填 `starcat-local-fixture`，点击「测试并保存」。成功时显示「可达」和版本 `fixture`，「当前生效」显示本机地址。
+1. 在可见「服务目录」的联调构建中打开「设置 → 自定义服务 → 探索服务」，地址填 `http://127.0.0.1:5017`，API Key 填 `starcat-local-fixture`，点击「测试并保存」。成功时显示「可达」和版本 `fixture`，「当前生效」显示本机地址。
 2. 打开「探索 → X 项目」。未筛选时有 3 张样例卡片，分别打开来源，可见 `antigravity-usage-monitor` 的 3 条原帖、`antigravity-wallpaper` 的 1 条和 `example/widget` 的 1 条。账号、原帖及其链接为本地测试数据。
-3. 5017 只提供 X 验收数据。验收完毕后，点探索 API 地址右侧的重置按钮，恢复内置服务，再查看发现流、热门或新发布。
+3. 5017 只提供 X 验收数据。验收完毕后，点探索服务地址右侧的重置按钮，恢复内置服务，再查看发现流、热门或新发布。
 
 2026-11-28 复验，`ServiceHealthCheckerTests`、`ServiceConnectionSettingsTests` 和 `XProjectsRepositoryTests` 共 25 项通过。`localFixtureSupportsSettingsAndSources` 在临时端口使用实际客户端校验设置、触发保存回调、读取目录及全部原帖。日志为 `build/x-projects-settings-acceptance.log`。HTTP 回环另覆盖 200/304、过期修订的 409 和未知仓库的 404。此前 `f0a25763` 已验证 SIGINT 和 SIGTERM 退出。
 
 按[画板走查顺序](README.md)继续核对 X01–X13、键盘、明暗、Reduce Motion、首批可见与 README 加载。真实账号的七日验证、费用及字段分发授权见 [X-T2 门槛](X数据源核验.md#进入生产前仍需的证据)。
 
-## 个人关注验收
+## 公开主页预研记录
+
+以下是 2026-11-28 的旧版公开主页调研。当前客户端的流程见[本机授权验收](#本机授权验收)。
 
 1. 打开 `dong4j/x-explore` 的 Direct，进入「探索 → X 项目 → 来源与账号」，确认选中「我的关注」。输入 `@geekbb` 或 `https://x.com/geekbb`，点击「添加账号」。这一路无需设置 `5017`、X Cookie 或开发者 Token。
 2. 等待加载，点击一张仓库卡片，在右栏打开 X 来源。进入原帖后核对确实出现该 GitHub 链接。结果随公开主页返回的数据变化。首批和追加仍按最多 20 条。
@@ -76,4 +78,32 @@ python3 scripts/serve-x-fixture.py --host 127.0.0.1 --port 5017 --api-key starca
 
 筛选与关注沿用现有查询和管理能力。打开 X 主页和设置页属于界面导航，CLI／MCP 暴露不适用。
 
-本机验收与服务端目录上线是两个阶段。此处验收个人关注，公共服务的部署与集中采集仍按 [X-T2](X数据源核验.md#进入生产前仍需的证据) 处理。
+公共服务的集中采集验收条件见 [X-T2](X数据源核验.md#进入生产前仍需的证据)。
+
+## 本机授权验收
+
+| 编号 | 状态 | 场景与证据 |
+| --- | --- | --- |
+| X-O1 | [x] | 配置分组「X 平台」，从「关注账号 → 管理 X 连接…」跳转。测试验证 PKCE、取消、错误回调、按需续期、本机清理和撤销失败。 |
+| X-O2 | [x] | 添加只写名单，显式读取每账号最多 20 条帖子。验证旧缓存继续使用，证据与游标一起落盘，失败续读，暂停中途请求，以及账号保护后撤下该账号的证据。 |
+| X-O3 | [x] | CLI 和 MCP 查询仅用缓存。批量刷新默认预览，实际执行需要 `allow_x_api` 并返回任务。单账号刷新和更早帖子沿用相同额度确认。 |
+| X-O4 | [ ] | 在 X Developer Console 登记 `starcat://x-oauth-callback`，以公开 `STARCAT_X_OAUTH_CLIENT_ID` 构建并接真实账号。检查系统窗口、回调是否成功及真实读帖额度。 |
+| X-O5 | [ ] | 真机核对深浅外观、键盘、Reduce Motion、长译文、关注弹层及设置定位。依据实际用量确认已缓存来源的复核周期。 |
+
+2026-11-28 定向测试共 81 项、9 个套件通过，覆盖授权、个人关注、目录、分页、设置、恢复出厂及实际 Go CLI／stdio MCP 回环。`make build-direct`、`make build-appstore` 均通过 Debug 构建和产物校验。公共能力静态检查通过 146 个工具、196 条登记。X 授权的 29 个新增 key 和服务名称的 7 个新增 key 均覆盖 17 种语言，人工译审待验收。
+
+```sh
+make test TEST_ARGS="-only-testing:StarcatTests/XProjectsAuthorizationTests \
+-only-testing:StarcatTests/XProjectsFollowingTests -only-testing:StarcatTests/XProjectsRepositoryTests \
+-only-testing:StarcatTests/XProjectsListTests -only-testing:StarcatTests/AuthSessionWebFlowTests \
+-only-testing:StarcatTests/ThirdPartyServiceTests -only-testing:StarcatTests/ServiceConnectionSettingsTests \
+-only-testing:StarcatTests/StarcatMCPPublicCapabilityTests -only-testing:StarcatTests/AppDataResetServiceTests"
+```
+
+直接读取真实帖子需要为验收构建配置公开 Client ID，并由 X 控制台确认候选回调。该轮自动化使用模拟的 X 响应。配置位置和实机步骤见[真实数据验收](实现方案.md#真实数据验收)。
+
+### 三轮自审
+
+1. 授权验证覆盖回调地址、一次性 state、超时及旧浏览器回调。X 和 GitHub 各自存储凭据。恢复出厂时先取消运行中的授权和读取。
+2. 数据验证覆盖同仓多原帖、空页、历史结束、受保护账号、暂停、失败后续读和已存在的 SQLite 缓存。空首批也保持后续历史位置。
+3. 交互和公共接口检查设置定位、明确的读取动作、额度确认、任务状态回读、静态登记和 17 种语言的编译资源。双渠道产物已校验，真机观感与人工译审随联合验收。

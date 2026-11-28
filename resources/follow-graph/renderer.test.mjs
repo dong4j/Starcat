@@ -62,6 +62,28 @@ test('star replay presents the account initial while its avatar is still loading
   replay.window.followGraph.destroy();
 });
 
+test('the star account avatar follows canvas zoom and keeps its picking circle aligned', () => {
+  const replay = renderer({ reduced: true });
+  replay.update(1, starData());
+  const [account, repo] = replay.props.get('graphData').nodes;
+  const paint = replay.props.get('nodeCanvasObject');
+  const paintHitArea = replay.props.get('nodePointerAreaPaint');
+  const lastRadius = () => replay.calls.findLast(([name]) => name === 'arc')[3];
+
+  for (const scale of [0.05, 1, 4, 8]) {
+    paint(account, replay.canvasContext, scale);
+    const avatarWidth = replay.calls.findLast(([name]) => name === 'drawImage')[4];
+    assert.equal(avatarWidth * scale, 2 * starHistoryRootRadius * scale);
+    assert.equal(lastRadius(), avatarWidth / 2);
+    paintHitArea(account, '#123456', replay.canvasContext, scale);
+    assert.equal(lastRadius(), avatarWidth / 2);
+
+    paint(repo, replay.canvasContext, scale);
+    assert.equal(lastRadius(), repo.radius);
+  }
+  replay.window.followGraph.destroy();
+});
+
 test('star replay starts at the logo, grows avatars with the shared pop and preserves positions on seek', () => {
   const replay = renderer({ reduced: false });
   replay.update(1, starData());

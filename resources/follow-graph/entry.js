@@ -48,7 +48,6 @@ const edgeKey = (a, b) => `${a}:${b}`;
 // Degree describes only the loaded presentation graph. Logarithmic scaling keeps
 // a high-degree hub readable without allowing it to cover the surrounding graph.
 const radius = node => node.radius ?? 10;
-const starAnchorRadius = (node, scale) => Math.min(radius(node), 18 / scale);
 const isPath = link => pathEdges.has(edgeKey(endpoint(link.source), endpoint(link.target)));
 const isAdjacent = link => selected != null &&
   (endpoint(link.source) === selected || endpoint(link.target) === selected);
@@ -352,7 +351,7 @@ function drawNode(node, ctx, scale) {
   // A short ease-out-back gives a readable pop without a perpetual spring simulation.
   const overshoot = progress - 1;
   const pop = progress === 0 ? 0 : 1 + 2.70158 * overshoot ** 3 + 1.70158 * overshoot ** 2;
-  let r = anchor && stars ? starAnchorRadius(node, scale) : radius(node) * Math.max(0.01, pop);
+  let r = radius(node) * Math.max(0.01, pop);
   const arrivingStar = stars && !anchor && progress < 1;
   const selectedStar = stars && node.id === selectedStarID;
   const hover = stars && !reduceMotion ? starHoverProgress(node.id, now) : 0;
@@ -431,7 +430,8 @@ const graph = new ForceGraph(container)
   .nodePointerAreaPaint((node, color, ctx, scale = 1) => {
     ctx.fillStyle = color;
     ctx.beginPath();
-    const hitRadius = isStarHistory() && node.id === root ? starAnchorRadius(node, scale) :
+    // 中心头像不打开详情，命中范围贴合头像，让缩远时的周边空白仍可取消选择。
+    const hitRadius = isStarHistory() && node.id === root ? radius(node) :
       Math.max(radius(node), 6 / scale);
     ctx.arc(node.x, node.y, hitRadius, 0, Math.PI * 2);
     ctx.fill();

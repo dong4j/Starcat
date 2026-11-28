@@ -134,7 +134,7 @@ actor SkillContentUpdateService {
             remoteDifferences: Self.differences(baseline.fingerprint, plan.fingerprint),
             baseManifest: baseManifest, localManifest: String(decoding: localBytes, as: UTF8.self),
             remoteManifest: String(decoding: remoteBytes, as: UTF8.self),
-            assignments: snapshot.assignments.filter { $0.entryID == plan.entry.id }
+            assignments: snapshot.assignments.filter { $0.entryID == plan.entry.id && $0.mode == .link }
         )
     }
 

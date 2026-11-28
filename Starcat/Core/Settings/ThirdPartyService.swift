@@ -89,13 +89,13 @@ enum ThirdPartyService: String, CaseIterable, Identifiable, Sendable {
     /// 设置页卡片标题（i18n key）。
     var titleKey: LocalizedStringKey {
         switch self {
-        case .trending: return "settings.services.trending.title"
-        case .weekly:   return "settings.services.weekly.title"
-        case .sharing:  return "settings.services.sharing.title"
-        case .wiki:     return "settings.services.wiki.title"
-        case .recommend: return "settings.services.recommend.title"
-        case .discovery: return "settings.services.discovery.title"
-        case .history:   return "settings.services.history.title"
+        case .trending: return "settings.services.name.trending"
+        case .weekly:   return "settings.services.name.weekly"
+        case .sharing:  return "settings.services.name.sharing"
+        case .wiki:     return "settings.services.name.wiki"
+        case .recommend: return "settings.services.name.recommend"
+        case .discovery: return "settings.services.name.discovery"
+        case .history:   return "settings.services.name.history"
         case .aiEvents: return "settings.services.aiEvents.weeklyHighlights.title"
         }
     }

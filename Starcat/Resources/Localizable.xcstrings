@@ -703412,6 +703412,160 @@
         }
       }
     },
+    "settings.services.name.discovery" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Discovery Service" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "探索服务" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "探索服務" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "探索サービス" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "탐색 서비스" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Entdeckungsdienst" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Service de découverte" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Servicio de exploración" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Serviço de descoberta" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Servizio di esplorazione" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервис поиска проектов" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Verkenningsdienst" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Usługa odkrywania" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервіс пошуку проєктів" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Keşif Hizmeti" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Dịch vụ khám phá" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Layanan penjelajahan" } }
+      }
+    },
+    "settings.services.name.history" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Star History Service" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "Star 历史服务" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "Star 歷史服務" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "スター履歴サービス" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "스타 기록 서비스" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Dienst für den Sternverlauf" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Service d’historique des étoiles" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Servicio de historial de estrellas" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Serviço de histórico de estrelas" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Servizio della cronologia delle stelle" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервис истории звёзд" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Dienst voor stergeschiedenis" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Usługa historii gwiazdek" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервіс історії зірок" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Yıldız Geçmişi Hizmeti" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Dịch vụ lịch sử sao" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Layanan riwayat bintang" } }
+      }
+    },
+    "settings.services.name.recommend" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Recommendation Service" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "推荐服务" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "推薦服務" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "おすすめサービス" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "추천 서비스" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Empfehlungsdienst" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Service de recommandations" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Servicio de recomendaciones" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Serviço de recomendações" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Servizio di raccomandazione" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервис рекомендаций" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Aanbevelingsdienst" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Usługa rekomendacji" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервіс рекомендацій" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Öneri Hizmeti" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Dịch vụ đề xuất" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Layanan rekomendasi" } }
+      }
+    },
+    "settings.services.name.sharing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sharing Service" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "分享服务" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "分享服務" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "共有サービス" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "공유 서비스" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Freigabedienst" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Service de partage" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Servicio para compartir" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Serviço de compartilhamento" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Servizio di condivisione" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервис обмена ссылками" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Deeldienst" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Usługa udostępniania" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервіс поширення" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Paylaşım Hizmeti" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Dịch vụ chia sẻ" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Layanan berbagi" } }
+      }
+    },
+    "settings.services.name.trending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "GitHub Trending Service" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub 趋势服务" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub 趨勢服務" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub トレンドサービス" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub 트렌드 서비스" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub-Trenddienst" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Service des tendances GitHub" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Servicio de tendencias de GitHub" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Serviço de tendências do GitHub" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Servizio delle tendenze GitHub" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервис трендов GitHub" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Dienst voor GitHub-trends" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Usługa trendów GitHub" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервіс трендів GitHub" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub Trend Hizmeti" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Dịch vụ xu hướng GitHub" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Layanan tren GitHub" } }
+      }
+    },
+    "settings.services.name.weekly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Weekly Service" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "周刊服务" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "週刊服務" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "週刊サービス" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "주간 소식 서비스" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Wochenrückblick-Dienst" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Service de revue hebdomadaire" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Servicio del boletín semanal" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Serviço de boletim semanal" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Servizio della rassegna settimanale" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервис еженедельных обзоров" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Dienst voor het weekoverzicht" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Usługa przeglądu tygodnia" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервіс щотижневого огляду" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Haftalık Bülten Hizmeti" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Dịch vụ bản tin tuần" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Layanan buletin mingguan" } }
+      }
+    },
+    "settings.services.name.wiki" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Wiki Service" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "Wiki 服务" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "Wiki 服務" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Wiki サービス" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "위키 서비스" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Wiki-Dienst" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Service Wiki" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Servicio de wiki" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Serviço de wiki" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Servizio wiki" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервис вики" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wikidienst" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Usługa wiki" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Сервіс вікі" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Viki Hizmeti" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Dịch vụ wiki" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Layanan wiki" } }
+      }
+    },
     "settings.services.recommend.description" : {
       "extractionState" : "stale",
       "localizations" : {

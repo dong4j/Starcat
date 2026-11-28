@@ -11,17 +11,11 @@ import SwiftUI
 
 /// 独立承载通用表单，避免后续设置页调整继续膨胀主导航的视图与状态。
 struct GeneralSettingsView: View {
-    private static let advancedSectionAnchor = "settings.general.advanced"
-
     @Environment(AppSettings.self) private var settings
     @Environment(AppDependencies.self) private var dependencies
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var localeStore = LocaleStore.shared
     @State private var isAdvancedExpanded = false
-    @State private var advancedSectionHeight: CGFloat = 0
-    @State private var formHeight: CGFloat = 0
-    @State private var advancedScrollRevision = 0
-    @State private var isUserScrolling = false
     /// 捕获打开确认时的账号；切换账号后不允许将旧确认应用到新账号。
     @State private var listPreferencesResetLogin: String?
     @State private var showsListPreferencesReset = false
@@ -30,46 +24,32 @@ struct GeneralSettingsView: View {
     var body: some View {
         @Bindable var settings = settings
 
-        ScrollViewReader { proxy in
-            Form {
-                introductionSection
-                appearanceSection
-                macOSIntegrationSection
+        Form {
+            introductionSection
+            appearanceSection
+            macOSIntegrationSection
 
-                // 感兴趣语言是长期候选池，保持在 macOS 集成之后，不与显示语言混排。
-                InterestedLanguagesSettingsSection(languages: $settings.interestedLanguages)
-                ExploreCatalogSettingsSection()
+            // 感兴趣语言是长期候选池，保持在 macOS 集成之后，不与显示语言混排。
+            InterestedLanguagesSettingsSection(languages: $settings.interestedLanguages)
+            ExploreCatalogSettingsSection()
 
-                if DistributionChannel.current.isDirect {
-                    directUpdateSection
-                }
+            if DistributionChannel.current.isDirect {
+                directUpdateSection
+            }
 
-                advancedSection(proxy: proxy)
-                    .id(Self.advancedSectionAnchor)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                        advancedSectionHeight = height
-                    }
-            }
-            .formStyle(.grouped)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                formHeight = height
-            }
-            .onScrollPhaseChange { _, phase in
-                isUserScrolling = phase == .tracking || phase == .interacting || phase == .decelerating
-                if isUserScrolling {
-                    advancedScrollRevision += 1
-                }
-            }
-            .sheet(isPresented: $showsListPreferencesReset) {
-                ListPreferencesResetSheet(onConfirm: confirmListPreferencesReset)
-                    .appLocaleEnvironment()
-            }
-            .onChange(of: dependencies.authSession.state.user?.login) { _, _ in
-                showsListPreferencesReset = false
-                listPreferencesResetLogin = nil
-            }
-            .toast(message: $listPreferencesResetToast, icon: "arrow.counterclockwise", bottomPadding: 24)
+            advancedSection
         }
+        .formStyle(.grouped)
+        .disclosureScrolling()
+        .sheet(isPresented: $showsListPreferencesReset) {
+            ListPreferencesResetSheet(onConfirm: confirmListPreferencesReset)
+                .appLocaleEnvironment()
+        }
+        .onChange(of: dependencies.authSession.state.user?.login) { _, _ in
+            showsListPreferencesReset = false
+            listPreferencesResetLogin = nil
+        }
+        .toast(message: $listPreferencesResetToast, icon: "arrow.counterclockwise", bottomPadding: 24)
     }
 
     /// 原生 grouped Section 本身提供卡片表面；这里不再嵌套自绘背景或固定高度。
@@ -312,12 +292,9 @@ struct GeneralSettingsView: View {
     }
 
     /// 低频偏好只折叠呈现，展开后仍是原生表单行，避免多层卡片与配置副本。
-    private func advancedSection(proxy: ScrollViewProxy) -> some View {
+    private var advancedSection: some View {
         Section {
-            DisclosureGroup(isExpanded: Binding(
-                get: { isAdvancedExpanded },
-                set: { setAdvancedExpanded($0, proxy: proxy) }
-            )) {
+            DisclosureGroup(isExpanded: $isAdvancedExpanded) {
                 // 展开内容位于自定义折叠容器内，需显式补齐标题及设置项之间的分割线。
                 Divider()
 
@@ -377,26 +354,6 @@ struct GeneralSettingsView: View {
             .disclosureGroupStyle(SettingsDisclosureGroupStyle(
                 accessibilityLabel: Text("settings.general.advanced.title")
             ))
-        }
-    }
-
-    /// 等展开布局完成后再定位，避免按折叠时的高度滚动；用户接管滚动或再次点击时取消旧请求。
-    private func setAdvancedExpanded(_ expanded: Bool, proxy: ScrollViewProxy) {
-        advancedScrollRevision += 1
-        let revision = advancedScrollRevision
-
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18), completionCriteria: .removed) {
-            isAdvancedExpanded = expanded
-        } completion: {
-            guard expanded else { return }
-            // 减少动态效果时动画完成回调可能立即执行，下一轮主队列让表单先提交新尺寸。
-            DispatchQueue.main.async {
-                guard isAdvancedExpanded, advancedScrollRevision == revision, !isUserScrolling else { return }
-                let anchor: UnitPoint? = formHeight > 0 && advancedSectionHeight > formHeight ? .top : nil
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                    proxy.scrollTo(Self.advancedSectionAnchor, anchor: anchor)
-                }
-            }
         }
     }
 

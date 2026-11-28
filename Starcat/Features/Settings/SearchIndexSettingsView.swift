@@ -57,6 +57,7 @@ struct SearchIndexSettingsView: View {
                 relatedSection
             }
             .formStyle(.grouped)
+            .disclosureScrolling(using: proxy)
             .onReceive(NotificationCenter.default.publisher(for: .starcatJumpToAIIndexSection)) { _ in
                 DispatchQueue.main.async {
                     proxy.scrollTo(Self.repositoryAnchor, anchor: .top)

@@ -42,6 +42,7 @@ struct RepoSkillInspector: View {
             .padding(.trailing, 30)
             .padding(.vertical, 20)
         }
+        .disclosureScrolling()
         .background(SkillWorkspaceSurface.reading)
         .onAppear { showsTargets = session.selectedDestinations.isEmpty }
     }

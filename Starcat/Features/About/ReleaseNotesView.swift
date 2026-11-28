@@ -46,8 +46,7 @@ struct ReleaseNotesView: View {
                         ReleaseNotesVersionCard(
                             version: latestVersion,
                             isLatest: true,
-                            isExpanded: true,
-                            toggle: nil
+                            isExpanded: .constant(true)
                         )
                     }
 
@@ -55,10 +54,7 @@ struct ReleaseNotesView: View {
                         ReleaseNotesVersionCard(
                             version: version,
                             isLatest: false,
-                            isExpanded: expandedVersionIDs.contains(version.id),
-                            toggle: {
-                                toggleVersion(version.id)
-                            }
+                            isExpanded: expansionBinding(for: version.id)
                         )
                     }
                 }
@@ -68,16 +64,19 @@ struct ReleaseNotesView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .detailScrollViewStyle()
+            .disclosureScrolling()
         }
         .background(Color(nsColor: .textBackgroundColor).opacity(0.52))
     }
 
-    private func toggleVersion(_ id: String) {
-        if expandedVersionIDs.contains(id) {
-            expandedVersionIDs.remove(id)
-        } else {
-            expandedVersionIDs.insert(id)
-        }
+    private func expansionBinding(for id: String) -> Binding<Bool> {
+        Binding(
+            get: { expandedVersionIDs.contains(id) },
+            set: { expanded in
+                if expanded { expandedVersionIDs.insert(id) }
+                else { expandedVersionIDs.remove(id) }
+            }
+        )
     }
 }
 
@@ -113,13 +112,18 @@ private struct ReleaseNotesHero: View {
 private struct ReleaseNotesVersionCard: View {
     let version: ChangelogVersion
     let isLatest: Bool
-    let isExpanded: Bool
-    let toggle: (() -> Void)?
+    @Binding var isExpanded: Bool
 
     var body: some View {
+        DisclosureScrollTarget(isExpanded: $isExpanded) { toggleExpansion in
+            card(toggleExpansion: toggleExpansion)
+        }
+    }
+
+    private func card(toggleExpansion: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let toggle {
-                Button(action: toggle) {
+            if !isLatest {
+                Button(action: toggleExpansion) {
                     ReleaseNotesVersionTitle(
                         title: version.title,
                         isExpanded: isExpanded,
@@ -211,7 +215,6 @@ private struct ReleaseNotesVersionTitle: View {
                 Image(systemName: isExpanded ? "chevron.up.circle.fill" : "chevron.down.circle.fill")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.secondary)
-                    .animation(.easeInOut(duration: 0.16), value: isExpanded)
             }
         }
         .contentShape(Rectangle())

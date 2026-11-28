@@ -2282,6 +2282,7 @@ private struct StorageSettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        .disclosureScrolling()
         .task(id: isLoggedIn) {
             guard isLoggedIn else {
                 stats = .empty

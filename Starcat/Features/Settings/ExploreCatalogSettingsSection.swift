@@ -13,7 +13,6 @@ struct ExploreCatalogSettingsSection: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppDependencies.self) private var dependencies
     @Environment(\.locale) private var locale
-    @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var isExpanded = false
     /// 展开是临时编辑状态；只保留一个分组，避免两个目录同时撑长通用设置。
     @State private var expandedGroup: String?
@@ -98,52 +97,53 @@ struct ExploreCatalogSettingsSection: View {
         let toggle = Toggle(isOn: groupBinding(id)) { Text(verbatim: groupTitle(id)) }
             .toggleStyle(.checkbox)
             .disabled(enabled && settings.exploreCatalogPreferences.visibleGroupIDs.count == 1)
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                if id == "discover" || id == "weekly" || id == "dailyRadar" {
-                    toggle.labelsHidden()
-                    Button {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                            expandedGroup = expandedGroup == id ? nil : id
+        return DisclosureScrollTarget(isExpanded: Binding(
+            get: { expandedGroup == id },
+            set: { expandedGroup = $0 ? id : nil }
+        )) { toggleExpansion in
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    if id == "discover" || id == "weekly" || id == "dailyRadar" {
+                        toggle.labelsHidden()
+                        Button(action: toggleExpansion) {
+                            HStack(spacing: 8) {
+                                summaryLabel(Text(verbatim: groupTitle(id)), summary: groupSummary(id))
+                                Image(systemName: expandedGroup == id ? "chevron.down" : "chevron.forward")
+                                    .font(SettingsIconMetrics.smallGlyph)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 20, height: 20)
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(minHeight: 36)
+                            .contentShape(Rectangle())
                         }
-                    } label: {
-                        HStack(spacing: 8) {
-                            summaryLabel(Text(verbatim: groupTitle(id)), summary: groupSummary(id))
-                            Image(systemName: expandedGroup == id ? "chevron.down" : "chevron.forward")
-                                .font(SettingsIconMetrics.smallGlyph)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 20, height: 20)
-                                .accessibilityHidden(true)
+                        .buttonStyle(.plain)
+                        .focusEffectDisabled()
+                        .accessibilityLabel(Text(verbatim: groupTitle(id)))
+                        .accessibilityHint(Text(verbatim: groupSummary(id)))
+                        .accessibilityValue(Text(expandedGroup == id
+                                                 ? "settings.general.disclosure.expanded"
+                                                 : "settings.general.disclosure.collapsed"))
+                    } else {
+                        toggle
+                        Spacer(minLength: 8)
+                        if id == "awesome" {
+                            Button("settings.explore.content.manageSources") {
+                                Task { await dependencies.awesomeStore.presentSourceManager() }
+                            }
+                            .help(Text("settings.explore.content.awesomeHint"))
+                            .disabled(!dependencies.authSession.state.isAuthenticated)
                         }
-                        .frame(minHeight: 36)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .focusEffectDisabled()
-                    .accessibilityLabel(Text(verbatim: groupTitle(id)))
-                    .accessibilityHint(Text(verbatim: groupSummary(id)))
-                    .accessibilityValue(Text(expandedGroup == id
-                                             ? "settings.general.disclosure.expanded"
-                                             : "settings.general.disclosure.collapsed"))
-                } else {
-                    toggle
-                    Spacer(minLength: 8)
-                    if id == "awesome" {
-                        Button("settings.explore.content.manageSources") {
-                            Task { await dependencies.awesomeStore.presentSourceManager() }
-                        }
-                        .help(Text("settings.explore.content.awesomeHint"))
-                        .disabled(!dependencies.authSession.state.isAuthenticated)
                     }
                 }
-            }
-            .frame(minHeight: 36)
-            if expandedGroup == id {
-                groupChildren(id)
-                    .padding(.leading, 24)
-                    .padding(.top, 4)
-                    .padding(.bottom, 12)
-                    .disabled(!enabled)
+                .frame(minHeight: 36)
+                if expandedGroup == id {
+                    groupChildren(id)
+                        .padding(.leading, 24)
+                        .padding(.top, 4)
+                        .padding(.bottom, 12)
+                        .disabled(!enabled)
+                }
             }
         }
     }

@@ -126,6 +126,7 @@ struct ProSettingsTab: View {
 
         }
         .formStyle(.grouped)
+        .disclosureScrolling()
         .sheet(isPresented: $isDirectPassPresented) {
             DirectProPassSheet(
                 data: directPassData,
@@ -317,23 +318,11 @@ struct ProSettingsTab: View {
                     directLicenseInputRow
                         .padding(.top, 4)
                 } label: {
-                    // Form(.grouped) 里 DisclosureGroup 的 label 会吞掉 onTapGesture，
-                    // 只有 chevron 默认可点；用 plain Button 才能整行展开/折叠。
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            isReplacingLicense.toggle()
-                        }
-                    } label: {
-                        HStack {
-                            Text("settings.pro.direct.replaceLicense")
-                                .font(.body)
-                            Spacer(minLength: 0)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .focusEffectDisabled()
+                    Text("settings.pro.direct.replaceLicense").font(.body)
                 }
+                .disclosureGroupStyle(SettingsDisclosureGroupStyle(
+                    accessibilityLabel: Text("settings.pro.direct.replaceLicense")
+                ))
             } else {
                 // 未激活：只保留首次激活工作流。
                 directLicenseInputRow

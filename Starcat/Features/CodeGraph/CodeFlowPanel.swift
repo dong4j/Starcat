@@ -9,6 +9,7 @@ import SwiftUI
 
 struct CodeFlowPanel: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.starcatReduceMotion) private var reduceMotion
     @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: CodeFlowViewModel
     @State private var showsDetails: Bool
@@ -46,11 +47,14 @@ struct CodeFlowPanel: View {
                             .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                     }
 
-                    executionDetailsCard
+                    DisclosureScrollTarget(isExpanded: $showsDetails, animation: .easeInOut(duration: 0.2)) {
+                        executionDetailsCard(toggleExpansion: $0)
+                    }
                 }
                 .padding(20)
             }
             .frame(maxHeight: 520)
+            .disclosureScrolling()
 
             Divider()
             footer
@@ -277,19 +281,15 @@ struct CodeFlowPanel: View {
 
     /// 自定义展开卡片而不用 `DisclosureGroup`：macOS 默认 DisclosureGroup
     /// 只有前置图标响应点击，这里需要整行标题都能展开/折叠，交互与 CodebaseMemory 对齐。
-    private var executionDetailsCard: some View {
+    private func executionDetailsCard(toggleExpansion: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    showsDetails.toggle()
-                }
-            } label: {
+            Button(action: toggleExpansion) {
                 HStack(spacing: 8) {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(showsDetails ? 90 : 0))
-                        .animation(.easeInOut(duration: 0.18), value: showsDetails)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: showsDetails)
                         .frame(width: 14)
                     Text("codeFlow.panel.executionDetails")
                         .font(.callout.weight(.medium))
@@ -335,7 +335,7 @@ struct CodeFlowPanel: View {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(Color.secondary.opacity(0.14), lineWidth: 1)
         }
-        .animation(.easeInOut(duration: 0.2), value: showsDetails)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showsDetails)
     }
 
     @ViewBuilder

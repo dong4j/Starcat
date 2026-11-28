@@ -2481,8 +2481,7 @@ struct RepoListView: View {
     private var exploreNavigationTitle: Text {
         if selectedExploreMode == .xProjects {
             let prefix = [String.l10n("nav.trending"), selectedExploreMode.localizedTitle].joined(separator: Self.navigationBreadcrumbSeparator)
-            let author = dependencies.xProjectsStore.summary?.accounts.first { $0.id == xProjectsListModel.query.authorID }?.handle
-            let filters = [author.map { "@\($0)" }, xProjectsListModel.query.language].compactMap { $0 }
+            let filters = xProjectsListModel.filterTitles(accounts: dependencies.xProjectsStore.summary?.accounts ?? [])
             return filters.isEmpty ? Text(verbatim: prefix)
                 : highlightedNavigationTitle(prefix: prefix, thirdLevelTitle: filters.joined(separator: " · "))
         }
@@ -3168,7 +3167,7 @@ private struct ManageRepoRowContent: View {
 /// 筛选 Popover 挂载 Toggle label 时，直接使用通用 `LanguageIconView` 会让
 /// 部分 SVG asset 被 AppKit 按原始矢量尺寸布局，导致图标撑爆菜单行。
 /// 这里先把 NSImage 点尺寸收口到菜单需要的大小，再用固定容器裁切兜底。
-private struct FilterMenuLanguageIcon: View {
+struct FilterMenuLanguageIcon: View {
     let language: String
     let size: CGFloat
 

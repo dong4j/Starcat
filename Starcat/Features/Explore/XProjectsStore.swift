@@ -246,7 +246,13 @@ final class XProjectsListModel {
     private var generation = UUID()
     private var selectionGeneration = 0
 
-    var hasActiveFilters: Bool { query.authorID != nil || query.language != nil || !query.search.isEmpty }
+    var hasActiveFilters: Bool { query.hasFilters || !query.search.isEmpty }
+
+    /// 工具栏摘要和面包屑共用顺序，取消一项后仍能按目录顺序读出其他选择。
+    func filterTitles(accounts: [XProjectsAccount]) -> [String] {
+        let handles = accounts.filter { query.authorIDs.contains($0.id) }.map { "@\($0.handle)" }
+        return handles + query.languages.sorted()
+    }
 
     var detailContext: XProjectsDetailContext? {
         guard let selected, let request else { return nil }

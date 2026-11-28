@@ -6,8 +6,8 @@ import SwiftUI
 
 struct XProjectsAccountsPopover: View {
     let store: XProjectsStore
-    let selectedAuthor: String?
-    let select: (String?) -> Void
+    let selectedAuthors: Set<String>
+    let toggleAuthor: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.starcatInterfaceScale) private var interfaceScale
@@ -84,17 +84,19 @@ struct XProjectsAccountsPopover: View {
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 if let account {
+                    let isSelected = selectedAuthors.contains(account.id)
                     Button {
-                        select(selectedAuthor == account.id ? nil : account.id)
+                        toggleAuthor(account.id)
                     } label: {
                         HStack(spacing: 5) {
                             Text(verbatim: "@\(account.handle)")
-                            if selectedAuthor == account.id { Image(systemName: "checkmark") }
+                            if isSelected { Image(systemName: "checkmark") }
                         }
                     }
                     .buttonStyle(.plain)
                     .focusEffectDisabled()
                     .help(Text("xProjects.filter.account"))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 } else {
                     Text(verbatim: "@\(handle)")
                 }

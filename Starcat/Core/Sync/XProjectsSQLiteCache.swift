@@ -27,9 +27,20 @@ struct XProjectsSummary: Equatable, Sendable {
 }
 
 struct XProjectsQuery: Hashable, Sendable {
-    var authorID: String?
-    var language: String?
+    /// 空集合表示该组的“全部”，集合身份不依赖点击顺序。
+    var authorIDs: Set<String> = []
+    var languages: Set<String> = []
     var search = ""
+
+    var hasFilters: Bool { !authorIDs.isEmpty || !languages.isEmpty }
+
+    mutating func toggleAuthor(_ authorID: String) {
+        authorIDs.formSymmetricDifference([authorID])
+    }
+
+    mutating func toggleLanguage(_ language: String) {
+        languages.formSymmetricDifference([language])
+    }
 }
 
 struct XProjectsRow: Identifiable, Sendable {
@@ -134,15 +145,19 @@ struct XProjectsSQLiteCache {
                 repoWhere += " AND r.repo_id = ?"
                 repoArgs += [repoID]
             }
-            if let language = query.language {
-                repoWhere += " AND r.language = ?"
-                repoArgs += [language]
+            if !query.languages.isEmpty {
+                let placeholders = Array(repeating: "?", count: query.languages.count).joined(separator: ",")
+                repoWhere += " AND r.language IN (\(placeholders))"
+                repoArgs += StatementArguments(query.languages.sorted())
             }
             if !query.search.isEmpty {
                 repoWhere += " AND x_projects_search(r.search_text, ?)"
                 repoArgs += [query.search]
             }
-            let authorWhere = query.authorID == nil ? "" : " AND e.author_id = ?"
+            let authorIDs = query.authorIDs.sorted()
+            let authorPlaceholders = Array(repeating: "?", count: authorIDs.count).joined(separator: ",")
+            // 在挑选最新原帖前限制作者，卡片作者、排序和计数才会使用同一组匹配结果。
+            let authorWhere = authorIDs.isEmpty ? "" : " AND e.author_id IN (\(authorPlaceholders))"
             let matched = """
                 FROM repos r
                 JOIN evidence e ON e.provider = r.provider AND e.repo_id = r.repo_id AND e.post_id = (
@@ -152,7 +167,7 @@ struct XProjectsSQLiteCache {
                 )
                 WHERE \(repoWhere)
                 """
-            let args = (query.authorID.map { StatementArguments([$0]) } ?? StatementArguments()) + repoArgs
+            let args = StatementArguments(authorIDs) + repoArgs
             let total = try Int.fetchOne(db, sql: "SELECT COUNT(*) \(matched)", arguments: args) ?? 0
             let rows = try Row.fetchAll(db, sql: """
                 SELECT selected.body, selected.post_id, selected.published_at, selected.source_count, a.handle

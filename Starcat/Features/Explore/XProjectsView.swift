@@ -9,10 +9,8 @@ struct XProjectsView: View {
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSettings.self) private var settings
     @Environment(AuthSession.self) private var authSession
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
     @Environment(\.starcatInterfaceScale) private var interfaceScale
-    @Environment(\.starcatReduceMotion) private var reduceMotion
     @Namespace private var selectionSpace
     @State private var showsFilters = false
     @State private var showsAccounts = false
@@ -26,7 +24,7 @@ struct XProjectsView: View {
     private var canRefresh: Bool {
         !store.refreshing && !store.followingBusy && (!personal || (store.canReadFollowing && !store.followingHandles.isEmpty))
     }
-    private var hasFilters: Bool { model.query.authorID != nil || model.query.language != nil }
+    private var hasFilters: Bool { model.query.hasFilters }
     private var request: XProjectsListRequest? {
         store.summary.map { XProjectsListRequest(key: $0.metadata.key, query: model.query) }
     }
@@ -60,14 +58,10 @@ struct XProjectsView: View {
         }
         .onChange(of: dependencies.databaseScopeRevision) { library.removeAll() }
         .onChange(of: store.summary?.accounts) {
-            if let author = model.query.authorID, store.summary?.accounts.contains(where: { $0.id == author }) != true {
-                model.query.authorID = nil
-            }
+            model.query.authorIDs.formIntersection(store.summary?.accounts.map(\.id) ?? [])
         }
         .onChange(of: store.summary?.languages) {
-            if let language = model.query.language, store.summary?.languages.contains(language) != true {
-                model.query.language = nil
-            }
+            model.query.languages.formIntersection(store.summary?.languages ?? [])
         }
         .onReceive(NotificationCenter.default.publisher(for: .repoLibraryStateDidChange)) { _ in
             library.removeAll()
@@ -101,8 +95,8 @@ struct XProjectsView: View {
             }
             .help(Text("xProjects.following.title"))
             .popover(isPresented: $showsAccounts, arrowEdge: .bottom) {
-                XProjectsAccountsPopover(store: store, selectedAuthor: model.query.authorID) { account in
-                    model.query.authorID = account
+                XProjectsAccountsPopover(store: store, selectedAuthors: model.query.authorIDs) { authorID in
+                    model.query.toggleAuthor(authorID)
                     showsAccounts = false
                 }
                 .appLocaleEnvironment()
@@ -151,112 +145,78 @@ struct XProjectsView: View {
     }
 
     private var filterSummary: String {
-        let handle = store.summary?.accounts.first(where: { $0.id == model.query.authorID })?.handle
-        let selections = [handle.map { "@\($0)" }, model.query.language].compactMap { $0 }
+        let selections = model.filterTitles(accounts: store.summary?.accounts ?? [])
         return selections.isEmpty ? String.l10n("general.all") : selections.joined(separator: " · ")
     }
 
     private var filters: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("xProjects.filter.title")
-                    .font(interfaceScale.font(.caption, weight: .semibold))
-                    .fixedSize()
-                Spacer(minLength: 8)
-                Text(verbatim: filterSummary)
-                    .font(interfaceScale.font(.captionSmall))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .help(Text(verbatim: filterSummary))
+        UnifiedFilterPopoverContent(
+            isAnyFilterActive: hasFilters,
+            onReset: {
+                model.query = XProjectsQuery(search: model.query.search)
             }
-            .padding(12)
-            Divider()
-
+        ) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    filterSection("xProjects.filter.account") {
-                        filterChip(String.l10n("general.all"), symbol: "person.2", selected: model.query.authorID == nil) {
-                            model.query.authorID = nil
+                VStack(alignment: .leading, spacing: 6) {
+                    filterSection("xProjects.filter.account", symbol: "person.2") {
+                        RepoLanguageFilterChip(
+                            title: String.l10n("general.all"),
+                            isSelected: model.query.authorIDs.isEmpty,
+                            action: { model.query.authorIDs.removeAll() }
+                        ) {
+                            Image(systemName: "person.2")
                         }
                         ForEach(store.summary?.accounts ?? []) { account in
-                            filterChip("@\(account.handle)", symbol: "person", selected: model.query.authorID == account.id) {
-                                model.query.authorID = account.id
+                            RepoLanguageFilterChip(
+                                title: "@\(account.handle)",
+                                isSelected: model.query.authorIDs.contains(account.id),
+                                action: { model.query.toggleAuthor(account.id) }
+                            ) {
+                                Image(systemName: "person")
                             }
                         }
                     }
                     Divider()
-                    filterSection("list.filter.language") {
-                        filterChip(String.l10n("general.all"), symbol: "square.grid.2x2", selected: model.query.language == nil) {
-                            model.query.language = nil
+                    filterSection("list.filter.language", symbol: "globe") {
+                        RepoLanguageFilterChip(
+                            title: String.l10n("general.all"),
+                            isSelected: model.query.languages.isEmpty,
+                            action: { model.query.languages.removeAll() },
+                            helpText: String.l10n("list.filter.language.clearSelection")
+                        ) {
+                            Image(systemName: "globe")
                         }
                         ForEach(store.summary?.languages ?? [], id: \.self) { language in
-                            filterChip(language, symbol: "chevron.left.forwardslash.chevron.right", selected: model.query.language == language) {
-                                model.query.language = language
+                            RepoLanguageFilterChip(
+                                title: LanguageDisplayName.shortened(for: language),
+                                isSelected: model.query.languages.contains(language),
+                                action: { model.query.toggleLanguage(language) },
+                                helpText: language
+                            ) {
+                                FilterMenuLanguageIcon(language: language, size: 14)
                             }
                         }
                     }
                 }
-                .padding(12)
+                .padding(3)
             }
+            .contentMargins(.trailing, 10, for: .scrollContent)
             .frame(maxHeight: 430 * interfaceScale.multiplier)
             .fixedSize(horizontal: false, vertical: true)
-
-            Divider()
-            Button {
-                model.query = XProjectsQuery(search: model.query.search)
-            } label: {
-                Label("list.filter.reset", systemImage: "arrow.counterclockwise")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .disabled(!hasFilters)
         }
-        .frame(width: 320 * interfaceScale.multiplier, alignment: .leading)
     }
 
-    private func filterSection<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(interfaceScale.font(.caption, weight: .semibold))
+    private func filterSection<Content: View>(
+        _ title: LocalizedStringKey, symbol: String, @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title, systemImage: symbol)
+                .font(interfaceScale.font(.body))
                 .foregroundStyle(.secondary)
             TagChipFlowLayout(spacing: 6, constrainsItemWidth: true) {
                 content()
             }
         }
-    }
-
-    private func filterChip(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        let dark = colorScheme == .dark
-        let opacity = selected ? (dark ? 0.32 : 0.20) : (dark ? 0.16 : 0.08)
-        return Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: selected ? "checkmark" : symbol)
-                    .frame(width: 12, height: 12)
-                Text(verbatim: title)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            .font(interfaceScale.font(.captionSmall))
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(Color.accentColor.opacity(opacity), in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(Color.accentColor.opacity(selected ? 0.9 : 0.35), lineWidth: 1)
-            }
-            .contentShape(Capsule())
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: selected)
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .help(Text(verbatim: title))
-        .accessibilityLabel(Text(verbatim: title))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .pressableHover(scale: 1)
     }
 
     @ViewBuilder private var result: some View {

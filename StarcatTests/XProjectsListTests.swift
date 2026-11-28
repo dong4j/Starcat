@@ -64,7 +64,9 @@ struct XProjectsListTests {
         let repo = XProjectsRepository(api: XProjectsFixtureAPI(fixture: fixture), file: file)
         let key = try await repo.refresh(force: true).metadata.key
         let all = XProjectsListRequest(key: key, query: XProjectsQuery())
-        let filtered = XProjectsListRequest(key: key, query: XProjectsQuery(authorID: "801", language: "JavaScript"))
+        let filtered = XProjectsListRequest(
+            key: key, query: XProjectsQuery(authorIDs: ["801", "803"], languages: ["JavaScript", "TypeScript"])
+        )
         let allPage = try #require(try await repo.page(key: key, query: all.query))
         let filteredPage = try #require(try await repo.page(key: key, query: filtered.query))
         let model = XProjectsListModel()

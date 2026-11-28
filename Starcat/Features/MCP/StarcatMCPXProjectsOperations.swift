@@ -151,7 +151,11 @@ struct StarcatMCPXProjectsOperations {
             throw StarcatMCPError.invalidArguments("arguments.catalog_token: required when offset is greater than zero")
         }
         let search = QuickSearchTextMatcher.normalized(arguments["query"]?.stringValue ?? "")
-        let query = XProjectsQuery(authorID: author, language: language, search: search)
+        let query = XProjectsQuery(
+            authorIDs: Set([author].compactMap { $0 }),
+            languages: Set([language].compactMap { $0 }),
+            search: search
+        )
         let key = try await pinnedKey(token)
         let page = try await store.repository.page(key: key, query: query, limit: limit, offset: offset)
         return .object([

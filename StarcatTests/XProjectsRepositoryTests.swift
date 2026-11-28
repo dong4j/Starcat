@@ -79,7 +79,7 @@ import Testing
         #expect(all.rows.map(\.id) == [101, 102, 103])
         #expect(all.rows.first?.authorHandle == "riverbuild")
 
-        let filter = XProjectsQuery(authorID: "801", language: "JavaScript")
+        let filter = XProjectsQuery(authorIDs: ["801"], languages: ["JavaScript"])
         let first = try #require(try await repository.page(key: summary.metadata.key, query: filter, limit: 1))
         #expect(first.rows.map(\.id) == [102])
         #expect(first.matchedTotal == 2)
@@ -89,7 +89,7 @@ import Testing
         #expect(second.rows.first?.postID == "9007199254741017")
         #expect(second.rows.first?.sourceCount == 3)
         #expect(second.nextOffset == nil)
-        #expect(try await repository.page(query: XProjectsQuery(authorID: "801", language: "TypeScript"))?.matchedTotal == 0)
+        #expect(try await repository.page(query: XProjectsQuery(authorIDs: ["801"], languages: ["TypeScript"]))?.matchedTotal == 0)
         #expect(try await repository.page(query: XProjectsQuery(search: "WALLPAPER"))?.rows.map(\.id) == [102])
         #expect(try await repository.cachedSources(repoID: 101).1 == nil)
         #expect(await api.sourceCalls == 0)
@@ -100,6 +100,43 @@ import Testing
         #expect(try await reopened.cachedSources(repoID: 101).1 == sources)
         #expect(try await reopened.page(query: filter)?.rows.map(\.id) == [102, 101])
         #expect(await api.sourceCalls == 1)
+    }
+
+    @Test("两组可独立取消选择，分页使用最新命中的原帖")
+    func multiAuthorAndLanguageFilters() async throws {
+        let fixture = try XProjectsFixtures()
+        let file = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let repository = XProjectsRepository(api: XProjectsFixtureAPI(fixture: fixture), file: file)
+        let key = try await repository.refresh(force: true).metadata.key
+        var filter = XProjectsQuery()
+        filter.toggleAuthor("801")
+        filter.toggleAuthor("803")
+        filter.toggleLanguage("JavaScript")
+        filter.toggleLanguage("TypeScript")
+
+        let first = try #require(try await repository.page(key: key, query: filter, limit: 2))
+        #expect(first.rows.map(\.id) == [102, 103])
+        #expect(first.rows.map(\.authorHandle) == ["northcode", "devstrand"])
+        #expect(first.matchedTotal == 3)
+        let offset = try #require(first.nextOffset)
+        let last = try #require(try await repository.page(key: key, query: filter, limit: 2, offset: offset))
+        #expect(last.rows.map(\.id) == [101])
+        #expect(last.rows.first?.postID == "9007199254741017")
+        #expect(last.rows.first?.sourceCount == 3)
+        #expect(last.nextOffset == nil)
+
+        filter.toggleLanguage("JavaScript")
+        #expect(filter.authorIDs == ["801", "803"])
+        #expect(try await repository.page(key: key, query: filter)?.rows.map(\.id) == [103])
+        filter.toggleAuthor("803")
+        #expect(try await repository.page(key: key, query: filter)?.matchedTotal == 0)
+
+        filter.toggleAuthor("801")
+        #expect(try await repository.page(key: key, query: filter)?.rows.map(\.id) == [103])
+        filter.toggleLanguage("TypeScript")
+        #expect(!filter.hasFilters)
+        #expect(try await repository.page(key: key, query: filter)?.rows.map(\.id) == [101, 102, 103])
     }
 
     @Test func notModifiedAndFailuresPreserveCacheUntilCompleteReplacement() async throws {
@@ -157,7 +194,9 @@ import Testing
         }
         let port = try await server.startAndWaitUntilReady()
         defer { server.stop(); Task { await runtime.shutdown() } }
-        let appRows = try #require(try await repository.page(query: XProjectsQuery(authorID: "801", language: "JavaScript"))).rows
+        let appRows = try #require(try await repository.page(
+            query: XProjectsQuery(authorIDs: ["801"], languages: ["JavaScript"])
+        )).rows
         for stdio in [false, true] {
             let catalog = try await TagGraphTransportTests.call("get_x_projects_catalog", [:], stdio: stdio, port: port, token: token)
             let catalogToken = try #require(catalog["data"]?.objectValue?["catalog_token"]?.stringValue)

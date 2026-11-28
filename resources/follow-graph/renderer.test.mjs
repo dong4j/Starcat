@@ -141,6 +141,29 @@ test('star replay reports a blank click to dismiss detail and ignores the accoun
   replay.window.followGraph.destroy();
 });
 
+test('closing the native star detail clears the canvas selection and allows the same node to reopen', () => {
+  const replay = renderer({ reduced: true });
+  replay.update(1, starData());
+  const [, repo] = replay.props.get('graphData').nodes;
+  const click = replay.props.get('onNodeClick');
+  const showsAvatarWhenZoomedOut = () => {
+    const start = replay.calls.length;
+    replay.props.get('nodeCanvasObject')(repo, replay.canvasContext, 0.1);
+    return replay.calls.slice(start).some(([name]) => name === 'drawImage');
+  };
+
+  click(repo);
+  replay.update(2, { selected: repo.id, selectionRevision: 1 });
+  assert.ok(showsAvatarWhenZoomedOut(), 'the selected repository draws its avatar instead of a dot');
+  replay.update(3, { selected: null, selectionRevision: 2 });
+  assert.equal(showsAvatarWhenZoomedOut(), false);
+  click(repo);
+  assert.ok(showsAvatarWhenZoomedOut());
+  assert.deepEqual(replay.messages.filter(message => message.type === 'select').map(message => message.id),
+    [repo.id, repo.id]);
+  replay.window.followGraph.destroy();
+});
+
 test('star arrivals start ripples three seconds apart without a cap per replay', () => {
   const replay = renderer({ reduced: false });
   replay.update(1, starDataWithCount(360));

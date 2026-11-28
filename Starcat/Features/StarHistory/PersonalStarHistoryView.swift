@@ -10,6 +10,7 @@ struct PersonalStarHistoryView: View {
     let repository: any RepoRepositoryProtocol
     let user: GitHubUserDTO
     let isCurrent: () -> Bool
+    let escape: Int
     let onClose: () -> Void
 
     @Environment(\.calendar) private var calendar
@@ -36,12 +37,19 @@ struct PersonalStarHistoryView: View {
         GeometryReader { proxy in
             graphContent
                 .overlay(alignment: .trailing) {
-                    StarHistoryDetailDrawer(repo: selectedRepo, windowSize: proxy.size)
+                    StarHistoryDetailDrawer(repo: selectedRepo, windowSize: proxy.size, onClose: dismissDetail)
                 }
                 .clipped()
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: rendererPresented)
         .task(id: reloadRevision) { await load() }
+        .onChange(of: escape) {
+            if selectedRepo != nil {
+                dismissDetail()
+            } else {
+                onClose()
+            }
+        }
         .onDisappear { detailRequests.cancel() }
     }
 
@@ -134,7 +142,13 @@ struct PersonalStarHistoryView: View {
     private func canvas(_ snapshot: PersonalStarHistorySnapshot) -> some View {
         let revision = reloadRevision
         return FollowGraphWebView(
-            input: .init(rootID: Self.rootID, kind: .stars, revision: revision, starSeek: seek) {
+            input: .init(
+                rootID: Self.rootID,
+                kind: .stars,
+                revision: revision,
+                selectedID: selectedRepo.map { String($0.id) },
+                starSeek: seek
+            ) {
                 let account: [String: Any] = [
                     "id": Self.rootID,
                     "name": user.name ?? user.login,
@@ -337,9 +351,14 @@ struct PersonalStarHistoryView: View {
         count.formatted(.number.locale(locale))
     }
 
-    private func reload() {
+    /// 主动关闭也撤销已排队的点选，防止下一轮回调把详情重新打开。
+    private func dismissDetail() {
         detailRequests.cancel()
         selectedRepo = nil
+    }
+
+    private func reload() {
+        dismissDetail()
         snapshot = nil
         failed = false
         rendererPresented = false
@@ -371,6 +390,7 @@ struct PersonalStarHistoryView: View {
 private struct StarHistoryDetailDrawer: View {
     let repo: Repo?
     let windowSize: CGSize
+    let onClose: () -> Void
 
     @Environment(AppDependencies.self) private var dependencies
     @Environment(HomeViewModel.self) private var homeViewModel
@@ -380,28 +400,40 @@ private struct StarHistoryDetailDrawer: View {
     @GestureState private var horizontalDrag: CGFloat? = nil
 
     var body: some View {
+        let panelShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+
         ZStack(alignment: .trailing) {
             if let repo {
                 HStack(spacing: 0) {
                     RepoPanelResizeHandle(horizontalDrag: $horizontalDrag) { translation in
                         preferredWidth = drawerWidth(drag: translation)
                     }
-                    RepoDetailHostedContent(
-                        repo: repo,
-                        dependencies: dependencies,
-                        homeViewModel: homeViewModel
-                    )
+                    VStack(spacing: 0) {
+                        SheetCloseButton(action: onClose)
+                            .accessibilityLabel(Text("common.close"))
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.top, 8)
+                            .padding(.trailing, 12)
+                        RepoDetailHostedContent(
+                            repo: repo,
+                            dependencies: dependencies,
+                            homeViewModel: homeViewModel
+                        )
+                    }
                 }
                 .frame(width: drawerWidth(drag: horizontalDrag ?? 0), height: windowSize.height)
-                .background(StarcatSurface.panel(colorScheme: colorScheme))
-                .overlay(alignment: .leading) {
-                    Rectangle()
-                        .fill(Color(nsColor: .separatorColor))
-                        .frame(width: 1)
-                        .allowsHitTesting(false)
+                .clipShape(panelShape)
+                .background {
+                    panelShape.fill(StarcatSurface.panel(colorScheme: colorScheme))
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.3 : 0.16), radius: 10, y: 3)
                 }
-                .contentShape(Rectangle())
-                .clipped()
+                .overlay {
+                    panelShape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(panelShape)
+                .padding(.trailing, RepoDetailOverlayLayout.starHistoryDrawerTrailingInset)
                 .transition(reduceMotion ? .opacity : .move(edge: .trailing))
             }
         }

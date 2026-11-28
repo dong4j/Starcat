@@ -898,6 +898,11 @@ function updateStarHistory(payload) {
       .graphData({ nodes: payload.nodes, links: spokes });
   }
   if (!starHistory) return;
+  // 画布点击即时反馈，原生面板关闭也能通过同一个选中状态收回描边。
+  if ('selected' in payload && selectedStarID !== payload.selected) {
+    selectedStarID = payload.selected;
+    graph.nodeCanvasObject(drawNode);
+  }
   const seek = payload.starSeek;
   if (seek) {
     selectedStarID = null;

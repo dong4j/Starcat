@@ -68,7 +68,7 @@ struct RepoAIOverlayLayoutTests {
         ) == 320)
     }
 
-    @Test("星标详情从 720pt 开始，拖到边缘时仍露出图谱")
+    @Test("星标详情从 720pt 开始，拖到边缘时保留图谱和右缘空隙")
     func resizesStarHistoryDrawerFromLeadingEdge() {
         #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
             windowWidth: 1600, preferredWidth: nil, horizontalDrag: 0
@@ -78,7 +78,7 @@ struct RepoAIOverlayLayoutTests {
         ) == 800)
         #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
             windowWidth: 1600, preferredWidth: 720, horizontalDrag: -900
-        ) == 1480)
+        ) == 1472)
         #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
             windowWidth: 1600, preferredWidth: 900, horizontalDrag: 500
         ) == 720)
@@ -88,10 +88,10 @@ struct RepoAIOverlayLayoutTests {
     func clampsStarHistoryDrawerToCurrentWindow() {
         #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
             windowWidth: 1440, preferredWidth: 1500, horizontalDrag: 40
-        ) == 1280)
+        ) == 1272)
         #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
             windowWidth: 550, preferredWidth: nil, horizontalDrag: 0
-        ) == 430)
+        ) == 422)
     }
 }
 

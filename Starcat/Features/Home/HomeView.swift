@@ -174,6 +174,7 @@ struct HomeView: View {
     @State private var tagGraphEscape = 0
     @State private var showsFollowGraph = false
     @State private var showsStarHistory = false
+    @State private var starHistoryEscape = 0
     @State private var followGraphModel = FollowGraphViewModel()
     @State private var followGraphRelation: FollowGraphRelation = .following
 
@@ -504,9 +505,9 @@ struct HomeView: View {
         showsFollowGraph || showsTagGraph || showsStarHistory
     }
 
-    /// Esc 按窗口归属直接关闭。账户或数据库变化会废弃当前回放与它的读任务。
+    /// 窗口接收 Esc，星标历史按当前显示层级关闭。账户或数据库变化会废弃当前回放与它的读任务。
     private var starHistoryOverlay: some View {
-        FollowGraphWindowOverlay(isPresented: showsStarHistory, onEscape: { showsStarHistory = false }) {
+        FollowGraphWindowOverlay(isPresented: showsStarHistory, onEscape: { starHistoryEscape += 1 }) {
             if let user = authSession.state.user, dependencies.database.currentUserId == user.id {
                 let revision = dependencies.databaseScopeRevision
                 PersonalStarHistoryView(
@@ -517,6 +518,7 @@ struct HomeView: View {
                             && dependencies.database.currentUserId == user.id
                             && dependencies.databaseScopeRevision == revision
                     },
+                    escape: starHistoryEscape,
                     onClose: { showsStarHistory = false }
                 )
                 .id(revision)

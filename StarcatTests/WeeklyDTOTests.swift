@@ -264,7 +264,7 @@ struct WeeklyFeedListResultTests {
 @Suite("WeeklyAPI source filter", .serialized)
 struct WeeklyAPISourceFilterTests {
 
-    @Test("全部来源发送偏好白名单，多值参数与来源单选保持交集")
+    @Test("fetchRepos: 以逗号分隔发送多个已选来源")
     func fetchReposSendsEnabledSourceScope() async throws {
         URLProtocolStub.reset()
         let api = WeeklyAPI(
@@ -275,12 +275,11 @@ struct WeeklyAPISourceFilterTests {
             (weeklyHTTPResponse(200, request.url!), Self.listFixtureBody())
         }
         _ = try await api.fetchRepos(query: WeeklyFeedQuery(allowedSources: ["discovery", "hellogithub"]))
-        _ = try await api.fetchRepos(query: WeeklyFeedQuery(source: .discovery, allowedSources: ["discovery", "hellogithub"]))
         let values = URLProtocolStub.receivedRequests.compactMap { request in
             URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "source" }?.value
         }
-        #expect(values == ["discovery,hellogithub", "discovery"])
+        #expect(values == ["discovery,hellogithub"])
     }
 
     @Test("fetchRepos: 非全部来源时发送 source query")
@@ -298,11 +297,11 @@ struct WeeklyAPISourceFilterTests {
         }
 
         _ = try await api.fetchRepos(query: WeeklyFeedQuery(
-            source: .zread,
             language: "Swift",
             sort: .starsDesc,
             page: 2,
-            pageSize: 10
+            pageSize: 10,
+            allowedSources: ["zread"]
         ))
 
         let request = try #require(URLProtocolStub.receivedRequests.first)
@@ -332,7 +331,7 @@ struct WeeklyAPISourceFilterTests {
             )
         }
 
-        _ = try await api.fetchRepos(query: WeeklyFeedQuery(source: .all))
+        _ = try await api.fetchRepos(query: WeeklyFeedQuery())
 
         let request = try #require(URLProtocolStub.receivedRequests.first)
         let names = Set(URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)?.queryItems?.map(\.name) ?? [])

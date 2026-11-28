@@ -54,9 +54,7 @@ struct WeeklyContentView: View {
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AuthSession.self) private var authSession
     @Environment(AppSettings.self) private var settings
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.starcatInterfaceScale) private var interfaceScale
-    @Environment(\.starcatReduceMotion) private var reduceMotion
 
     @Binding var selectedLanguage: String?
 
@@ -311,37 +309,31 @@ struct WeeklyContentView: View {
 
     /// 摘要与重置区始终占位；仅中间条件滚动，避免筛选计数改变弹层锚点。
     private func weeklyFilterPopover(_ viewModel: WeeklyContentViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("weekly.filter.title")
-                    .font(interfaceScale.font(.caption, weight: .semibold))
-                Spacer(minLength: 8)
-                Text(verbatim: viewModel.filterSummaryTitle)
-                    .font(interfaceScale.font(.captionSmall))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .help(Text(verbatim: viewModel.filterSummaryTitle))
-            }
-            .padding(12)
-
-            Divider()
-
+        UnifiedFilterPopoverContent(
+            isAnyFilterActive: viewModel.hasActiveFilters,
+            onReset: {
+                clearWeeklyDetailSelection()
+                viewModel.resetFilters()
+            },
+            width: Self.filterPopoverWidth * interfaceScale.multiplier
+        ) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    weeklyFilterSection("weekly.filter.source") {
+                VStack(alignment: .leading, spacing: 6) {
+                    weeklyFilterSection("weekly.filter.source", symbol: "newspaper") {
                         TagChipFlowLayout(spacing: 6, constrainsItemWidth: true) {
                             ForEach(viewModel.availableSourceFilters) { source in
                                 let style = weeklySourceStyle(source)
-                                weeklyFilterChip(
+                                RepoLanguageFilterChip(
                                     title: source.localizedTitle,
-                                    symbol: style.symbol,
+                                    isSelected: viewModel.isSourceSelected(source),
+                                    action: {
+                                        clearWeeklyDetailSelectionIfChanging(source.source != nil || !viewModel.isSourceSelected(source))
+                                        viewModel.toggleSource(source)
+                                    },
                                     color: style.color,
-                                    trailingCount: source.count,
-                                    isSelected: source == viewModel.selectedSource
+                                    trailingCount: source.count
                                 ) {
-                                    clearWeeklyDetailSelectionIfChanging(source != viewModel.selectedSource)
-                                    viewModel.changeSource(to: source)
+                                    Image(systemName: style.symbol)
                                 }
                             }
                         }
@@ -349,13 +341,13 @@ struct WeeklyContentView: View {
 
                     Divider()
 
-                    weeklyFilterSection("weekly.filter.coverage") {
+                    weeklyFilterSection("weekly.filter.coverage", symbol: "square.stack.3d.up") {
                         weeklyCoverageTabs(viewModel)
                     }
 
                     Divider()
 
-                    weeklyFilterSection("weekly.filter.repoState") {
+                    weeklyFilterSection("weekly.filter.repoState", symbol: "archivebox") {
                         HStack(spacing: 8) {
                             weeklyRepoStateToggle(
                                 title: "weekly.filter.repoState.hideArchived",
@@ -386,17 +378,21 @@ struct WeeklyContentView: View {
 
                     Divider()
 
-                    weeklyFilterSection("weekly.filter.stars") {
+                    weeklyFilterSection("weekly.filter.stars", symbol: "star") {
                         TagChipFlowLayout(spacing: 6, constrainsItemWidth: true) {
                             ForEach(WeeklyStarsFilter.allCases) { starsFilter in
-                                weeklyFilterChip(
+                                RepoLanguageFilterChip(
                                     title: starsFilter.localizedTitle,
-                                    symbol: "star",
-                                    color: weeklyStarsColor(starsFilter),
-                                    isSelected: starsFilter == viewModel.selectedStarsFilter
+                                    isSelected: starsFilter == viewModel.selectedStarsFilter,
+                                    action: {
+                                        let nextFilter: WeeklyStarsFilter = viewModel.selectedStarsFilter == starsFilter
+                                            ? .all : starsFilter
+                                        clearWeeklyDetailSelectionIfChanging(nextFilter != viewModel.selectedStarsFilter)
+                                        viewModel.changeStarsFilter(to: nextFilter)
+                                    },
+                                    color: weeklyStarsColor(starsFilter)
                                 ) {
-                                    clearWeeklyDetailSelectionIfChanging(starsFilter != viewModel.selectedStarsFilter)
-                                    viewModel.changeStarsFilter(to: starsFilter)
+                                    Image(systemName: "star")
                                 }
                             }
                         }
@@ -404,43 +400,26 @@ struct WeeklyContentView: View {
 
                     Divider()
 
-                    weeklyFilterSection("weekly.filter.activity") {
+                    weeklyFilterSection("weekly.filter.activity", symbol: "clock") {
                         weeklyPushedRecencyTabs(viewModel)
                     }
                 }
-                // 为胶囊描边及系统常显滚动条留出空间，不让右侧控件贴住滚动边缘。
-                .padding(12)
+                .padding(3)
             }
-            // 默认筛选内容约为 410pt；430pt 留出少量余量，避免仅底部一行被裁掉。
+            .contentMargins(.trailing, 10, for: .scrollContent)
             .frame(maxHeight: 430 * interfaceScale.multiplier)
             .fixedSize(horizontal: false, vertical: true)
-
-            Divider()
-
-            Button {
-                clearWeeklyDetailSelectionIfChanging(viewModel.hasActiveFilters)
-                viewModel.resetFilters()
-            } label: {
-                Label("weekly.filter.reset", systemImage: "arrow.counterclockwise")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .disabled(!viewModel.hasActiveFilters)
         }
-        .frame(width: Self.filterPopoverWidth * interfaceScale.multiplier, alignment: .leading)
     }
 
     private func weeklyFilterSection<Content: View>(
         _ title: LocalizedStringKey,
+        symbol: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(interfaceScale.font(.caption, weight: .semibold))
+            Label(title, systemImage: symbol)
+                .font(interfaceScale.font(.body))
                 .foregroundStyle(.secondary)
             content()
         }
@@ -545,55 +524,6 @@ struct WeeklyContentView: View {
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .help(Text(title))
         .accessibilityLabel(Text(title))
-    }
-
-    /// 使用系统动态色的低透明底色，明暗主题均保留主文字和辅助计数的语义对比度。
-    private func weeklyFilterChip(
-        title: String,
-        symbol: String,
-        color: Color,
-        trailingCount: Int? = nil,
-        isSelected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: isSelected ? "checkmark" : symbol)
-                    .frame(width: 12, height: 12)
-                    .foregroundStyle(.primary)
-                Text(verbatim: title)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if let trailingCount {
-                    Text(trailingCount, format: .number)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-                }
-            }
-            .font(interfaceScale.font(.captionSmall))
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(
-                color.opacity(isSelected ? (colorScheme == .dark ? 0.32 : 0.20) : (colorScheme == .dark ? 0.16 : 0.08)),
-                in: Capsule()
-            )
-            .overlay {
-                Capsule()
-                    .strokeBorder(color.opacity(isSelected ? 0.9 : 0.35), lineWidth: 1)
-            }
-            .contentShape(Capsule())
-            // 仅过渡底色与描边，选中前后图标槽位、内边距和胶囊尺寸不变。
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isSelected)
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .help(Text(verbatim: title))
-        .accessibilityLabel(Text(verbatim: title))
-        .accessibilityValue(trailingCount.map { Text($0, format: .number) } ?? Text(verbatim: ""))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .pressableHover(scale: 1)
     }
 
     /// 来源颜色按稳定代码确定，后台排序或新增来源不会改变已有来源的颜色。
@@ -1085,7 +1015,7 @@ final class WeeklyContentViewModel {
 
     private var presentationQuery: String {
         let excludedLanguages = selectedLanguage == TrendingLanguage.otherRawValue ? interestedLanguages.sorted() : []
-        return "\(selectedSource.rawValue):\(selectedCoverage.rawValue):\(selectedLanguage):\(selectedSort.rawValue):\(hideArchivedRepos):\(hideForkRepos):\(selectedStarsFilter.rawValue):\(selectedPushedRecency.rawValue):\(quickSearchQuery):\(licenseFilter.cacheKey):\(hiddenSources.sorted()):\(excludedLanguages)"
+        return "\(selectedSourceCodes.sorted()):\(selectedCoverage.rawValue):\(selectedLanguage):\(selectedSort.rawValue):\(hideArchivedRepos):\(hideForkRepos):\(selectedStarsFilter.rawValue):\(selectedPushedRecency.rawValue):\(quickSearchQuery):\(licenseFilter.cacheKey):\(hiddenSources.sorted()):\(excludedLanguages)"
     }
     /// 有可用列表时网络刷新失败的横条提示（与探索发现 / 趋势同语义）。
     private(set) var cacheWarning: String?
@@ -1095,8 +1025,8 @@ final class WeeklyContentViewModel {
     /// 当前数据源；UI 可读以便将来展示"本地"徽章（暂未做）。
     private(set) var dataSource: WeeklyDataSource = .remote
 
-    /// 来源筛选当前值；setter 由 `changeSource(to:)` 控制以保证副作用统一。
-    private(set) var selectedSource: WeeklySourceFilter = .all
+    /// 按来源代码记录临时筛选，空集合表示设置允许的全部来源。
+    private(set) var selectedSourceCodes: Set<String> = []
     /// 收录强度筛选当前值。
     private(set) var selectedCoverage: WeeklySourceCoverageFilter = .all
     /// 是否隐藏 GitHub archived 仓库。默认不隐藏，保证初始列表和后端 feed 一致。
@@ -1139,6 +1069,7 @@ final class WeeklyContentViewModel {
     }
 
     private var allowedQuerySources: [String]? {
+        if !selectedSourceCodes.isEmpty { return selectedSourceCodes.sorted() }
         let codes = sourceDescriptors.isEmpty
             ? WeeklySourceFilter.defaultFilters.compactMap(\.queryValue)
             : sourceDescriptors.map(\.code)
@@ -1156,7 +1087,7 @@ final class WeeklyContentViewModel {
 
     private var activeFilterCount: Int {
         var count = 0
-        if selectedSource != .all { count += 1 }
+        if !selectedSourceCodes.isEmpty { count += 1 }
         if selectedCoverage != .all { count += 1 }
         if hideArchivedRepos { count += 1 }
         if hideForkRepos { count += 1 }
@@ -1250,7 +1181,7 @@ final class WeeklyContentViewModel {
 
     /// Weekly 本地派生的完整查询身份。recencyDay 防止“最近 N 天”的快照跨日期复用。
     private struct WeeklyPreparedSnapshotKey: Hashable, Sendable {
-        let source: String
+        let sourceCodes: Set<String>
         let coverage: String
         let hideArchived: Bool
         let hideForks: Bool
@@ -1468,7 +1399,6 @@ final class WeeklyContentViewModel {
         do {
             let result = try await api.fetchRepos(
                 query: WeeklyFeedQuery(
-                    source: selectedSource,
                     language: selectedLanguage.isEmpty ? nil : selectedLanguage,
                     sort: selectedSort,
                     page: nextPage,
@@ -1485,7 +1415,7 @@ final class WeeklyContentViewModel {
             pageWindows.remember(page * Self.localPageSize, for: presentationQuery)
             total = result.total
             hasMore = result.hasMore
-            if selectedSource == .all, selectedLanguage.isEmpty {
+            if selectedSourceCodes.isEmpty, selectedLanguage.isEmpty {
                 selectionService?.applyTotal(result.total)
             }
         } catch {
@@ -1506,10 +1436,20 @@ final class WeeklyContentViewModel {
             && publishedPresentationQuery == presentationQuery
     }
 
-    func changeSource(to newValue: WeeklySourceFilter) {
-        guard !hiddenSources.contains(newValue.rawValue) else { return }
-        guard newValue != selectedSource else { return }
-        selectedSource = newValue
+    func isSourceSelected(_ option: WeeklySourceFilter) -> Bool {
+        option.queryValue.map { selectedSourceCodes.contains($0) } ?? selectedSourceCodes.isEmpty
+    }
+
+    func toggleSource(_ option: WeeklySourceFilter) {
+        if let code = option.queryValue {
+            guard !hiddenSources.contains(code) else { return }
+            if selectedSourceCodes.remove(code) == nil {
+                selectedSourceCodes.insert(code)
+            }
+        } else {
+            guard !selectedSourceCodes.isEmpty else { return }
+            selectedSourceCodes.removeAll()
+        }
         reapplyFilters()
     }
 
@@ -1523,7 +1463,7 @@ final class WeeklyContentViewModel {
     private func updateHiddenSources(to sources: Set<String>) -> Bool {
         guard sources != hiddenSources else { return false }
         hiddenSources = sources
-        if hiddenSources.contains(selectedSource.rawValue) { selectedSource = .all }
+        selectedSourceCodes.subtract(sources)
         _ = bumpGeneration()
         localFilterTask?.cancel()
         localDerivationGeneration &+= 1
@@ -1573,7 +1513,7 @@ final class WeeklyContentViewModel {
     /// 语言来自 Sidebar/全局列表偏好，混在这里重置会让用户难以预期。
     func resetFilters() {
         guard hasActiveFilters else { return }
-        selectedSource = .all
+        selectedSourceCodes.removeAll()
         selectedCoverage = .all
         hideArchivedRepos = false
         hideForkRepos = false
@@ -1695,7 +1635,6 @@ final class WeeklyContentViewModel {
         do {
             let result = try await api.fetchRepos(
                 query: WeeklyFeedQuery(
-                    source: selectedSource,
                     language: selectedLanguage.isEmpty ? nil : selectedLanguage,
                     sort: selectedSort,
                     page: 1,
@@ -1717,7 +1656,7 @@ final class WeeklyContentViewModel {
             publishedPresentationQuery = presentationQuery
             loadError = nil
             cacheWarning = nil
-            if selectedSource == .all, selectedLanguage.isEmpty {
+            if selectedSourceCodes.isEmpty, selectedLanguage.isEmpty {
                 selectionService?.applyTotal(result.total)
             }
         } catch {
@@ -1885,7 +1824,7 @@ final class WeeklyContentViewModel {
         }
 
         let source = bulkAllItems
-        let sourceFilter = selectedSource
+        let sourceCodes = selectedSourceCodes
         let coverageFilter = selectedCoverage
         let hideArchived = hideArchivedRepos
         let hideForks = hideForkRepos
@@ -1902,7 +1841,7 @@ final class WeeklyContentViewModel {
         let task = Task.detached(priority: .userInitiated) {
             Self.deriveLocalItems(
                 source: source,
-                sourceFilter: sourceFilter,
+                sourceCodes: sourceCodes,
                 coverageFilter: coverageFilter,
                 hideArchived: hideArchived,
                 hideForks: hideForks,
@@ -1965,7 +1904,7 @@ final class WeeklyContentViewModel {
             ? interestedLanguages.map { $0.lowercased() }.sorted().joined(separator: ",")
             : ""
         return WeeklyPreparedSnapshotKey(
-            source: selectedSource.rawValue,
+            sourceCodes: selectedSourceCodes,
             coverage: selectedCoverage.rawValue,
             hideArchived: hideArchivedRepos,
             hideForks: hideForkRepos,
@@ -2011,7 +1950,7 @@ final class WeeklyContentViewModel {
 
     private nonisolated static func deriveLocalItems(
         source: [WeeklyFeedItem],
-        sourceFilter: WeeklySourceFilter,
+        sourceCodes: Set<String>,
         coverageFilter: WeeklySourceCoverageFilter,
         hideArchived: Bool,
         hideForks: Bool,
@@ -2031,7 +1970,8 @@ final class WeeklyContentViewModel {
         for (index, item) in source.enumerated() {
             if index.isMultiple(of: 64), Task.isCancelled { return [] }
             guard sourcePreferences.includesWeeklyItem(item),
-                  sourceFilter.matches(item), coverageFilter.matches(item),
+                  sourceCodes.isEmpty || item.sourceTypes.contains(where: { sourceCodes.contains($0.rawValue) }),
+                  coverageFilter.matches(item),
                   licenseFilter.matches(item.card.licenseSpdx) else { continue }
             if hideArchived, item.card.isArchived { continue }
             if hideForks, item.card.isFork { continue }
@@ -2097,7 +2037,7 @@ final class WeeklyContentViewModel {
 
     private func makeCacheQuery(page: Int, pageSize: Int = WeeklyContentViewModel.localPageSize) -> WeeklyBulkCacheQuery {
         WeeklyBulkCacheQuery(
-            source: selectedSource,
+            sourceCodes: selectedSourceCodes,
             coverage: selectedCoverage,
             hideArchived: hideArchivedRepos,
             hideForks: hideForkRepos,

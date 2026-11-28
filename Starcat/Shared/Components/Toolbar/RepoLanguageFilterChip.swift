@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// 显式展示选中态，点击行为继续由全局语言筛选绑定负责。
+/// 共用全局筛选的胶囊视觉，选中状态与点击行为由所属筛选组提供。
 struct RepoLanguageFilterChip<Icon: View>: View {
     let title: String
     let isSelected: Bool
@@ -15,6 +15,7 @@ struct RepoLanguageFilterChip<Icon: View>: View {
     /// 默认保留语言筛选的强调色；时间线可传入事件语义色，共用同一套胶囊外观。
     var color: Color = .accentColor
     var helpText: String? = nil
+    var trailingCount: Int? = nil
     @ViewBuilder let icon: Icon
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
@@ -35,6 +36,12 @@ struct RepoLanguageFilterChip<Icon: View>: View {
                     .font(.caption)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                if let trailingCount {
+                    Text(trailingCount, format: .number)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                }
             }
             // 与许可证共用选中底色、描边和内边距，避免两组胶囊出现不同的视觉密度。
             .modifier(TagChipSurface(color: color, isSelected: isSelected))
@@ -45,6 +52,7 @@ struct RepoLanguageFilterChip<Icon: View>: View {
         .focusEffectDisabled()
         .help(Text(verbatim: helpText ?? title))
         .accessibilityLabel(Text(verbatim: title))
+        .accessibilityValue(trailingCount.map { Text($0, format: .number) } ?? Text(verbatim: ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .pressableHover(scale: 1)
     }

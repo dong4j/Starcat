@@ -577,6 +577,50 @@ struct GitHubAPIClientTests {
         try #require(!service.isPrefetchingDayActivity)
     }
 
+    @Test("年度贡献按双含窗口请求，保留 GitHub 边界日期、真实零日和受限计数")
+    func annualContributionWindow() async throws {
+        let client = makeClient()
+        let start = try Date.ISO8601FormatStyle().parse("2024-12-31T16:00:00Z")
+        let end = try Date.ISO8601FormatStyle().parse("2025-12-31T15:59:59Z")
+        var collection = try contributionCollection([
+            contributionFixtureDay("2024-12-31", count: 0), contributionFixtureDay("2025-12-31", count: 9)
+        ])
+        collection["startedAt"] = start.ISO8601Format()
+        collection["endedAt"] = end.ISO8601Format()
+        collection["restrictedContributionsCount"] = 3
+        let fixture = try JSONSerialization.data(withJSONObject: ["data": ["viewer": [
+            "databaseId": 42, "contributionsCollection": collection
+        ]]])
+        URLProtocolStub.requestHandler = { request in (httpResponse(200, request.url!), fixture) }
+        let annual = try await client.annualContributions(accountID: 42, range: start...end)
+        #expect(annual.requested == start...end && annual.returned == annual.requested)
+        #expect(annual.restrictedCount == 3 && annual.calendar.totalContributions == 9)
+        #expect(annual.calendar.days.map(\.date) == ["2024-12-31", "2025-12-31"])
+        #expect(annual.calendar.days.map(\.contributionCount) == [0, 9])
+        #expect(annual.calendar.activityStats == .init(commits: 6, issues: 1, pullRequests: 1, reviews: 1, repositories: 0))
+        let request = try #require(URLProtocolStub.receivedRequests.first)
+        #expect(try contributionVariables(request) == ["from": start.ISO8601Format(), "to": end.ISO8601Format()])
+        let bytes = try #require(request.httpBody)
+        let body = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        #expect((body["query"] as? String)?.contains("contributionsCollection(from: $from, to: $to)") == true)
+        await #expect(throws: KnowledgeProfileFactsProvider.QueryError.accountChanged) {
+            try await client.annualContributions(accountID: 99, range: start...end)
+        }
+        await #expect(throws: NetworkError.self) {
+            try await client.annualContributions(accountID: 42, range: start...start.addingTimeInterval(86400))
+        }
+    }
+
+    @Test("GraphQL HTTP 200 也能区分权限和限流", arguments: ["FORBIDDEN", "RATE_LIMITED"])
+    func annualContributionSourceErrors(_ type: String) async throws {
+        let client = makeClient()
+        let fixture = try JSONSerialization.data(withJSONObject: ["errors": [["type": type, "message": "Unavailable"]]])
+        URLProtocolStub.requestHandler = { request in (httpResponse(200, request.url!), fixture) }
+        let date = Date()
+        let reason: AnnualContributionFailure = type == "FORBIDDEN" ? .accessDenied : .rateLimited
+        await #expect(throws: reason) { try await client.annualContributions(accountID: 42, range: date...date) }
+    }
+
     private func contributionFixtureDay(_ date: String, count: Int = 4) -> ContributionDay {
         ContributionDay(date: date, contributionCount: count, contributionLevel: .firstQuartile, weekday: 0)
     }

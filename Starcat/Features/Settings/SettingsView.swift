@@ -77,6 +77,7 @@ struct SettingsView: View {
     @State private var hasMarkedFirstFrame = false
     /// 权限弹框仅解释现有授权请求，不触发登录或重新授权。
     @State private var isShowingGitHubPermissions = false
+    @State private var isShowingGistPAT = false
     /// 快捷键录制失败时只在 General 页就地提示，不修改已保存配置。
     @State private var shortcutValidationError: KeyboardShortcutConfiguration.ValidationError?
 
@@ -1197,6 +1198,18 @@ struct SettingsView: View {
                     Text("settings.privacy.github.account.title")
                 }
 
+                if dependencies.authSession.isPATSignInAvailable && dependencies.gistService.isPAT() {
+                    HStack(spacing: 16) {
+                        Text("gist.auth.tokenHint")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
+                        Button("gist.auth.updateToken") { isShowingGistPAT = true }
+                            .buttonStyle(.bordered)
+                    }
+                }
+
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("settings.privacy.github.scopes.title")
@@ -1282,6 +1295,10 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .sheet(isPresented: $isShowingGitHubPermissions) {
             GitHubPermissionsSheet(accountLogin: dependencies.authSession.state.user?.login)
+                .appLocaleEnvironment()
+        }
+        .sheet(isPresented: $isShowingGistPAT) {
+            GistPATSheet()
                 .appLocaleEnvironment()
         }
     }
@@ -2270,6 +2287,7 @@ private struct StorageSettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        .disclosureScrolling()
         .task(id: isLoggedIn) {
             guard isLoggedIn else {
                 stats = .empty

@@ -113,6 +113,7 @@ struct IntegrationSettingsTab: View {
                 }
             }
             .formStyle(.grouped)
+            .disclosureScrolling(using: proxy)
             .task {
                 guard page == .localTools else { return }
                 storage.reload()

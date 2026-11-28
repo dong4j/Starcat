@@ -167,6 +167,7 @@ final class TrendingViewModel {
 
     /// 当前允许 SwiftUI 构造的 row 数量。首屏固定 20，滚动接近底部再按页增长。
     private(set) var visibleLimit: Int = TrendingViewModel.pageSize
+    private var pageWindows = RepoCardPageWindows<String>()
 
     /// 是否还有更多分页可加载（对齐 Weekly 的 hasMore）。
     var hasMore: Bool { visibleLimit < allRepos.count }
@@ -182,7 +183,14 @@ final class TrendingViewModel {
     /// 切到未加载桶时，旧 List 视图树仍保留但隐藏在局部骨架下；新快照发布后原地更新，
     /// 不再用 if/else 销毁并重建整个列表宿主。
     var hasPublishedCurrentQuery: Bool {
-        publishedQueryIdentity == currentQueryIdentity
+        publishedPresentationQuery == presentationQuery
+    }
+
+    private(set) var publishedPresentationQuery: String?
+
+    private var presentationQuery: String {
+        let excludedLanguages = selectedLanguage == .other ? interestedLanguages.sorted() : []
+        return "\(selectedPeriod.rawValue):\(selectedLanguage.rawValue):\(selectedSort.rawValue):\(globalFilter.presentationKey):\(excludedLanguages)"
     }
 
     /// 当前 Trending 列表"身份快照"版本。
@@ -360,8 +368,8 @@ final class TrendingViewModel {
         skipListRowReveal = true
         let identity = currentQueryIdentity
         let snapshot = await preparedMemorySnapshot(for: identity)
-        guard identity == currentQueryIdentity, let snapshot else { return }
-        publish(snapshot, for: identity, resetVisiblePage: true)
+        guard !Task.isCancelled, identity == currentQueryIdentity, let snapshot else { return }
+        publish(snapshot, for: identity)
     }
 
     /// 应用 View 提供的全局筛选输入，并从已有原始快照在后台重新派生列表。
@@ -369,12 +377,7 @@ final class TrendingViewModel {
     func updateGlobalFilter(_ filter: TrendingListFilter) async {
         guard globalFilter != filter else { return }
         globalFilter = filter
-        skipListRowReveal = true
-
-        let identity = currentQueryIdentity
-        let snapshot = await preparedMemorySnapshot(for: identity)
-        guard identity == currentQueryIdentity, let snapshot else { return }
-        publish(snapshot, for: identity, resetVisiblePage: true)
+        await republishLocalSnapshot()
     }
 
     /// 滚动接近当前页尾时追加一页 row，避免首屏一次构造整个榜单。
@@ -382,9 +385,10 @@ final class TrendingViewModel {
     /// 预取判定由 modifier 内部完成，这里推进可见窗口并切片。
     func loadMoreIfNeeded() async {
         let totalAvailable = allRepos.count
-        guard totalAvailable > visibleLimit else { return }
+        guard hasPublishedCurrentQuery, totalAvailable > visibleLimit else { return }
         let previousLimit = visibleLimit
         visibleLimit = min(visibleLimit + Self.pageSize, totalAvailable)
+        pageWindows.remember(visibleLimit, for: presentationQuery)
         // 只复制新开放的一页，避免每次触底都重新分配并复制完整历史前缀。
         // `repos` 的既有元素与顺序保持不变，SwiftUI 可以稳定复用已经显示的 row。
         repos.append(contentsOf: allRepos[previousLimit..<visibleLimit])
@@ -471,7 +475,7 @@ final class TrendingViewModel {
                 guard self.isCurrentReload(generation, identity: identity) else { return }
                 // 同一查询从其它 Explore 模块返回时保留已加载页；切到不同桶时
                 // `publish` 会因 queryChanged 自动重置为首屏 20 条。
-                self.publish(memory, for: identity, resetVisiblePage: false)
+                self.publish(memory, for: identity)
                 self.lastRefreshedAt = self.memoryRefreshDates[identity]
                 self.isLoading = false
                 hasUsableSnapshot = true
@@ -497,7 +501,7 @@ final class TrendingViewModel {
                 if !cached.isEmpty {
                     let prepared = await self.prepare(cached, for: identity)
                     guard self.isCurrentReload(generation, identity: identity) else { return }
-                    self.publish(prepared, for: identity, resetVisiblePage: true)
+                    self.publish(prepared, for: identity)
                     self.isLoading = false
                     hasUsableSnapshot = true
                 }
@@ -529,7 +533,7 @@ final class TrendingViewModel {
                 let prepared = await self.prepare(fetchResult.repos, for: identity)
                 guard self.isCurrentReload(generation, identity: identity) else { return }
 
-                self.publish(prepared, for: identity, resetVisiblePage: !hasUsableSnapshot)
+                self.publish(prepared, for: identity)
                 if case .cachedFallback = fetchResult.source {
                     // 网络失败但仓库层回退了缓存：保留旧刷新时间，只提示横条。
                     self.loadError = nil
@@ -642,15 +646,17 @@ final class TrendingViewModel {
     /// MainActor 只发布已经准备好的值；不在发布区间做排序、评分或数据库访问。
     private func publish(
         _ snapshot: TrendingPreparedSnapshot,
-        for identity: TrendingQueryIdentity,
-        resetVisiblePage: Bool
+        for identity: TrendingQueryIdentity
     ) {
         PerformanceTracer.shared.trace(.trendingPublish) {
             let oldIDs = publishedRepoIdentityIDs
             let newIDs = snapshot.identityIDs
             let queryChanged = publishedQueryIdentity != identity
             let identityChanged = queryChanged || oldIDs != newIDs
+            let presentation = presentationQuery
 
+            visibleLimit = pageWindows[presentation]
+            publishedPresentationQuery = presentation
             filterCandidateRepos = snapshot.allRepos
             licenseOptions = RepoLicenseFilter.options(snapshot.allRepos.map(\.license))
             allRepos = snapshot.repos
@@ -661,9 +667,6 @@ final class TrendingViewModel {
             loadError = nil
             cacheWarning = nil
 
-            if resetVisiblePage || identityChanged {
-                visibleLimit = Self.pageSize
-            }
             repos = Array(allRepos.prefix(visibleLimit))
             if identityChanged {
                 reposRevision += 1
@@ -773,7 +776,7 @@ final class TrendingViewModel {
         let identity = currentQueryIdentity
         let snapshot = await preparedMemorySnapshot(for: identity)
         guard identity == currentQueryIdentity, let snapshot else { return }
-        publish(snapshot, for: identity, resetVisiblePage: false)
+        publish(snapshot, for: identity)
     }
 
     /// 当前中栏实际展示的列表。

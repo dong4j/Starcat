@@ -217,6 +217,7 @@ struct AISettingsTab: View {
             .appLocaleEnvironment()
         }
         .formStyle(.grouped)
+        .disclosureScrolling(using: proxy)
         .task(id: page) {
             guard page == .models else { return }
             ensureSelection()
@@ -1192,47 +1193,45 @@ struct AISettingsTab: View {
         _ title: LocalizedStringKey,
         summary: String,
         isExpanded: Binding<Bool>,
-        @ViewBuilder content: () -> Content
+        @ViewBuilder content: @escaping () -> Content
     ) -> some View {
-        VStack(spacing: 0) {
-            Button {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                    isExpanded.wrappedValue.toggle()
+        DisclosureScrollTarget(isExpanded: isExpanded) { toggleExpansion in
+            VStack(spacing: 0) {
+                Button(action: toggleExpansion) {
+                    HStack(spacing: 8) {
+                        Text(title)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                        Spacer(minLength: 8)
+                        Text(verbatim: summary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Image(systemName: isExpanded.wrappedValue ? "chevron.down" : "chevron.forward")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
                 }
-            } label: {
-                HStack(spacing: 8) {
-                    Text(title)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    Spacer(minLength: 8)
-                    Text(verbatim: summary)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Image(systemName: isExpanded.wrappedValue ? "chevron.down" : "chevron.forward")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .help(Text(summary))
-            .accessibilityLabel(Text(title))
-            .accessibilityValue(Text(verbatim: [
-                String.l10n(isExpanded.wrappedValue
-                    ? "settings.general.disclosure.expanded"
-                    : "settings.general.disclosure.collapsed"),
-                summary
-            ].joined(separator: " · ")))
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .help(Text(summary))
+                .accessibilityLabel(Text(title))
+                .accessibilityValue(Text(verbatim: [
+                    String.l10n(isExpanded.wrappedValue
+                        ? "settings.general.disclosure.expanded"
+                        : "settings.general.disclosure.collapsed"),
+                    summary
+                ].joined(separator: " · ")))
 
-            if isExpanded.wrappedValue {
-                content()
+                if isExpanded.wrappedValue {
+                    content()
+                }
             }
         }
     }

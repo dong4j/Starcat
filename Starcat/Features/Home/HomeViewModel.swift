@@ -148,6 +148,8 @@ final class HomeViewModel {
         visibleRepoTotalCount = 0
         currentPage = 1
         hasMore = false
+        publishedListQuery = nil
+        appendFailed = false
         statusMap = [:]
         libraryStateMap = [:]
         if !items.isEmpty {
@@ -232,6 +234,17 @@ final class HomeViewModel {
         isLoading || isRefreshing || isDatabasePageAppendInFlight
     }
 
+    var listQuery: String {
+        "manage:\(activeUserID ?? 0):\(makeReloadIdentity(forceRefresh: false).hashValue)"
+    }
+    private(set) var publishedListQuery: String?
+    private(set) var appendFailed = false
+    var isAppendingListPage: Bool { isDatabasePageAppendInFlight }
+    var loadedListOffset: Int { isDatabasePagingActive ? databasePageOffset : items.count }
+    private var databasePageOffset = 0
+    private var databasePageIDs: Set<Int64> = []
+    private var pageWindows = RepoCardPageWindows<String>()
+
     /// 数据库 OFFSET 和内存切片使用同一中栏页大小。
     static let pageSize = ListPaginationPolicy.repoCardPageSize
 
@@ -244,17 +257,12 @@ final class HomeViewModel {
     /// - Cmd+A 这类全集语义改走轻量 projection（见 `selectionSnapshotsForCurrentQuery`）。
     private var isDatabasePagingActive = false
 
-    /// DB 分页已经把 UI 快照限制在几十行，不再需要通过 `.id(itemsRevision)` 强制销毁整棵 List。
-    /// 复杂智能集合仍保留旧 identity 策略，避免全量内存排序时产生大量 row move diff。
-    var listSnapshotIdentity: Int {
-        isDatabasePagingActive ? 0 : itemsRevision
-    }
-
     /// DB 分页追加中的轻量互斥。
     ///
     /// 列表尾部 row 的 `.onAppear` 在快速滚动/布局回收时可能连续触发；这里避免同一个
     /// offset 被重复查询并追加两次。它不参与 UI 渲染，只保护加载管线。
-    private var isDatabasePageAppendInFlight = false
+    private var databaseAppendGeneration: UInt64?
+    private var isDatabasePageAppendInFlight: Bool { databaseAppendGeneration != nil }
 
     /// W4-4 D2：原始 fetch 结果（未经 filter / sort）。
     /// `items` 是 rawItems 的派生 — sort / filter 改变时只需重跑 `applyView()` 而不必重 fetch。
@@ -285,7 +293,10 @@ final class HomeViewModel {
     /// - selectedRepo（值）通过 computed property 从 items 派生即可。
     var selectedRepoID: Int64? {
         didSet {
-            guard selectedRepoID != nil, selectedRepoID != oldValue else { return }
+            guard selectedRepoID != oldValue else { return }
+            consumedRepoListScrollRequestRevision = repoListScrollRequestRevision
+            requestedRepoListScrollID = nil
+            guard selectedRepoID != nil else { return }
             PerformanceTracer.shared.mark(.repoDetailSelectionRequested)
         }
     }
@@ -308,6 +319,11 @@ final class HomeViewModel {
     /// `onChange`；目标页加载又可能重建 List，使一次性布尔值在行挂载前被消费。
     /// 独立 revision 让每次导航都有稳定事件，同时不影响用户手动点击列表行。
     private(set) var repoListScrollRequestRevision: UInt64 = 0
+    private var consumedRepoListScrollRequestRevision: UInt64 = 0
+    private var requestedRepoListScrollID: Int64?
+    var hasPendingRepoListScrollRequest: Bool {
+        repoListScrollRequestRevision != consumedRepoListScrollRequestRevision && requestedRepoListScrollID == selectedRepoID
+    }
 
     /// 侧栏后台摘要等外部入口请求「展开当前详情页 AI 面板」。
     ///
@@ -1572,7 +1588,7 @@ final class HomeViewModel {
     ///
     /// 搜索词参与等值判断，但不会写入日志；日志只输出无用户数据的 selection kind、generation
     /// 和固定 ReloadReason。这样既能准确合并同一查询，也不会把用户输入泄露到诊断日志。
-    private struct ReloadIdentity: Equatable {
+    private struct ReloadIdentity: Hashable {
         let selection: SidebarItem
         let filters: RepoListFilters
         let sortOption: RepoSortOption
@@ -1581,7 +1597,7 @@ final class HomeViewModel {
         let searchMode: SmartSearchMode
         let pageIntent: PageIntent
 
-        enum PageIntent: Equatable {
+        enum PageIntent: Hashable {
             case initial
             case append
             case jump(Int)
@@ -1796,6 +1812,10 @@ final class HomeViewModel {
         visibleRepoTotalCount = 0
         currentPage = 1
         hasMore = false
+        publishedListQuery = nil
+        pageWindows = RepoCardPageWindows()
+        appendFailed = false
+        databaseAppendGeneration = nil
         itemsRevision &+= 1
 
         totalCount = 0
@@ -1871,7 +1891,7 @@ final class HomeViewModel {
     /// 智能集合/语义搜索等复杂路径仍走旧的内存派生。
     private func reloadOrApplyCurrentManageView(preservingSidebarLanguageCounts: Bool = false) {
         let actionGeneration = reloadCoordinator.beginAction()
-        guard currentRepoListScopeForDatabasePaging() != nil, !isSearching else {
+        guard currentRepoListScopeForDatabasePaging() != nil else {
             let task = Task { [weak self] in
                 guard let self else { return }
                 if self.effectiveGlobalFilterState.wikiAvailabilityFilter != .unknown {
@@ -2626,6 +2646,8 @@ final class HomeViewModel {
         // Wiki 状态目前来自磁盘 JSON 缓存，不在 SQLite repos 查询里。启用该筛选时先走
         // 内存路径，保证“有/无 Wiki”语义正确；后续若落库索引再恢复分页下推。
         guard effectiveGlobalFilterState.wikiAvailabilityFilter == .unknown else { return nil }
+        // 「我的项目」的搜索词能下推 SQL，首屏、追加与全选都必须使用同一查询。
+        guard !isSearching || selection == .myProjects else { return nil }
 
         switch selection {
         case .allStars, .allLanguages:
@@ -2739,7 +2761,8 @@ final class HomeViewModel {
 
     /// 读取时也推进 LRU；expired 快照仍可用于 SWR 首帧，但 `hasCachedItems` 不会阻止后台刷新。
     private func databaseSnapshotForCurrentQuery() -> DatabasePageSnapshot? {
-        guard let key = makeDatabaseSnapshotKey(), let snapshot = databaseSnapshots[key] else {
+        guard let key = makeDatabaseSnapshotKey(), let snapshot = databaseSnapshots[key],
+              !snapshot.hasMore || snapshot.items.count >= pageWindows[listQuery] else {
             return nil
         }
         databaseSnapshotLRU.removeAll { $0 == key }
@@ -2778,13 +2801,17 @@ final class HomeViewModel {
     /// 同步发布已准备好的首屏值，确保 selection 的下一帧不会先渲染上一分类。
     private func publishDatabaseSnapshot(_ snapshot: DatabasePageSnapshot) {
         isDatabasePagingActive = true
+        publishedListQuery = listQuery
+        appendFailed = false
         let idsIdentical = snapshot.items.count == items.count &&
             zip(snapshot.items, items).allSatisfy { $0.id == $1.id }
         rawItems = snapshot.items
         filteredSorted = snapshot.items
         visibleRepoTotalCount = snapshot.total
         items = snapshot.items
-        currentPage = 1
+        databasePageIDs = Set(snapshot.items.map(\.id))
+        databasePageOffset = snapshot.items.count
+        currentPage = max(1, (databasePageOffset + Self.pageSize - 1) / Self.pageSize)
         hasMore = snapshot.hasMore
         statusMap = snapshot.statusMap
         libraryStateMap = snapshot.libraryStateMap
@@ -2839,7 +2866,7 @@ final class HomeViewModel {
     /// 数据库分页模式下不再持有 `filteredSorted` 全集，所以全选需要单独查轻量投影；
     /// 旧路径仍从 `filteredSorted` 构造，保持智能集合/语义搜索行为不变。
     func selectionSnapshotsForCurrentQuery() async -> [SelectionSnapshot] {
-        guard let scope = currentRepoListScopeForDatabasePaging(), !isSearching else {
+        guard let scope = currentRepoListScopeForDatabasePaging() else {
             return filteredSorted.map {
                 SelectionSnapshot(ghRepoId: $0.id, owner: $0.owner, name: $0.name)
             }
@@ -3078,8 +3105,8 @@ final class HomeViewModel {
         }
         // 项目关键字搜索必须留在 `.myProjects` 数据库 scope 内，不能落到全局 Stars FTS。
         // 其它分类继续沿用现有 FTS / 语义搜索路径。
-        if let scope = databaseScope, (!isSearching || selection == .myProjects) {
-            let reason: DatabasePageReloadReason = (forceRefresh && isDatabasePagingActive)
+        if let scope = databaseScope {
+            let reason: DatabasePageReloadReason = (isDatabasePagingActive && publishedListQuery == listQuery && (forceRefresh || items.count > Self.pageSize))
                 ? .refreshPreservingPage
                 : .reset
             await reloadDatabasePagedItems(
@@ -3465,20 +3492,21 @@ final class HomeViewModel {
         if isAppend {
             requestedLimit = Self.pageSize
             queryLimit = Self.pageSize + 1
-            queryOffset = items.count
+            queryOffset = databasePageOffset
         } else {
             switch reason {
             case .refreshPreservingPage:
-                requestedLimit = max(Self.pageSize, items.count)
+                requestedLimit = max(pageWindows[listQuery], items.count)
             case .jump(let targetCount):
-                requestedLimit = max(Self.pageSize, targetCount)
+                requestedLimit = max(pageWindows[listQuery], targetCount)
             case .reset, .append:
-                requestedLimit = Self.pageSize
+                requestedLimit = pageWindows[listQuery]
             }
             queryLimit = requestedLimit + 1
             queryOffset = 0
         }
         let filters = currentRepoListFiltersForDatabasePaging()
+        let requestedListQuery = listQuery
 
         if items.isEmpty {
             isLoading = true
@@ -3486,14 +3514,10 @@ final class HomeViewModel {
             isRefreshing = true
         }
         loadError = nil
+        appendFailed = false
 
         let task = Task { [weak self] in
             guard let self else { return }
-            defer {
-                if isAppend {
-                    self.isDatabasePageAppendInFlight = false
-                }
-            }
             let result: Result<(
                 [Repo],
                 [Int64: RepoStatus],
@@ -3573,7 +3597,8 @@ final class HomeViewModel {
             }
 
             guard !Task.isCancelled,
-                  self.reloadCoordinator.isCurrent(generation: generation, identity: identity)
+                  self.reloadCoordinator.isCurrent(generation: generation, identity: identity),
+                  self.listQuery == requestedListQuery
             else { return }
             self.isLoading = false
             self.isRefreshing = false
@@ -3596,7 +3621,11 @@ final class HomeViewModel {
                             self.visibleRepoTotalCount = queryTotalCount
                             return
                         }
-                        self.items.append(contentsOf: pageRows)
+                        // OFFSET 按实际扫描的位置推进，避免同步插入导致重复行和重复 ID。
+                        let newRows = pageRows.filter { self.databasePageIDs.insert($0.id).inserted }
+                        self.databasePageOffset += pageRows.count
+                        self.items.append(contentsOf: newRows)
+                        self.pageWindows.remember(queryOffset + requestedLimit, for: requestedListQuery)
                         self.rawItems = self.items
                         self.filteredSorted = self.items
                         self.visibleRepoTotalCount = queryTotalCount
@@ -3614,6 +3643,10 @@ final class HomeViewModel {
                         self.filteredSorted = visibleRows
                         self.visibleRepoTotalCount = queryTotalCount
                         self.items = visibleRows
+                        self.databasePageOffset = visibleRows.count
+                        self.databasePageIDs = Set(visibleRows.map(\.id))
+                        self.publishedListQuery = requestedListQuery
+                        if case .jump = reason { self.pageWindows.remember(requestedLimit, for: requestedListQuery) }
                         self.hasMore = nextHasMore
                         self.currentPage = max(1, Int(ceil(Double(visibleRows.count) / Double(Self.pageSize))))
                         if !idsIdentical {
@@ -3637,6 +3670,7 @@ final class HomeViewModel {
                     self.listCache.removeValue(forKey: identity.selection)
 
                     if let id = self.selectedRepoID,
+                       self.temporaryPinnedRepo?.id != id,
                        !self.filteredSorted.contains(where: { $0.id == id }) {
                         self.selectedRepoID = nil
                     }
@@ -3649,6 +3683,7 @@ final class HomeViewModel {
                     impact: self.items.isEmpty ? .blocked : .none, summary: .databaseUnavailable
                 )
                 self.loadError = friendly.message
+                self.appendFailed = isAppend
                 if self.items.isEmpty {
                     self.rawItems = []
                     self.filteredSorted = []
@@ -3932,6 +3967,10 @@ final class HomeViewModel {
         resetPage: Bool = true,
         preservingSidebarLanguageCounts: Bool = false
     ) {
+        let nextQuery = listQuery
+        let queryChanged = publishedListQuery != nextQuery
+        publishedListQuery = nextQuery
+        appendFailed = false
         let newFilteredSorted = computeFilteredSorted()
         visibleRepoTotalCount = newFilteredSorted.count
 
@@ -3939,7 +3978,10 @@ final class HomeViewModel {
         let filteredIdentical = newFilteredSorted.count == filteredSorted.count &&
                                 zip(newFilteredSorted, filteredSorted).allSatisfy { $0.id == $1.id }
 
-        if filteredIdentical {
+        if filteredIdentical && !queryChanged {
+            // 同序仓库的字段也可能被同步更新。
+            filteredSorted = newFilteredSorted
+            sliceToCurrentPage(reason: .recompute)
             // selection 清理仍要做：即使数据未变，selectedRepoID 可能已不在过滤集合内
             if let id = selectedRepoID, !newFilteredSorted.contains(where: { $0.id == id }) {
                 selectedRepoID = nil
@@ -3957,8 +3999,8 @@ final class HomeViewModel {
 
         filteredSorted = newFilteredSorted
 
-        if resetPage {
-            currentPage = 1
+        if resetPage && queryChanged {
+            currentPage = max(1, pageWindows[nextQuery] / Self.pageSize)
         } else {
             // preserveScrollPosition：但要保证 currentPage 不超出新的最大页
             // 例：用户停在 page 5（100 行），unstar 后 filteredSorted 变 80 条 → 最大 page 4
@@ -4298,6 +4340,8 @@ final class HomeViewModel {
         if !itemsIdentical {
             items = newItems
             itemsRevision += 1
+        } else if newItems != items {
+            items = newItems
         }
         hasMore = filteredSorted.count > items.count
     }
@@ -4306,16 +4350,18 @@ final class HomeViewModel {
     /// DB 分页路径会异步加载下一页；内存分页路径只做本地切片增长。
     /// 内存分页只复制下一页固定数量，完整滚动时不会反复重建累计前缀。
     func loadMoreIfNeeded() {
-        guard hasMore else { return }
+        guard hasMore, publishedListQuery == listQuery else { return }
         guard !isLoading, !isRefreshing else { return }
-        if let scope = currentRepoListScopeForDatabasePaging(), isDatabasePagingActive, !isSearching {
+        if let scope = currentRepoListScopeForDatabasePaging(), isDatabasePagingActive {
             guard !isDatabasePageAppendInFlight else { return }
-            isDatabasePageAppendInFlight = true
             let identity = makeReloadIdentity(forceRefresh: false, pageIntent: .append)
             let actionGeneration = reloadCoordinator.beginAction()
+            databaseAppendGeneration = actionGeneration
             let task = Task { [weak self] in
                 guard let self else { return }
-                defer { self.isDatabasePageAppendInFlight = false }
+                defer {
+                    if self.databaseAppendGeneration == actionGeneration { self.databaseAppendGeneration = nil }
+                }
                 guard self.reloadCoordinator.isCurrent(generation: actionGeneration) else { return }
                 let generation = self.reloadCoordinator.beginQuery(identity: identity)
                 defer {
@@ -4331,6 +4377,7 @@ final class HomeViewModel {
             reloadCoordinator.installActionTask(task, generation: actionGeneration)
         } else {
             currentPage += 1
+            pageWindows.remember(currentPage * Self.pageSize, for: listQuery)
             sliceToCurrentPage(reason: .append)
         }
     }
@@ -4345,8 +4392,7 @@ final class HomeViewModel {
         guard !items.contains(where: { $0.id == repoId }) else { return }
 
         guard let scope = currentRepoListScopeForDatabasePaging(),
-              isDatabasePagingActive,
-              !isSearching
+              isDatabasePagingActive
         else {
             ensureRepoVisible(repoId: repoId)
             return
@@ -4373,8 +4419,17 @@ final class HomeViewModel {
     /// 发出一次独立于 selection 值的滚动请求。
     /// 相同 repo 被连续打开时也必须递增，否则中栏不会再次定位。
     func requestSelectedRepoScroll() {
-        guard selectedRepoID != nil else { return }
+        guard let selectedRepoID else { return }
+        requestedRepoListScrollID = selectedRepoID
         repoListScrollRequestRevision &+= 1
+    }
+
+    /// 由列表挂载后消费，回切时不会把已经处理过的外部导航重新滚一遍。
+    func consumeSelectedRepoScroll(revision: UInt64) -> Int64? {
+        guard revision == repoListScrollRequestRevision, revision != consumedRepoListScrollRequestRevision else { return nil }
+        consumedRepoListScrollRequestRevision = revision
+        guard requestedRepoListScrollID == selectedRepoID else { return nil }
+        return requestedRepoListScrollID
     }
 
     /// 把目标 repo 临时置顶到 Manage 列表顶部（外部定位入口用）。
@@ -4405,6 +4460,7 @@ final class HomeViewModel {
         let pageNeeded = (index / Self.pageSize) + 1
         if pageNeeded > currentPage {
             currentPage = pageNeeded
+            pageWindows.remember(currentPage * Self.pageSize, for: listQuery)
             sliceToCurrentPage(reason: .jump)
         }
     }

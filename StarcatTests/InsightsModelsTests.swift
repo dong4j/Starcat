@@ -13,7 +13,7 @@ struct InsightsModelsTests {
 
     @Test("五个入口由左栏直接切换，画像是独立页面")
     func sidebarPageOrder() {
-        #expect(InsightsTopic.allCases == [.overview, .organization, .technology, .health, .knowledgeProfile])
+        #expect(InsightsTopic.allCases == [.overview, .organization, .technology, .health, .knowledgeProfile, .annualReport])
     }
 
     @Test("概览保留完整数据总览，并合入全部待处理", arguments: InsightsScope.allCases)
@@ -50,6 +50,7 @@ struct InsightsModelsTests {
     func technologyAndProfilePageSections(scope: InsightsScope) {
         #expect(InsightsTopic.technology.dashboardSections(for: scope) == [.languages, .topics, .licenses])
         #expect(InsightsTopic.knowledgeProfile.dashboardSections(for: scope).isEmpty)
+        #expect(InsightsTopic.annualReport.dashboardSections(for: scope).isEmpty)
     }
 
     @Test("全部收藏隐藏知识库专属整理项")

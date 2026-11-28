@@ -30,6 +30,7 @@ final class AwesomeStore {
     private(set) var repositoryTotalCount = 0
     private(set) var hasMoreRepositories = false
     private(set) var isLoadingMoreRepositories = false
+    private(set) var appendFailed = false
     private(set) var hasCompletedSourceSetup = false
     private(set) var isLoading = false
     private(set) var isRefreshing = false
@@ -456,6 +457,7 @@ final class AwesomeStore {
         let generation = repositoryLoadGeneration
         let requestedSourceID = selectedSourceID
         let offset = append ? repositories.count : 0
+        appendFailed = false
         if append { isLoadingMoreRepositories = true }
         defer {
             if append, repositoryLoadGeneration == generation { isLoadingMoreRepositories = false }
@@ -485,6 +487,10 @@ final class AwesomeStore {
         // GRDB/测试替身不保证响应取消；旧选择即使晚返回，也不能覆盖当前来源。
         guard !Task.isCancelled, repositoryLoadGeneration == generation,
               selectedSourceID == requestedSourceID else { return }
+        if page.readFailed, append {
+            appendFailed = true
+            return
+        }
         if append {
             let existingIDs = Set(repositories.map(\.id))
             repositories.append(contentsOf: page.repositories.filter { !existingIDs.contains($0.id) })

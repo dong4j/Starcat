@@ -373,6 +373,8 @@ struct ReadmeStateView: View {
     /// 非 Manage README 详情页传入 repo 后，自动复用 Star History 加载与底部兜底。
     /// nil 表示调用方自行提供 `starHistoryRenderState` / `onApproachingBottom`。
     let starHistoryRepo: Repo?
+    /// 外层先完成整页退场的场景，切仓后不能再次展示旧 README。
+    let parentHandlesRepositoryTransition: Bool
     let onRetry: @MainActor @Sendable () -> Void
     /// 未登录用户点击"登录"按钮时的回调
     let onLogin: () -> Void
@@ -389,6 +391,7 @@ struct ReadmeStateView: View {
         starHistoryRenderState: ReadmeStarHistoryRenderState = .empty,
         onApproachingBottom: @escaping () -> Void = {},
         starHistoryRepo: Repo? = nil,
+        parentHandlesRepositoryTransition: Bool = false,
         onRetry: @escaping @MainActor @Sendable () -> Void,
         onLogin: @escaping () -> Void
     ) {
@@ -400,6 +403,7 @@ struct ReadmeStateView: View {
         self.starHistoryRenderState = starHistoryRenderState
         self.onApproachingBottom = onApproachingBottom
         self.starHistoryRepo = starHistoryRepo
+        self.parentHandlesRepositoryTransition = parentHandlesRepositoryTransition
         self.onRetry = onRetry
         self.onLogin = onLogin
     }
@@ -415,6 +419,7 @@ struct ReadmeStateView: View {
         let html: String
         let cachedAt: Date
         let identity: String
+        let repositoryIdentity: String
         let baseURL: URL?
         var target: RepositoryMarkdownLinkTarget? = nil
     }
@@ -452,20 +457,39 @@ struct ReadmeStateView: View {
     var body: some View {
         @Bindable var markdownNavigation = markdownNavigation
         let currentDocument = currentReadmeDocument
+        let parentRetiredDocument = parentRetiredReadmeDocument
 
         ZStack(alignment: .topLeading) {
             if let presentedDocument = retainedReadmeDocument {
                 loadedReadmeContent(presentedDocument)
-                    .opacity(isReadmeContentVisible ? 1 : 0)
-                    .blur(radius: reduceMotion || isReadmeContentVisible ? 0 : 10)
-                    .allowsHitTesting(isReadmeContentVisible && presentedDocument.identity == currentDocument?.identity)
-                    .accessibilityHidden(!isReadmeContentVisible || presentedDocument.identity != currentDocument?.identity)
+                    .opacity(isReadmeContentVisible && !parentRetiredDocument ? 1 : 0)
+                    .blur(radius: reduceMotion || (isReadmeContentVisible && !parentRetiredDocument) ? 0 : 10)
+                    .transaction { transaction in
+                        if parentRetiredDocument {
+                            transaction.animation = nil
+                            transaction.disablesAnimations = true
+                        }
+                    }
+                    .allowsHitTesting(
+                        isReadmeContentVisible && !parentRetiredDocument
+                            && presentedDocument.identity == currentDocument?.identity
+                    )
+                    .accessibilityHidden(
+                        !isReadmeContentVisible || parentRetiredDocument
+                            || presentedDocument.identity != currentDocument?.identity
+                    )
                     .zIndex(0)
             }
 
-            if isReadmeSkeletonVisible {
+            if isReadmeSkeletonVisible || parentRetiredDocument {
                 readmePlaceholder
                     .transition(readmePlaceholderTransition)
+                    .transaction { transaction in
+                        if parentRetiredDocument {
+                            transaction.animation = nil
+                            transaction.disablesAnimations = true
+                        }
+                    }
                     .zIndex(1)
             }
 
@@ -587,6 +611,22 @@ struct ReadmeStateView: View {
         "\(refreshCommandIdentity)|database:\(dependencies.databaseScopeRevision)"
     }
 
+    /// 外层已经完成整页退场；仅在仓库变化时跳过正文的重复退场，同仓文档切换仍由阅读器负责。
+    private var parentRetiredReadmeDocument: Bool {
+        Self.parentRetiredReadmeDocument(
+            enabled: parentHandlesRepositoryTransition,
+            retainedRepository: retainedReadmeDocument?.repositoryIdentity,
+            currentRepository: refreshCommandIdentity
+        )
+    }
+
+    static func parentRetiredReadmeDocument(
+        enabled: Bool, retainedRepository: String?, currentRepository: String
+    ) -> Bool {
+        guard enabled, let retainedRepository else { return false }
+        return retainedRepository != currentRepository
+    }
+
     private var scopedMarkdownDocument: RepositoryMarkdownNavigation.Document? {
         markdownNavigation.scopeIdentity == markdownScopeIdentity ? markdownNavigation.document : nil
     }
@@ -616,7 +656,15 @@ struct ReadmeStateView: View {
     /// 请求已在 VM 中立即开始；这里仅等旧页退场再更新 DOM，保持同一个 WKWebView。
     /// HTML 到达后仅等当前 documentID 的正文 DOM 与布局就绪，不等媒体；取消的任务不得发布旧快照。
     private func handOffReadmeDocument() async {
-        if retainedReadmeDocument != nil {
+        if parentRetiredReadmeDocument {
+            // 父级入场和 task 重启可能发生在同一帧，必须先无动画遮住已退场的旧正文。
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                isReadmeContentVisible = false
+                isReadmeSkeletonVisible = true
+            }
+        } else if retainedReadmeDocument != nil {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 withAnimation(.easeOut(duration: reduceMotion ? 0.06 : 0.12), completionCriteria: .removed) {
                     isReadmeContentVisible = false
@@ -717,6 +765,7 @@ struct ReadmeStateView: View {
                 html: document.html,
                 cachedAt: document.loadedAt,
                 identity: "\(markdownScopeIdentity)|markdown:\(document.identity)|retry:\(readmeRetryGeneration)",
+                repositoryIdentity: refreshCommandIdentity,
                 baseURL: document.target.contentBaseURL,
                 target: document.target
             )
@@ -725,6 +774,7 @@ struct ReadmeStateView: View {
             html: html,
             cachedAt: cachedAt,
             identity: "\(markdownScopeIdentity)|\(readmeVM.activeDocumentID ?? "unidentified")|retry:\(readmeRetryGeneration)",
+            repositoryIdentity: refreshCommandIdentity,
             baseURL: baseURL
         )
     }

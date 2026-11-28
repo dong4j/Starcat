@@ -37,11 +37,13 @@ enum WeeklyAPIError: Error, LocalizedError {
     }
 }
 
-/// 多来源聚合 Weekly feed 后端 API 客户端。
-///
-/// 用 `actor` 隔离 URLSession + JSONDecoder 的并发访问；公共方法是 async，
-/// 与 TrendingAPI 完全一致，方便 ViewModel 同一种 await 风格调用。
-actor WeeklyAPI {
+/// 远端分页是独立于 bulk 快照的读取路径，返回服务端提供的下一页边界。
+protocol WeeklyFeedPageLoading: Sendable {
+    func fetchRepos(query: WeeklyFeedQuery) async throws -> WeeklyFeedListResult
+}
+
+/// 多来源聚合 Weekly feed 后端 API 客户端；用 actor 隔离 URLSession 查询和解码状态。
+actor WeeklyAPI: WeeklyFeedPageLoading {
 
     // MARK: - Constants
 
@@ -292,7 +294,7 @@ actor WeeklyAPI {
         if let language = query.language, !language.isEmpty {
             queryItems.append(URLQueryItem(name: "lang", value: language))
         }
-        if let source = query.source.queryValue ?? query.allowedSources?.joined(separator: ",") {
+        if let source = query.allowedSources?.joined(separator: ",") {
             queryItems.append(URLQueryItem(name: "source", value: source))
         }
         components?.queryItems = queryItems
@@ -331,7 +333,7 @@ actor WeeklyAPI {
 ///
 /// 单独抽出来而不是直接复用 DTO，是为了让 ViewModel 不依赖 `Decodable` 类型，
 /// 后续若做缓存层（GRDB）替换，签名也不用动。
-struct WeeklyFeedListResult: Equatable {
+struct WeeklyFeedListResult: Equatable, Sendable {
     let items: [WeeklyFeedItem]
     let total: Int
     let page: Int

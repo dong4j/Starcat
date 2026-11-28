@@ -109,7 +109,7 @@ struct WeeklyBulkPageSnapshot: Sendable {
 }
 
 struct WeeklyBulkCacheQuery: Sendable {
-    let source: WeeklySourceFilter
+    let sourceCodes: Set<String>
     let coverage: WeeklySourceCoverageFilter
     let hideArchived: Bool
     let hideForks: Bool
@@ -411,15 +411,10 @@ actor WeeklyBulkRepository: WeeklyBulkRepositoryProtocol {
         var clauses: [String] = []
         var arguments = StatementArguments()
 
-        if !query.hiddenSources.isEmpty {
-            let scope = sourceScope(excluding: query.hiddenSources)
+        if !query.sourceCodes.isEmpty || !query.hiddenSources.isEmpty {
+            let scope = sourceScope(including: query.sourceCodes, excluding: query.hiddenSources)
             clauses.append(scope.sql)
             _ = arguments.append(contentsOf: scope.arguments)
-        }
-
-        if query.source != .all {
-            clauses.append("source_types_json LIKE ?")
-            _ = arguments.append(contentsOf: ["%\"\(query.source.rawValue)\"%"])
         }
 
         switch query.coverage {
@@ -475,18 +470,26 @@ actor WeeklyBulkRepository: WeeklyBulkRepositoryProtocol {
         return (" WHERE " + clauses.joined(separator: " AND "), arguments)
     }
 
-    /// EXISTS 以仓库为单位匹配启用来源，既避免多来源重复计数，也支持未来新增的来源 code。
-    private static func sourceScope(excluding hiddenSources: Set<String>) -> (sql: String, arguments: StatementArguments) {
-        guard !hiddenSources.isEmpty else { return ("1", StatementArguments()) }
-        let placeholders = Array(repeating: "?", count: hiddenSources.count).joined(separator: ",")
+    /// 同一条来源必须同时满足临时选择和长期偏好，EXISTS 让多来源仓库只参与一次计数和分页。
+    private static func sourceScope(
+        including selectedSources: Set<String> = [],
+        excluding hiddenSources: Set<String>
+    ) -> (sql: String, arguments: StatementArguments) {
+        let codes = selectedSources.isEmpty ? hiddenSources : selectedSources.subtracting(hiddenSources)
+        guard !codes.isEmpty else { return (selectedSources.isEmpty ? "1" : "0", StatementArguments()) }
+        let membership = selectedSources.isEmpty ? "NOT IN" : "IN"
+        let placeholders = Array(repeating: "?", count: codes.count).joined(separator: ",")
         return (
-            "EXISTS (SELECT 1 FROM json_each(COALESCE(source_types_json, '[]')) WHERE value NOT IN (\(placeholders)))",
-            StatementArguments(hiddenSources.sorted())
+            "EXISTS (SELECT 1 FROM json_each(COALESCE(source_types_json, '[]')) WHERE value \(membership) (\(placeholders)))",
+            StatementArguments(codes.sorted())
         )
     }
 
     private static func orderSQL(for sort: WeeklyFeedSort) -> String {
-        let pinPrefix = "is_pinned DESC, COALESCE(pin_position, 2147483647) ASC, "
+        let pinPrefix = """
+            is_pinned DESC, CASE WHEN is_pinned THEN COALESCE(pin_position, 9223372036854775807) END ASC,
+            CASE WHEN is_pinned THEN gh_repo_id END DESC,
+            """ + " "
         switch sort {
         case .defaultOrder:
             return pinPrefix + "latest_event_at DESC, gh_repo_id DESC"

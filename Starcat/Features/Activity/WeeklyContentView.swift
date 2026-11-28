@@ -54,9 +54,7 @@ struct WeeklyContentView: View {
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AuthSession.self) private var authSession
     @Environment(AppSettings.self) private var settings
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.starcatInterfaceScale) private var interfaceScale
-    @Environment(\.starcatReduceMotion) private var reduceMotion
 
     @Binding var selectedLanguage: String?
 
@@ -149,7 +147,11 @@ struct WeeklyContentView: View {
         }
         .preference(key: RepoLicenseOptionsPreferenceKey.self, value: viewModel.licenseOptions)
         .onChange(of: viewModel.total, initial: true) { _, total in
-            onRepoCountChange(settings.skillFilter == .any ? total : globalFilteredItems(viewModel.items).count)
+            onRepoCountChange(settings.repoCardNeedsLocalFiltering ? globalFilteredItems(viewModel.items).count : total)
+        }
+        .onChange(of: settings.skillScanFilterIdentity) { _, _ in
+            applyWeeklyDetailSelectionPolicy(from: viewModel.items)
+            onRepoCountChange(settings.repoCardNeedsLocalFiltering ? globalFilteredItems(viewModel.items).count : viewModel.total)
         }
         .task(id: "\(viewModel.itemsRevision):\(skillCandidates(viewModel.items).map(\.id)):\(settings.skillScanFilterIdentity):\(selectedLanguage ?? ""):\(dependencies.repoSkillStore.paginationRevision)") {
             guard settings.skillFilter != .any else { return }
@@ -157,7 +159,7 @@ struct WeeklyContentView: View {
             let scope = "weekly:\(selectedLanguage ?? ""):\(viewModel.quickSearchQuery):\(settings.skillScanFilterIdentity):\(settings.exploreCatalogPreferences.hiddenWeeklySources)"
             dependencies.repoSkillStore.enqueue(candidates, scope: scope)
             for _ in 0..<20 {
-                guard !Task.isCancelled, ListPaginationPolicy.shouldFillVisibleWindow(
+                guard !Task.isCancelled, !viewModel.appendFailed, ListPaginationPolicy.shouldFillVisibleWindow(
                     visibleItemCount: globalFilteredItems(viewModel.items).count,
                     hasMore: viewModel.hasMore
                 ) else { break }
@@ -307,37 +309,31 @@ struct WeeklyContentView: View {
 
     /// 摘要与重置区始终占位；仅中间条件滚动，避免筛选计数改变弹层锚点。
     private func weeklyFilterPopover(_ viewModel: WeeklyContentViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("weekly.filter.title")
-                    .font(interfaceScale.font(.caption, weight: .semibold))
-                Spacer(minLength: 8)
-                Text(verbatim: viewModel.filterSummaryTitle)
-                    .font(interfaceScale.font(.captionSmall))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .help(Text(verbatim: viewModel.filterSummaryTitle))
-            }
-            .padding(12)
-
-            Divider()
-
+        UnifiedFilterPopoverContent(
+            isAnyFilterActive: viewModel.hasActiveFilters,
+            onReset: {
+                clearWeeklyDetailSelection()
+                viewModel.resetFilters()
+            },
+            width: Self.filterPopoverWidth * interfaceScale.multiplier
+        ) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    weeklyFilterSection("weekly.filter.source") {
+                VStack(alignment: .leading, spacing: 6) {
+                    weeklyFilterSection("weekly.filter.source", symbol: "newspaper") {
                         TagChipFlowLayout(spacing: 6, constrainsItemWidth: true) {
                             ForEach(viewModel.availableSourceFilters) { source in
                                 let style = weeklySourceStyle(source)
-                                weeklyFilterChip(
+                                RepoLanguageFilterChip(
                                     title: source.localizedTitle,
-                                    symbol: style.symbol,
+                                    isSelected: viewModel.isSourceSelected(source),
+                                    action: {
+                                        clearWeeklyDetailSelectionIfChanging(source.source != nil || !viewModel.isSourceSelected(source))
+                                        viewModel.toggleSource(source)
+                                    },
                                     color: style.color,
-                                    trailingCount: source.count,
-                                    isSelected: source == viewModel.selectedSource
+                                    trailingCount: source.count
                                 ) {
-                                    clearWeeklyDetailSelectionIfChanging(source != viewModel.selectedSource)
-                                    viewModel.changeSource(to: source)
+                                    Image(systemName: style.symbol)
                                 }
                             }
                         }
@@ -345,13 +341,13 @@ struct WeeklyContentView: View {
 
                     Divider()
 
-                    weeklyFilterSection("weekly.filter.coverage") {
+                    weeklyFilterSection("weekly.filter.coverage", symbol: "square.stack.3d.up") {
                         weeklyCoverageTabs(viewModel)
                     }
 
                     Divider()
 
-                    weeklyFilterSection("weekly.filter.repoState") {
+                    weeklyFilterSection("weekly.filter.repoState", symbol: "archivebox") {
                         HStack(spacing: 8) {
                             weeklyRepoStateToggle(
                                 title: "weekly.filter.repoState.hideArchived",
@@ -382,17 +378,21 @@ struct WeeklyContentView: View {
 
                     Divider()
 
-                    weeklyFilterSection("weekly.filter.stars") {
+                    weeklyFilterSection("weekly.filter.stars", symbol: "star") {
                         TagChipFlowLayout(spacing: 6, constrainsItemWidth: true) {
                             ForEach(WeeklyStarsFilter.allCases) { starsFilter in
-                                weeklyFilterChip(
+                                RepoLanguageFilterChip(
                                     title: starsFilter.localizedTitle,
-                                    symbol: "star",
-                                    color: weeklyStarsColor(starsFilter),
-                                    isSelected: starsFilter == viewModel.selectedStarsFilter
+                                    isSelected: starsFilter == viewModel.selectedStarsFilter,
+                                    action: {
+                                        let nextFilter: WeeklyStarsFilter = viewModel.selectedStarsFilter == starsFilter
+                                            ? .all : starsFilter
+                                        clearWeeklyDetailSelectionIfChanging(nextFilter != viewModel.selectedStarsFilter)
+                                        viewModel.changeStarsFilter(to: nextFilter)
+                                    },
+                                    color: weeklyStarsColor(starsFilter)
                                 ) {
-                                    clearWeeklyDetailSelectionIfChanging(starsFilter != viewModel.selectedStarsFilter)
-                                    viewModel.changeStarsFilter(to: starsFilter)
+                                    Image(systemName: "star")
                                 }
                             }
                         }
@@ -400,43 +400,26 @@ struct WeeklyContentView: View {
 
                     Divider()
 
-                    weeklyFilterSection("weekly.filter.activity") {
+                    weeklyFilterSection("weekly.filter.activity", symbol: "clock") {
                         weeklyPushedRecencyTabs(viewModel)
                     }
                 }
-                // 为胶囊描边及系统常显滚动条留出空间，不让右侧控件贴住滚动边缘。
-                .padding(12)
+                .padding(3)
             }
-            // 默认筛选内容约为 410pt；430pt 留出少量余量，避免仅底部一行被裁掉。
+            .contentMargins(.trailing, 10, for: .scrollContent)
             .frame(maxHeight: 430 * interfaceScale.multiplier)
             .fixedSize(horizontal: false, vertical: true)
-
-            Divider()
-
-            Button {
-                clearWeeklyDetailSelectionIfChanging(viewModel.hasActiveFilters)
-                viewModel.resetFilters()
-            } label: {
-                Label("weekly.filter.reset", systemImage: "arrow.counterclockwise")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .disabled(!viewModel.hasActiveFilters)
         }
-        .frame(width: Self.filterPopoverWidth * interfaceScale.multiplier, alignment: .leading)
     }
 
     private func weeklyFilterSection<Content: View>(
         _ title: LocalizedStringKey,
+        symbol: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(interfaceScale.font(.caption, weight: .semibold))
+            Label(title, systemImage: symbol)
+                .font(interfaceScale.font(.body))
                 .foregroundStyle(.secondary)
             content()
         }
@@ -541,55 +524,6 @@ struct WeeklyContentView: View {
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .help(Text(title))
         .accessibilityLabel(Text(title))
-    }
-
-    /// 使用系统动态色的低透明底色，明暗主题均保留主文字和辅助计数的语义对比度。
-    private func weeklyFilterChip(
-        title: String,
-        symbol: String,
-        color: Color,
-        trailingCount: Int? = nil,
-        isSelected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: isSelected ? "checkmark" : symbol)
-                    .frame(width: 12, height: 12)
-                    .foregroundStyle(.primary)
-                Text(verbatim: title)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if let trailingCount {
-                    Text(trailingCount, format: .number)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-                }
-            }
-            .font(interfaceScale.font(.captionSmall))
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(
-                color.opacity(isSelected ? (colorScheme == .dark ? 0.32 : 0.20) : (colorScheme == .dark ? 0.16 : 0.08)),
-                in: Capsule()
-            )
-            .overlay {
-                Capsule()
-                    .strokeBorder(color.opacity(isSelected ? 0.9 : 0.35), lineWidth: 1)
-            }
-            .contentShape(Capsule())
-            // 仅过渡底色与描边，选中前后图标槽位、内边距和胶囊尺寸不变。
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isSelected)
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .help(Text(verbatim: title))
-        .accessibilityLabel(Text(verbatim: title))
-        .accessibilityValue(trailingCount.map { Text($0, format: .number) } ?? Text(verbatim: ""))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .pressableHover(scale: 1)
     }
 
     /// 来源颜色按稳定代码确定，后台排序或新增来源不会改变已有来源的颜色。
@@ -697,6 +631,7 @@ struct WeeklyContentView: View {
         // W12 PR-4：weekly 多选 store。多选模式下点击行 toggle 选中，否则进入详情。
         let multiStore = dependencies.weeklyMultiSelectionStore
         let visibleItems = globalFilteredItems(viewModel.items)
+        let presentation = "weekly:\(viewModel.publishedPresentationQuery ?? ""):\(settings.skillScanFilterIdentity)"
         return List {
             ForEach(Array(visibleItems.enumerated()), id: \.element.id) { index, project in
                 Button {
@@ -745,37 +680,25 @@ struct WeeklyContentView: View {
                         Text("weekly.action.copyURL")
                     }
                 }
-                .listRowReveal(
-                    index: index,
-                    snapshotID: viewModel.itemsRevision
-                )
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
-                .automaticListPagination(appearingIndex: index)
-            }
-
-            if viewModel.isLoadingMore {
-                HStack {
-                    Spacer()
-                    ProgressView()
-                        .controlSize(.small)
-                    Spacer()
-                }
-                .padding(.vertical, 8)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+                .repoCardListRow(id: project.id, index: index)
             }
         }
+        .repoCardListViewport(query: presentation, ids: visibleItems.map(\.id))
         .listStyle(.inset)
         .alternatingRowBackgrounds()
         .linuxDoSourceBadges(for: visibleItems.map(\.ghRepoId))
         .automaticListPagination(
             visibleItemCount: visibleItems.count,
             loadedItemCount: viewModel.items.count,
-            hasMore: viewModel.hasMore,
+            hasMore: viewModel.hasPublishedCurrentQuery && viewModel.hasMore,
             isLoading: viewModel.isLoading || viewModel.isLoadingMore,
-            identity: "weekly-\(viewModel.itemsRevision)-\(viewModel.page)-\(settings.skillScanFilterIdentity)",
-            fillsFilteredWindow: settings.skillFilter == .any
+            identity: presentation,
+            fillsFilteredWindow: settings.skillFilter == .any,
+            position: viewModel.page,
+            sourceRevision: viewModel.pageSourceRevision,
+            appendStatus: viewModel.appendFailed ? .failed : viewModel.isLoadingMore ? .loading : .idle
         ) {
             await viewModel.loadMoreIfNeeded()
         }
@@ -783,7 +706,7 @@ struct WeeklyContentView: View {
         // 4 场景同款机制：隐藏按钮 + keyboardShortcut。
         .background {
             Button {
-                let snapshots = viewModel.items.map {
+                let snapshots = visibleItems.map {
                     SelectionSnapshot(ghRepoId: $0.ghRepoId, owner: $0.owner, name: $0.name)
                 }
                 multiStore.selectAll(snapshots)
@@ -794,11 +717,14 @@ struct WeeklyContentView: View {
             .disabled(!multiStore.isActive)
             .hidden()
         }
-        .task(id: viewModel.itemsRevision) {
-            // Explore 分类切换时先让周刊首屏提交，再补 Wiki / OpenSSF / Health 信号。
-            await Task.yield()
-            let repoIDs = viewModel.items.map(\.ghRepoId)
-            async let wiki: Void = reloadWikiAvailabilityMap(for: viewModel.items)
+        .onChange(of: visibleItems.map(\.id)) { _, ids in
+            guard viewModel.hasPublishedCurrentQuery else { return }
+            applyWeeklyDetailSelectionPolicy(from: viewModel.items)
+            if settings.repoCardNeedsLocalFiltering { onRepoCountChange(ids.count) }
+        }
+        .repoCardPageSignals(for: viewModel.items, revision: "\(presentation):\(viewModel.itemsRevision)") { newItems in
+            let repoIDs = newItems.map(\.ghRepoId)
+            async let wiki: Void = reloadWikiAvailabilityMap(for: newItems)
             async let openSSF: Void = dependencies.openSSFScoreStore.loadCachedScores(for: repoIDs)
             async let health: Void = dependencies.repoHealthStore.loadCachedSnapshots(for: repoIDs)
             _ = await (wiki, openSSF, health)
@@ -936,7 +862,7 @@ struct WeeklyContentView: View {
         libraryStateMap = (try? await dependencies.repoNoteRepository.fetchAllLibraryStateMap()) ?? [:]
     }
 
-    private func reloadWikiAvailabilityMap(for items: [WeeklyFeedItem]) async {
+    private func reloadWikiAvailabilityMap(for items: some Collection<WeeklyFeedItem>) async {
         guard settings.wikiAvailabilityFilter != .unknown else {
             wikiAvailabilityMap = [:]
             return
@@ -946,7 +872,7 @@ struct WeeklyContentView: View {
         }
         let snapshot = await WikiAvailabilitySnapshotLoader.load(requests: requests)
         guard !Task.isCancelled else { return }
-        wikiAvailabilityMap = snapshot
+        wikiAvailabilityMap.merge(snapshot) { _, latest in latest }
     }
 
     private func observeLibraryStateChanges() async {
@@ -960,7 +886,7 @@ struct WeeklyContentView: View {
     }
 
     private func applyWeeklyDetailSelectionPolicy(from items: [WeeklyFeedItem]) {
-        let items = settings.skillFilter == .any ? items : globalFilteredItems(items)
+        let items = globalFilteredItems(items)
         let selection = dependencies.weeklySelectionService
         guard !items.isEmpty else {
             selection.clearSelection()
@@ -1075,6 +1001,7 @@ final class WeeklyContentViewModel {
     private(set) var isLoading: Bool = false
     private(set) var isLoadingMore: Bool = false
     private(set) var loadError: String?
+    private(set) var appendFailed = false
     private var hasResolvedFirstPage = false
     /// 同条件的已知空快照也可直接展示，回切重读缓存时无需再盖一次骨架。
     var showsPresentationSkeleton: Bool {
@@ -1083,10 +1010,12 @@ final class WeeklyContentViewModel {
     }
 
     private(set) var publishedPresentationQuery: String?
+    var hasPublishedCurrentQuery: Bool { publishedPresentationQuery == presentationQuery }
+    private(set) var pageSourceRevision = 0
 
     private var presentationQuery: String {
         let excludedLanguages = selectedLanguage == TrendingLanguage.otherRawValue ? interestedLanguages.sorted() : []
-        return "\(selectedSource.rawValue):\(selectedCoverage.rawValue):\(selectedLanguage):\(selectedSort.rawValue):\(hideArchivedRepos):\(hideForkRepos):\(selectedStarsFilter.rawValue):\(selectedPushedRecency.rawValue):\(quickSearchQuery):\(licenseFilter.cacheKey):\(hiddenSources.sorted()):\(excludedLanguages)"
+        return "\(selectedSourceCodes.sorted()):\(selectedCoverage.rawValue):\(selectedLanguage):\(selectedSort.rawValue):\(hideArchivedRepos):\(hideForkRepos):\(selectedStarsFilter.rawValue):\(selectedPushedRecency.rawValue):\(quickSearchQuery):\(licenseFilter.cacheKey):\(hiddenSources.sorted()):\(excludedLanguages)"
     }
     /// 有可用列表时网络刷新失败的横条提示（与探索发现 / 趋势同语义）。
     private(set) var cacheWarning: String?
@@ -1096,8 +1025,8 @@ final class WeeklyContentViewModel {
     /// 当前数据源；UI 可读以便将来展示"本地"徽章（暂未做）。
     private(set) var dataSource: WeeklyDataSource = .remote
 
-    /// 来源筛选当前值；setter 由 `changeSource(to:)` 控制以保证副作用统一。
-    private(set) var selectedSource: WeeklySourceFilter = .all
+    /// 按来源代码记录临时筛选，空集合表示设置允许的全部来源。
+    private(set) var selectedSourceCodes: Set<String> = []
     /// 收录强度筛选当前值。
     private(set) var selectedCoverage: WeeklySourceCoverageFilter = .all
     /// 是否隐藏 GitHub archived 仓库。默认不隐藏，保证初始列表和后端 feed 一致。
@@ -1140,6 +1069,7 @@ final class WeeklyContentViewModel {
     }
 
     private var allowedQuerySources: [String]? {
+        if !selectedSourceCodes.isEmpty { return selectedSourceCodes.sorted() }
         let codes = sourceDescriptors.isEmpty
             ? WeeklySourceFilter.defaultFilters.compactMap(\.queryValue)
             : sourceDescriptors.map(\.code)
@@ -1157,7 +1087,7 @@ final class WeeklyContentViewModel {
 
     private var activeFilterCount: Int {
         var count = 0
-        if selectedSource != .all { count += 1 }
+        if !selectedSourceCodes.isEmpty { count += 1 }
         if selectedCoverage != .all { count += 1 }
         if hideArchivedRepos { count += 1 }
         if hideForkRepos { count += 1 }
@@ -1202,6 +1132,7 @@ final class WeeklyContentViewModel {
     /// `.local` 模式下持有的当前 source + sort + lang 筛选结果**全量**（未分页切片前）。
     /// 切 source / sort / lang 时只需重排重过滤这个数组再切片，零网络。
     private var filteredLocalItems: [WeeklyFeedItem] = []
+    private var pageWindows = RepoCardPageWindows<String>()
     /// 当前可见列表的 repo ID 索引。远端/SQLite 分页只对新页做 O(pageSize) 去重，
     /// 避免每次触底都从累计 items 重建 Set；这是有界内存换滚动时间。
     private var visibleItemIDs: Set<Int64> = []
@@ -1218,17 +1149,31 @@ final class WeeklyContentViewModel {
     private(set) var localDerivationCountForTesting: Int = 0
     /// true 表示当前 `.local` 来自 SQLite 分页查询，而不是内存全量切片。
     private var usesPagedCache = false
+    private var nextRemotePage: Int?
+    private var pagedCacheVersion: PagedCacheVersion?
+
+    private struct PagedCacheVersion: Equatable {
+        let etag: String?
+        let generatedAt: String?
+        let fetchedAtWithoutServerVersion: Date?
+
+        init(_ snapshot: WeeklyBulkPageSnapshot) {
+            etag = snapshot.etag
+            generatedAt = snapshot.generatedAt
+            fetchedAtWithoutServerVersion = etag == nil && generatedAt == nil ? snapshot.lastFetchedAt : nil
+        }
+    }
     /// 上次 bulk 拉取的客户端时间戳（用于判 6h TTL）。
     private(set) var lastBulkFetchedAt: Date?
 
     // MARK: - Dependencies
 
-    private let api: WeeklyAPI
+    private let api: any WeeklyFeedPageLoading
     /// 把 total 推到外部 sidebar 计数徽章 / detail pane 路由的共享状态。
     /// 解耦 sidebar 与列表 ViewModel：sidebar 不直接持有 ViewModel，避免双向依赖。
     private let selectionService: WeeklySelectionService?
     private let languageStore: WeeklyLanguageStore
-    private let bulkRepository: WeeklyBulkRepository
+    private let bulkRepository: any WeeklyBulkRepositoryProtocol
 
     /// 标记当前 in-flight 请求的代次；切换筛选 / reload 时 bump，
     /// 旧请求即便回来也会因为代次不匹配而被丢弃,避免顺序错乱。
@@ -1236,7 +1181,7 @@ final class WeeklyContentViewModel {
 
     /// Weekly 本地派生的完整查询身份。recencyDay 防止“最近 N 天”的快照跨日期复用。
     private struct WeeklyPreparedSnapshotKey: Hashable, Sendable {
-        let source: String
+        let sourceCodes: Set<String>
         let coverage: String
         let hideArchived: Bool
         let hideForks: Bool
@@ -1254,10 +1199,10 @@ final class WeeklyContentViewModel {
     }
 
     init(
-        api: WeeklyAPI,
+        api: any WeeklyFeedPageLoading,
         selectionService: WeeklySelectionService? = nil,
         languageStore: WeeklyLanguageStore,
-        bulkRepository: WeeklyBulkRepository,
+        bulkRepository: any WeeklyBulkRepositoryProtocol,
         hiddenSources: Set<String> = []
     ) {
         self.api = api
@@ -1293,6 +1238,8 @@ final class WeeklyContentViewModel {
         guard items.isEmpty, !isLoading else { return }
         // 创建 ViewModel 后首帧就会渲染 content；先进入 loading，避免远端周刊未返回前闪出空态。
         let myGen = generation
+        let requestedQuery = presentationQuery
+        let limit = pageWindows[requestedQuery]
         isLoading = true
         // 旧首屏查询不得清掉切换许可证后新一轮查询的 loading 状态。
         defer {
@@ -1303,9 +1250,9 @@ final class WeeklyContentViewModel {
         }
 
         // Step 1: 尝试从本地缓存读
-        if let cached = await bulkRepository.cachedPage(query: makeCacheQuery(page: 1)) {
-            guard myGen == generation, !Task.isCancelled else { return }
-            applyPagedCacheSnapshot(cached, page: 1, appending: false, bumpRevision: false)
+        if let cached = await bulkRepository.cachedPage(query: makeCacheQuery(page: 1, pageSize: limit)) {
+            guard myGen == generation, requestedQuery == presentationQuery, !Task.isCancelled else { return }
+            applyPagedCacheSnapshot(cached, page: limit / Self.localPageSize, appending: false, bumpRevision: false)
             // Step 2: TTL 判断
             if isCacheFresh(at: cached.lastFetchedAt) {
                 return  // 6h 内，零网络上屏
@@ -1315,7 +1262,7 @@ final class WeeklyContentViewModel {
             return
         }
 
-        guard myGen == generation, !Task.isCancelled else { return }
+        guard myGen == generation, requestedQuery == presentationQuery, !Task.isCancelled else { return }
         // 远端老分页不支持 license；不能把未过滤第一页当作筛选结果。
         if licenseFilter.isActive {
             await reload()
@@ -1373,7 +1320,9 @@ final class WeeklyContentViewModel {
                 generatedAt: bulk.generatedAt,
                 total: bulk.total
             )
+            guard myGen == generation, !Task.isCancelled else { return }
             await applyLocalSnapshot(snapshot, bumpRevision: true)
+            guard myGen == generation, !Task.isCancelled else { return }
             if case .cachedFallback = fetchResult.source {
                 // applyLocalSnapshot 会清 cacheWarning；成功应用缓存后再挂横条。
                 cacheWarning = Self.cacheFallbackWarning(fetchResult.fallbackErrorDescription)
@@ -1385,6 +1334,10 @@ final class WeeklyContentViewModel {
                 operation: String.l10n("diagnostics.operation.loadWeekly"),
                 service: "Weekly"
             )
+            if publishedPresentationQuery == presentationQuery, !items.isEmpty {
+                cacheWarning = Self.cacheFallbackWarning(friendly.message)
+                return
+            }
             if usesLocalOnlyFilters {
                 if items.isEmpty {
                     UserFacingError.map(error, operation: "weekly.reloadBulkForFilters", service: "Weekly",
@@ -1420,7 +1373,9 @@ final class WeeklyContentViewModel {
     ///
     /// `.local`：纯本地切片增长（瞬时）；`.remote`：保持旧分页行为。
     func loadMoreIfNeeded() async {
-        guard hasMore, !isLoading, !isLoadingMore else { return }
+        guard hasMore, !isLoading, !isLoadingMore,
+              publishedPresentationQuery == presentationQuery else { return }
+        appendFailed = false
 
         if dataSource == .local {
             if usesPagedCache {
@@ -1431,19 +1386,19 @@ final class WeeklyContentViewModel {
             return
         }
 
+        guard let nextPage = nextRemotePage else { return }
         let myGen = generation
+        let sourceRevision = pageSourceRevision
         isLoadingMore = true
         defer {
-            if myGen == generation {
+            if myGen == generation, sourceRevision == pageSourceRevision {
                 isLoadingMore = false
             }
         }
 
-        let nextPage = page + 1
         do {
             let result = try await api.fetchRepos(
                 query: WeeklyFeedQuery(
-                    source: selectedSource,
                     language: selectedLanguage.isEmpty ? nil : selectedLanguage,
                     sort: selectedSort,
                     page: nextPage,
@@ -1451,33 +1406,50 @@ final class WeeklyContentViewModel {
                     allowedSources: allowedQuerySources
                 )
             )
-            guard myGen == generation else { return }
+            guard isCurrentAppend(generation: myGen, sourceRevision: sourceRevision) else { return }
             // 同 id 项目可能因为后端排序变动并发出现重复；复用增量索引去重，
             // 不为每个远端页重新扫描完整历史前缀。
             appendUniqueVisibleItems(result.items)
             page = result.page
+            nextRemotePage = result.nextPage
+            pageWindows.remember(page * Self.localPageSize, for: presentationQuery)
             total = result.total
             hasMore = result.hasMore
-            if selectedSource == .all, selectedLanguage.isEmpty {
+            if selectedSourceCodes.isEmpty, selectedLanguage.isEmpty {
                 selectionService?.applyTotal(result.total)
             }
         } catch {
-            guard myGen == generation else { return }
+            guard isCurrentAppend(generation: myGen, sourceRevision: sourceRevision) else { return }
             let friendly = UserFacingError.map(
                 error,
                 operation: String.l10n("diagnostics.operation.loadWeekly"),
                 service: "Weekly"
             )
-            loadError = friendly.message
+            appendFailed = true
             friendly.record(category: "network", operation: "weekly.loadMore", service: "weekly")
-            // 分页失败保留已有数据与 hasMore，用户滚动/刷新可继续重试。
+            // 当前页仍可用，重试从同一个 page 开始。
         }
     }
 
-    func changeSource(to newValue: WeeklySourceFilter) {
-        guard !hiddenSources.contains(newValue.rawValue) else { return }
-        guard newValue != selectedSource else { return }
-        selectedSource = newValue
+    private func isCurrentAppend(generation: Int, sourceRevision: Int) -> Bool {
+        !Task.isCancelled && generation == self.generation && sourceRevision == pageSourceRevision
+            && publishedPresentationQuery == presentationQuery
+    }
+
+    func isSourceSelected(_ option: WeeklySourceFilter) -> Bool {
+        option.queryValue.map { selectedSourceCodes.contains($0) } ?? selectedSourceCodes.isEmpty
+    }
+
+    func toggleSource(_ option: WeeklySourceFilter) {
+        if let code = option.queryValue {
+            guard !hiddenSources.contains(code) else { return }
+            if selectedSourceCodes.remove(code) == nil {
+                selectedSourceCodes.insert(code)
+            }
+        } else {
+            guard !selectedSourceCodes.isEmpty else { return }
+            selectedSourceCodes.removeAll()
+        }
         reapplyFilters()
     }
 
@@ -1491,7 +1463,7 @@ final class WeeklyContentViewModel {
     private func updateHiddenSources(to sources: Set<String>) -> Bool {
         guard sources != hiddenSources else { return false }
         hiddenSources = sources
-        if hiddenSources.contains(selectedSource.rawValue) { selectedSource = .all }
+        selectedSourceCodes.subtract(sources)
         _ = bumpGeneration()
         localFilterTask?.cancel()
         localDerivationGeneration &+= 1
@@ -1541,7 +1513,7 @@ final class WeeklyContentViewModel {
     /// 语言来自 Sidebar/全局列表偏好，混在这里重置会让用户难以预期。
     func resetFilters() {
         guard hasActiveFilters else { return }
-        selectedSource = .all
+        selectedSourceCodes.removeAll()
         selectedCoverage = .all
         hideArchivedRepos = false
         hideForkRepos = false
@@ -1648,6 +1620,7 @@ final class WeeklyContentViewModel {
     /// 远端首页发布后切回 `.remote`，供后续游标分页使用。
     private func loadRemotePage() async {
         let myGen = generation  // 由调用方先 bumpGeneration（loadInitialIfNeeded 不需 bump）
+        let requestedQuery = presentationQuery
         loadError = nil
 
         // 空白名单不能发送空 source：后端会将其解释为全量，导致关闭的来源重新出现。
@@ -1662,7 +1635,6 @@ final class WeeklyContentViewModel {
         do {
             let result = try await api.fetchRepos(
                 query: WeeklyFeedQuery(
-                    source: selectedSource,
                     language: selectedLanguage.isEmpty ? nil : selectedLanguage,
                     sort: selectedSort,
                     page: 1,
@@ -1670,21 +1642,25 @@ final class WeeklyContentViewModel {
                     allowedSources: allowedQuerySources
                 )
             )
-            guard myGen == generation else { return }
+            guard myGen == generation, requestedQuery == presentationQuery, !Task.isCancelled else { return }
             dataSource = .remote
+            pageSourceRevision &+= 1
+            appendFailed = false
+            isLoadingMore = false
             replaceVisibleItems(with: result.items)
             total = result.total
             page = result.page
+            nextRemotePage = result.nextPage
             hasMore = result.hasMore
             itemsRevision += 1
             publishedPresentationQuery = presentationQuery
             loadError = nil
             cacheWarning = nil
-            if selectedSource == .all, selectedLanguage.isEmpty {
+            if selectedSourceCodes.isEmpty, selectedLanguage.isEmpty {
                 selectionService?.applyTotal(result.total)
             }
         } catch {
-            guard myGen == generation else { return }
+            guard myGen == generation, requestedQuery == presentationQuery, !Task.isCancelled else { return }
             let friendly = UserFacingError.map(
                 error,
                 operation: String.l10n("diagnostics.operation.loadWeekly"),
@@ -1713,10 +1689,6 @@ final class WeeklyContentViewModel {
         clearPreparedSnapshots()
         sourceDescriptors = snapshot.sources
         lastBulkFetchedAt = snapshot.lastFetchedAt
-        dataSource = .local
-        usesPagedCache = false
-        loadError = nil
-        cacheWarning = nil
         // 手动 / 静默刷新保留当前卡片，等新快照准备好后静默替换；首次进入本来就是空列表。
         await applyFiltersLocally(
             bumpRevision: bumpRevision,
@@ -1742,7 +1714,12 @@ final class WeeklyContentViewModel {
         hasMore = page * Self.localPageSize < snapshot.filteredTotal
         if appending {
             appendUniqueVisibleItems(snapshot.items)
+            pageWindows.remember(page * Self.localPageSize, for: presentationQuery)
         } else {
+            pagedCacheVersion = PagedCacheVersion(snapshot)
+            pageSourceRevision &+= 1
+            isLoadingMore = false
+            appendFailed = false
             replaceVisibleItems(with: snapshot.items)
             publishedPresentationQuery = presentationQuery
         }
@@ -1770,28 +1747,48 @@ final class WeeklyContentViewModel {
 
     private func reloadCachedPage(bumpRevision: Bool) async {
         let myGen = bumpGeneration()
+        let requestedQuery = presentationQuery
+        let limit = pageWindows[requestedQuery]
         isLoading = true
+        isLoadingMore = false
         defer {
             if myGen == generation {
                 isLoading = false
             }
         }
-        guard let snapshot = await bulkRepository.cachedPage(query: makeCacheQuery(page: 1)),
-              myGen == generation else { return }
-        applyPagedCacheSnapshot(snapshot, page: 1, appending: false, bumpRevision: bumpRevision)
+        guard let snapshot = await bulkRepository.cachedPage(query: makeCacheQuery(page: 1, pageSize: limit)),
+              myGen == generation, requestedQuery == presentationQuery, !Task.isCancelled else { return }
+        applyPagedCacheSnapshot(snapshot, page: limit / Self.localPageSize, appending: false, bumpRevision: bumpRevision)
     }
 
     private func loadNextCachedPage() async {
         let myGen = generation
+        let sourceRevision = pageSourceRevision
         isLoadingMore = true
         defer {
-            if myGen == generation {
+            if myGen == generation, sourceRevision == pageSourceRevision {
                 isLoadingMore = false
             }
         }
         let nextPage = page + 1
-        guard let snapshot = await bulkRepository.cachedPage(query: makeCacheQuery(page: nextPage)),
-              myGen == generation else { return }
+        let cached = await bulkRepository.cachedPage(query: makeCacheQuery(page: nextPage))
+        guard isCurrentAppend(generation: myGen, sourceRevision: sourceRevision) else { return }
+        guard let snapshot = cached else {
+            appendFailed = true
+            return
+        }
+        if pagedCacheVersion != PagedCacheVersion(snapshot) {
+            // SQLite 可能先于 bulk 派生更新。新版本的 OFFSET 不能与旧版本的前缀拼接。
+            let query = makeCacheQuery(page: 1, pageSize: page * Self.localPageSize)
+            let refreshed = await bulkRepository.cachedPage(query: query)
+            guard isCurrentAppend(generation: myGen, sourceRevision: sourceRevision) else { return }
+            guard let refreshed else {
+                appendFailed = true
+                return
+            }
+            applyPagedCacheSnapshot(refreshed, page: page, appending: false, bumpRevision: true)
+            return
+        }
         applyPagedCacheSnapshot(snapshot, page: nextPage, appending: true, bumpRevision: false)
     }
 
@@ -1827,7 +1824,7 @@ final class WeeklyContentViewModel {
         }
 
         let source = bulkAllItems
-        let sourceFilter = selectedSource
+        let sourceCodes = selectedSourceCodes
         let coverageFilter = selectedCoverage
         let hideArchived = hideArchivedRepos
         let hideForks = hideForkRepos
@@ -1844,7 +1841,7 @@ final class WeeklyContentViewModel {
         let task = Task.detached(priority: .userInitiated) {
             Self.deriveLocalItems(
                 source: source,
-                sourceFilter: sourceFilter,
+                sourceCodes: sourceCodes,
                 coverageFilter: coverageFilter,
                 hideArchived: hideArchived,
                 hideForks: hideForks,
@@ -1873,11 +1870,19 @@ final class WeeklyContentViewModel {
         _ filtered: [WeeklyFeedItem],
         bumpRevision: Bool
     ) {
+        // 在提交时一起切换分页来源。已经在路上的旧远端或 SQLite 页立即失效。
+        pageSourceRevision &+= 1
+        dataSource = .local
+        usesPagedCache = false
+        isLoadingMore = false
+        appendFailed = false
+        loadError = nil
+        cacheWarning = nil
         filteredLocalItems = filtered
         total = filtered.count
         let query = presentationQuery
         let pageCount = max(1, (total + Self.localPageSize - 1) / Self.localPageSize)
-        page = publishedPresentationQuery == query ? min(page, pageCount) : 1
+        page = min(pageWindows[query] / Self.localPageSize, pageCount)
         publishedPresentationQuery = query
         let pageSize = Self.localPageSize
         let slice = Array(filtered.prefix(page * pageSize))
@@ -1899,7 +1904,7 @@ final class WeeklyContentViewModel {
             ? interestedLanguages.map { $0.lowercased() }.sorted().joined(separator: ",")
             : ""
         return WeeklyPreparedSnapshotKey(
-            source: selectedSource.rawValue,
+            sourceCodes: selectedSourceCodes,
             coverage: selectedCoverage.rawValue,
             hideArchived: hideArchivedRepos,
             hideForks: hideForkRepos,
@@ -1945,7 +1950,7 @@ final class WeeklyContentViewModel {
 
     private nonisolated static func deriveLocalItems(
         source: [WeeklyFeedItem],
-        sourceFilter: WeeklySourceFilter,
+        sourceCodes: Set<String>,
         coverageFilter: WeeklySourceCoverageFilter,
         hideArchived: Bool,
         hideForks: Bool,
@@ -1965,7 +1970,8 @@ final class WeeklyContentViewModel {
         for (index, item) in source.enumerated() {
             if index.isMultiple(of: 64), Task.isCancelled { return [] }
             guard sourcePreferences.includesWeeklyItem(item),
-                  sourceFilter.matches(item), coverageFilter.matches(item),
+                  sourceCodes.isEmpty || item.sourceTypes.contains(where: { sourceCodes.contains($0.rawValue) }),
+                  coverageFilter.matches(item),
                   licenseFilter.matches(item.card.licenseSpdx) else { continue }
             if hideArchived, item.card.isArchived { continue }
             if hideForks, item.card.isFork { continue }
@@ -2008,6 +2014,7 @@ final class WeeklyContentViewModel {
             visibleItemIDs.formUnion(nextItems.map(\.id))
         }
         page = nextPage
+        pageWindows.remember(page * pageSize, for: presentationQuery)
         hasMore = upper < filteredLocalItems.count
     }
 
@@ -2028,9 +2035,9 @@ final class WeeklyContentViewModel {
         items.append(contentsOf: appended)
     }
 
-    private func makeCacheQuery(page: Int) -> WeeklyBulkCacheQuery {
+    private func makeCacheQuery(page: Int, pageSize: Int = WeeklyContentViewModel.localPageSize) -> WeeklyBulkCacheQuery {
         WeeklyBulkCacheQuery(
-            source: selectedSource,
+            sourceCodes: selectedSourceCodes,
             coverage: selectedCoverage,
             hideArchived: hideArchivedRepos,
             hideForks: hideForkRepos,
@@ -2040,7 +2047,7 @@ final class WeeklyContentViewModel {
             searchQuery: quickSearchQuery,
             sort: selectedSort,
             page: page,
-            pageSize: Self.localPageSize,
+            pageSize: pageSize,
             now: Date(),
             licenseFilter: licenseFilter,
             hiddenSources: hiddenSources
@@ -2125,18 +2132,28 @@ final class WeeklyContentViewModel {
         case .nameAsc:
             return { lhs, rhs in
                 if let pinned = comparePins(lhs, rhs) { return pinned }
-                let compare = lhs.fullName.localizedCaseInsensitiveCompare(rhs.fullName)
-                if compare != .orderedSame { return compare == .orderedAscending }
-                return lhs.ghRepoId > rhs.ghRepoId
+                return compareNames(lhs, rhs, ascending: true)
             }
         case .nameDesc:
             return { lhs, rhs in
                 if let pinned = comparePins(lhs, rhs) { return pinned }
-                let compare = lhs.fullName.localizedCaseInsensitiveCompare(rhs.fullName)
-                if compare != .orderedSame { return compare == .orderedDescending }
-                return lhs.ghRepoId > rhs.ghRepoId
+                return compareNames(lhs, rhs, ascending: false)
             }
         }
+    }
+
+    /// 与 SQLite `lower(full_name)` 的 ASCII 大小写折叠及 UTF-8 字节顺序一致，切来源时页边界保持一致。
+    private nonisolated static func compareNames(
+        _ lhs: WeeklyFeedItem, _ rhs: WeeklyFeedItem, ascending: Bool
+    ) -> Bool {
+        let left = lhs.fullName.utf8.lazy.map(sqliteLowercase)
+        let right = rhs.fullName.utf8.lazy.map(sqliteLowercase)
+        if left.elementsEqual(right) { return lhs.ghRepoId > rhs.ghRepoId }
+        return ascending ? left.lexicographicallyPrecedes(right) : right.lexicographicallyPrecedes(left)
+    }
+
+    private nonisolated static func sqliteLowercase(_ byte: UInt8) -> UInt8 {
+        (65...90).contains(byte) ? byte + 32 : byte
     }
 
     /// 返回 nil 表示两项都未置顶，应继续执行用户选择的普通排序。

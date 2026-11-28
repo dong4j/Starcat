@@ -120,16 +120,19 @@ struct SkillEvaluationPanel: View {
             ZStack(alignment: .topLeading) {
                 if let confirmation {
                     ScrollView { consentContent(confirmation).padding(20) }
+                        .disclosureScrolling()
                         .background(canvas)
                         .detailContentTransition()
                 } else if let report = selectedReport {
                     let sources = Dictionary(uniqueKeysWithValues: items.compactMap { item in item.source.map { (item.id, $0) } })
                     ScrollView { SkillEvaluationReportDetail(cached: report, sources: sources).padding(20) }
+                        .disclosureScrolling()
                         .background(canvas)
                         .id(report.report.id)
                         .detailContentTransition()
                 } else {
                     ScrollView { overview.padding(20) }
+                        .disclosureScrolling()
                         .background(canvas)
                         .id(showsRunResults)
                         .detailContentTransition()

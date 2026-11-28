@@ -126,7 +126,6 @@ struct LinuxDoLanguageTests {
         }
         await model.update(request, store: fixture.store, prepareMemberships: prepare)
         await model.loadMore(requested: request, store: fixture.store)
-        model.scrollAnchor = model.rows[24].repoID
         let loadedIDs = model.rows.map(\.repoID)
         await model.update(request, store: fixture.store, prepareMemberships: prepare)
         #expect(preparations == 1)
@@ -143,10 +142,16 @@ struct LinuxDoLanguageTests {
         #expect(preparations == 2)
         #expect(model.rows.count == 40)
         #expect(model.total == 94)
-        #expect(model.scrollAnchor == loadedIDs[24])
         #expect(model.request?.presentationID == request.presentationID)
         await model.loadMore(requested: request, store: fixture.store)
         #expect(model.rows.count == 40)
+
+        let other = LinuxDoListRequest(key: nextKey, query: LinuxDoListQuery(base: .init(language: "Rust")))
+        await model.update(other, store: fixture.store)
+        #expect(model.rows.isEmpty)
+        await model.update(nextRequest, store: fixture.store)
+        #expect(model.rows.count == 40)
+        #expect(model.rows.map(\.repoID).contains(loadedIDs[24]))
     }
 
     /// 搜索与排序变化必须失效旧结果，推广时间排序不能被星标排序缓存覆盖。

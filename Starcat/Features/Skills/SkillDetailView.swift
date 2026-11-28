@@ -335,6 +335,7 @@ struct SkillDetailView: View {
                                          mode: $assignmentMode, showsAssignmentButton: viewModel.currentAgent == nil)
                         .padding(26)
                 }
+                    .disclosureScrolling()
                     .id(item.id)
                     .detailContentTransition()
             case .versions:

@@ -205,7 +205,6 @@ private struct ExploreDiscoveryListView: View {
     @Environment(\.locale) private var locale
     @State private var libraryStateMap: [Int64: LibraryState] = [:]
     @State private var wikiAvailabilityMap: [Int64: Bool] = [:]
-    @State private var rowRevealRevision = 0
     @State private var isQuickSearchExpanded = false
     @State private var quickSearchDraft = ""
     @State private var quickSearchQuery = ""
@@ -261,9 +260,6 @@ private struct ExploreDiscoveryListView: View {
         .task {
             await observeLibraryStateChanges()
         }
-        .task(id: settings.wikiAvailabilityFilter.rawValue) {
-            await reloadWikiAvailabilityMap(for: viewModel.repos)
-        }
         // 技能筛选关闭时候选构造（逐 repo 过滤）没有消费方；
         // 任务身份在此场景取常量，状态变化不再白算 skillCandidates，任务体 guard 天然 no-op。
         .task(id: settings.skillFilter == .any ? "skills-off" : "\(skillScanScope):\(viewModel.reposRevision):\(skillCandidates.map(\.id)):\(dependencies.repoSkillStore.paginationRevision)") {
@@ -280,11 +276,9 @@ private struct ExploreDiscoveryListView: View {
             applySelectionPolicy()
             reportRepoCount()
         }
-        .onChange(of: viewModel.publishedQueryIdentity) { _, publishedIdentity in
-            // reposRevision 会在骨架屏仍显示时提前变化；只有当前查询正式发布后才触发行动画。
-            // 分页和同查询刷新不会改变 published identity，因此不会重复播放首屏 reveal。
-            guard publishedIdentity == queryIdentity else { return }
-            rowRevealRevision &+= 1
+        .onChange(of: settings.skillScanFilterIdentity) { _, _ in
+            applySelectionPolicy()
+            reportRepoCount()
         }
         .onChange(of: settings.openFirstDetailOnCategoryChange) { _, enabled in
             guard enabled else { return }
@@ -461,6 +455,7 @@ private struct ExploreDiscoveryListView: View {
     private func repoList(_ repos: [DiscoveryRepoDTO]) -> some View {
         let store = exploreStore
         let indexedRepos = indexedRepos(for: repos)
+        let presentation = "discovery:\(queryIdentity):\(settings.skillScanFilterIdentity)"
         return List {
             ForEach(indexedRepos) { item in
                 let repo = item.repo
@@ -488,20 +483,16 @@ private struct ExploreDiscoveryListView: View {
                             : (selectedRepoID == repo.repoID),
                         selectionNamespace: store.isActive ? nil : selectionSpace
                     )
-                    .id(repoRowIdentity(for: repo))
                 }
                 .buttonStyle(.plain)
                 .focusEffectDisabled()
-                .listRowReveal(
-                    index: item.index,
-                    snapshotID: rowRevealRevision
-                )
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
-                .automaticListPagination(appearingIndex: item.index)
+                .repoCardListRow(id: repo.repoID, index: item.index)
             }
         }
         .listStyle(.inset)
+        .repoCardListViewport(query: presentation, ids: indexedRepos.map { $0.repo.repoID })
         .alternatingRowBackgrounds()
         .linuxDoSourceBadges(for: indexedRepos.map { $0.repo.repoID })
         .automaticListPagination(
@@ -510,8 +501,9 @@ private struct ExploreDiscoveryListView: View {
             hasMore: hasPublishedCurrentQuery && viewModel.nextPage != nil,
             // SWR 刷新保留可浏览的本地快照，只有首次加载占用分页入口。
             isLoading: viewModel.isLoading,
-            identity: "\(queryIdentity):\(settings.skillScanFilterIdentity)",
-            fillsFilteredWindow: settings.skillFilter == .any
+            identity: presentation,
+            fillsFilteredWindow: settings.skillFilter == .any,
+            sourceRevision: viewModel.reposRevision
         ) {
             await viewModel.loadMoreIfNeeded(
                 repository: dependencies.discoveryRepository,
@@ -526,6 +518,11 @@ private struct ExploreDiscoveryListView: View {
             )
         }
         .scrollContentBackground(.hidden)
+        .onChange(of: indexedRepos.map(\.id)) {
+            guard settings.repoCardNeedsLocalFiltering else { return }
+            applySelectionPolicy()
+            reportRepoCount()
+        }
         .refreshable {
             let requestedIdentity = queryIdentity
             await viewModel.reload(
@@ -559,13 +556,11 @@ private struct ExploreDiscoveryListView: View {
             .disabled(!store.isActive)
             .hidden()
         }
-        .task(id: viewModel.reposRevision) {
-            // 首屏先提交，再补当前 20 条的辅助信号，避免与 row 构造抢同一帧。
-            await Task.yield()
-            let repoIDs = viewModel.repos.map(\.repoID)
+        .repoCardPageSignals(for: repos, revision: "\(presentation):\(viewModel.reposRevision)") { newRepos in
+            let repoIDs = newRepos.map(\.repoID)
             async let openSSF: Void = dependencies.openSSFScoreStore.loadCachedScores(for: repoIDs)
             async let health: Void = dependencies.repoHealthStore.loadCachedSnapshots(for: repoIDs)
-            async let wiki: Void = reloadWikiAvailabilityMap(for: viewModel.repos)
+            async let wiki: Void = reloadWikiAvailabilityMap(for: newRepos)
             _ = await (openSSF, health, wiki)
             guard !Task.isCancelled else { return }
             applySelectionPolicy()
@@ -630,12 +625,6 @@ private struct ExploreDiscoveryListView: View {
             return RepoCardInlineMetadata(systemImage: "star", text: .l10n("explore.discoverySignal.popular"))
         }
         return nil
-    }
-
-    private func repoRowIdentity(for repo: DiscoveryRepoDTO) -> String {
-        // 同一个 repo 可能同时出现在发现 / 热门 / 新发布；把 mode 和 release 时间纳入
-        // row 内容 identity，避免 SwiftUI List 复用旧卡片导致新发布的发布时间 chip 不刷新。
-        "\(mode.id)-\(repo.repoID)-\(repo.latestReleaseAt ?? "__no_release__")"
     }
 
     private func indexedRepos(for repos: [DiscoveryRepoDTO]) -> [IndexedDiscoveryRepo] {
@@ -715,7 +704,7 @@ private struct ExploreDiscoveryListView: View {
         libraryStateMap = (try? await dependencies.repoNoteRepository.fetchAllLibraryStateMap()) ?? [:]
     }
 
-    private func reloadWikiAvailabilityMap(for repos: [DiscoveryRepoDTO]) async {
+    private func reloadWikiAvailabilityMap(for repos: some Collection<DiscoveryRepoDTO>) async {
         guard settings.wikiAvailabilityFilter != .unknown else {
             wikiAvailabilityMap = [:]
             return
@@ -725,7 +714,7 @@ private struct ExploreDiscoveryListView: View {
         }
         let snapshot = await WikiAvailabilitySnapshotLoader.load(requests: requests)
         guard !Task.isCancelled else { return }
-        wikiAvailabilityMap = snapshot
+        wikiAvailabilityMap.merge(snapshot) { _, latest in latest }
     }
 
     private func observeLibraryStateChanges() async {
@@ -767,7 +756,8 @@ private struct ExploreDiscoveryListView: View {
     }
 
     private func applySelectionPolicy() {
-        let repos = settings.skillFilter == .any ? viewModel.repos : globalFilteredRepos(viewModel.repos)
+        guard hasPublishedCurrentQuery else { return }
+        let repos = globalFilteredRepos(viewModel.repos)
         guard !repos.isEmpty else {
             selectedRepoID = nil
             selectedRepo = nil
@@ -779,6 +769,7 @@ private struct ExploreDiscoveryListView: View {
             return
         }
         guard settings.openFirstDetailOnCategoryChange else {
+            selectedRepoID = nil
             selectedRepo = nil
             return
         }
@@ -788,7 +779,8 @@ private struct ExploreDiscoveryListView: View {
     }
 
     private func reportRepoCount() {
-        onRepoCountChange(settings.skillFilter == .any ? viewModel.total : globalFilteredRepos(viewModel.repos).count)
+        guard hasPublishedCurrentQuery else { return }
+        onRepoCountChange(settings.repoCardNeedsLocalFiltering ? globalFilteredRepos(viewModel.repos).count : viewModel.total)
     }
 
     private var skillScanScope: String {

@@ -263,7 +263,7 @@ actor AwesomeRepository: AwesomeRepositoryProtocol {
                 return AwesomeRepositoryPage(repositories: [], totalCount: 0, hasMore: false)
             }
             AppLog.database.warning("Awesome repository page read failed: \(error.localizedDescription, privacy: .public)")
-            return AwesomeRepositoryPage(repositories: [], totalCount: 0, hasMore: false)
+            return AwesomeRepositoryPage(repositories: [], totalCount: 0, hasMore: false, readFailed: true)
         }
     }
 

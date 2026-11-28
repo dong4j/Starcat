@@ -11,6 +11,7 @@ import SwiftUI
 struct UnifiedFilterPopoverContent<Content: View>: View {
     let isAnyFilterActive: Bool
     let onReset: (() -> Void)?
+    var width: CGFloat = 260
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -41,6 +42,6 @@ struct UnifiedFilterPopoverContent<Content: View>: View {
                 .accessibilityHidden(!isAnyFilterActive)
             }
         }
-        .frame(width: 260, alignment: .leading)
+        .frame(width: width, alignment: .leading)
     }
 }

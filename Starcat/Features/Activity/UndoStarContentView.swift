@@ -84,8 +84,8 @@ final class UndoStarViewModel {
     func load() async { await reload() }
 
     /// 历史总数和 Cmd+A 仍使用完整匹配结果，只有列表行按页展示。
-    func loadMore() {
-        visibleLimit += ListPaginationPolicy.repoCardPageSize
+    func loadMore(after count: Int) {
+        visibleLimit = max(count, visibleLimit) + ListPaginationPolicy.repoCardPageSize
     }
 
     func clearAll() async {
@@ -120,6 +120,8 @@ struct UndoStarContentView: View {
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AuthSession.self) private var authSession
     @Environment(\.starcatReduceMotion) private var reduceMotion
+    @Environment(\.repoCardScrollPositions) private var scrollPositions
+    @Environment(\.repoCardScrollScope) private var scrollScope
 
     @State private var viewModel: UndoStarViewModel
     @State private var toastMessage: String?
@@ -367,10 +369,9 @@ struct UndoStarContentView: View {
 
     private func recordList(_ records: [UndoStarRecord]) -> some View {
         let store = dependencies.undoStarMultiSelectionStore
-        let rows = records.prefix(viewModel.visibleLimit)
-        let identity = "\(viewModel.rowRevealRevision):\(viewModel.quickSearchQuery)"
-        // 只在查询变化时重播；恢复星标、计数更新和后台刷新不重播整列。
-        let snapshotID = identity.hashValue
+        let identity = "undo-star:\(viewModel.loadedSortOption?.rawValue ?? ""):\(viewModel.quickSearchQuery)"
+        let savedLimit = scrollPositions?.visibleLimit(for: identity, scope: scrollScope) ?? 0
+        let rows = records.prefix(max(viewModel.visibleLimit, savedLimit))
         return List {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, record in
                 let isStarring = starringRepoIDs.contains(record.ghRepoId)
@@ -395,14 +396,14 @@ struct UndoStarContentView: View {
                 }
                 .buttonStyle(.plain)
                 .focusEffectDisabled()
-                .listRowReveal(index: index, snapshotID: snapshotID, replayAfterSnapshotCommit: true)
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
-                .automaticListPagination(appearingIndex: index)
+                .repoCardListRow(id: record.id, index: index)
                 // 这里先走详情页 Star，后续可加行尾 Star 按钮）
             }
         }
         .listStyle(.inset)
+        .repoCardListViewport(query: identity, ids: rows.map(\.id))
         .alternatingRowBackgrounds()
         .scrollContentBackground(.hidden)
         .linuxDoSourceBadges(for: rows.map(\.ghRepoId))
@@ -413,7 +414,7 @@ struct UndoStarContentView: View {
             isLoading: viewModel.isLoading,
             identity: identity
         ) {
-            viewModel.loadMore()
+            viewModel.loadMore(after: rows.count)
         }
         .background {
             let store = dependencies.undoStarMultiSelectionStore

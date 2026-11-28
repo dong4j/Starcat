@@ -1427,6 +1427,26 @@ final class RepoAIInsightService {
         )
     }
 
+    /// 年报只发送聚合事实。复用摘要模型、权益与计量，不向模型提供仓库身份或笔记正文。
+    func generateAnnualReportInterpretation(_ input: AnnualReportInterpretation.Input, locale: String) async throws -> String {
+        try ensureGitHubIssueSummaryReady()
+        let task = settings.resolvedAITask(settings.aiSummaryTask)
+        let (client, model) = try makeClient(task: task, fallbackModel: settings.aiChatModel,
+                                            taskName: String.l10n("ai.taskName.summary"))
+        let request = AIChatRequest(
+            systemPrompt: """
+                Write one to three short observations in \(locale) about the supplied annual activity.
+                Use only the counts in facts. Each observation must cite the exact supporting keys in evidence.
+                Describe recorded activity only. Partial coverage limits what can be inferred. Never infer skill,
+                trends, comparisons, percentages, repository names or missing activity. Avoid repeating numbers.
+                Return only JSON: {"observations":[{"text":"...","evidence":["starActions"]}]}.
+                """,
+            userPrompt: String(decoding: try JSONEncoder().encode(input), as: UTF8.self),
+            model: model, parameters: task.parameters, responseFormat: .jsonObject,
+            usageContext: AIUsageContext(feature: .repoSummary, phase: "annual_report"))
+        return try await Self.generateText(client: client, request: request, streamEnabled: false, onDelta: nil)
+    }
+
     /// Issue 阅读摘要复用摘要任务的模型与权益；只检查配置，不拉取仓库代码或写摘要缓存。
     func ensureGitHubIssueSummaryReady() throws {
         try entitlementGate?.requirePro(.aiSummary, usesLocalOnly: settings.isSummaryTaskResolvedToLocalAI)

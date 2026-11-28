@@ -56,6 +56,9 @@ final class AppDependencies {
     let apiClient: any GitHubAPIClientProtocol
     let oauthService: any GithubOAuthServiceProtocol
     let authSession: AuthSession
+    let gistService: GistService
+    let gistAuthorization: GistAuthorization
+    let gistWorkspace: GistWorkspace
     let syncManager: SyncManager
     /// Stars 完成后的后台工作拥有独立生命周期，不延长主窗口同步状态。
     @ObservationIgnored private var starsSyncFollowUp: StarsSyncFollowUpCoordinator?
@@ -182,6 +185,8 @@ final class AppDependencies {
     let knowledgeBaseMetadataSnapshotCache = KnowledgeBaseMetadataSnapshotCache()
     /// 洞察中栏与详情栏共用的实时 SQLite 快照 Provider。
     let myInsightsSnapshotProvider: any MyInsightsSnapshotProviding
+    /// 账号年报读取和主动生成共享同一服务，快照随用户库保存。
+    let annualReports: AnnualReportService
     /// 仓库洞察远端数据集的 SQLite SWR 缓存。
     let repositoryInsightsCache: any RepositoryInsightsCaching
     /// 仓库 Star 历史的本地优先合并仓库；公开远端与本机精确点在此统一。
@@ -965,6 +970,9 @@ final class AppDependencies {
 
         let api = GitHubAPIClient()
         self.apiClient = api
+        self.annualReports = AnnualReportService(database: db) { accountID, range in
+            try await api.annualContributions(accountID: accountID, range: range)
+        }
 
         let oauth: any GithubOAuthServiceProtocol
         if Self.useMockOAuth {
@@ -990,6 +998,13 @@ final class AppDependencies {
             distributionGate: distributionGate
         )
         self.authSession = session
+        let gistAPI = GistAPI()
+        let gistService = GistService(database: db, api: gistAPI) { [weak session] in
+            session?.currentGistCredential()
+        }
+        self.gistService = gistService
+        self.gistAuthorization = GistAuthorization(session: session, api: gistAPI)
+        self.gistWorkspace = GistWorkspace(service: gistService)
 
         // 集中式 401 处理：任何 GitHub API 调用映射出 401 → 失效会话 → 自动回登录页。
         // api 是 actor，回调通过 Task 异步注入；首个真实网络请求发生在启动恢复（.task）之后，
@@ -2040,6 +2055,9 @@ final class AppDependencies {
             defer { PerformanceTracer.shared.end(barrier) }
             // 先等公共任务真实退出，再让任何领域服务切换数据库，避免旧账号句柄串库。
             self.skillEvaluation.beginAccountChange()
+            self.gistAuthorization.cancel()
+            self.gistWorkspace.reset()
+            await self.gistService.prepareForAccountChange()
             await mcpFacade.publicCapabilities?.prepareForAccountChange()
             // 启动校验 401 不经过 onSignOut；在共用会话出口清理，覆盖退出和凭据失效。
             if userId == nil { self.profileExtrasService.reset() }
@@ -2119,6 +2137,7 @@ final class AppDependencies {
             }
             mcpFacade.publicCapabilities?.finishAccountChange(succeeded: didSwitchDatabase)
             self.skillEvaluation.finishAccountChange(succeeded: didSwitchDatabase)
+            self.gistService.finishAccountChange(succeeded: didSwitchDatabase)
         }
 
         // 启动期 reload：异步 Task，不阻塞 init。测试 host 跳过避免触发 DB 启动期成本。
@@ -2166,6 +2185,7 @@ final class AppDependencies {
     func switchUserDatabase(to userId: Int64?) async throws {
         let previousUserId = database.currentUserId
         if previousUserId != userId {
+            await annualReports.resetForAccountChange()
             await repoShareTaskStore.resetForAccountChange()
             await repoSkillStore.resetForAccountChange()
             await RepoFileTreeSessionCache.shared.reset()

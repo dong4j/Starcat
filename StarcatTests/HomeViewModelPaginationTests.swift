@@ -130,10 +130,49 @@ struct HomeViewModelPaginationTests {
 
         vm.requestSelectedRepoScroll()
         #expect(vm.repoListScrollRequestRevision == 1)
+        #expect(vm.consumeSelectedRepoScroll(revision: 1) == 42)
+        #expect(vm.consumeSelectedRepoScroll(revision: 1) == nil)
 
         vm.requestSelectedRepoScroll()
         #expect(vm.repoListScrollRequestRevision == 2,
                 "滚动请求不能依赖 selectedRepoID 变化，否则重复点击同一搜索结果不会定位")
+        #expect(vm.consumeSelectedRepoScroll(revision: 1) == nil)
+        #expect(vm.consumeSelectedRepoScroll(revision: 2) == 42)
+    }
+
+    @Test("我的项目关键字查询能连续追加 20、40、45，并且全选覆盖同一查询")
+    func myProjectSearchKeepsSQLPagination() async throws {
+        let (vm, database) = try makeSUT()
+        for index in 1...46 {
+            let name = index <= 45 ? "o/matching-app-\(index)" : "o/unrelated"
+            try await insertRepo(database, id: Int64(index), fullName: name, starredAt: starredAt(forID: index))
+        }
+        try await database.writer.write { db in
+            try db.execute(sql: """
+                INSERT INTO user_projects (
+                    user_id, repo_id, affiliation, owner_login, owner_type, visibility, permission,
+                    authorization_source, generation, last_seen_at, created_at, updated_at
+                )
+                SELECT 7, id, 'owner', owner, 'user', 'public', 'admin', 'oauth', 'g1',
+                    cached_at, cached_at, cached_at FROM repos
+                """)
+        }
+        vm.setActiveUserID(7)
+        vm.selection = .myProjects
+        vm.submitSearch("matching-app")
+        await vm.reloadItems()
+        let firstPage = vm.items.map(\.id)
+        #expect(firstPage.count == 20)
+        #expect(vm.visibleRepoTotalCount == 45)
+        vm.loadMoreIfNeeded()
+        await vm.awaitPendingListReloadForTesting()
+        #expect(vm.items.count == 40)
+        #expect(vm.items.map(\.id).starts(with: firstPage))
+        vm.loadMoreIfNeeded()
+        await vm.awaitPendingListReloadForTesting()
+        #expect(Set(vm.items.map(\.id)).count == 45)
+        #expect(!vm.hasMore)
+        #expect(await vm.selectionSnapshotsForCurrentQuery().count == 45)
     }
 
     @Test("搜索打开未 Star 仓并 Star 后，详情改用列表真源而不是置顶旧快照")

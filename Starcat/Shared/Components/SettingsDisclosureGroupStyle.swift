@@ -12,38 +12,35 @@ import SwiftUI
 struct SettingsDisclosureGroupStyle: DisclosureGroupStyle {
     let accessibilityLabel: Text
     var accessibilityHint: Text = Text(verbatim: "")
-    @Environment(\.starcatReduceMotion) private var reduceMotion
 
     /// 自定义样式替换系统默认箭头，不叠加第二个指示器；行尾方向随 RTL 自动镜像。
     func makeBody(configuration: Configuration) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Button {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                    configuration.isExpanded.toggle()
+        DisclosureScrollTarget(isExpanded: configuration.$isExpanded) { toggleExpansion in
+            VStack(alignment: .leading, spacing: 12) {
+                Button(action: toggleExpansion) {
+                    HStack(spacing: 8) {
+                        configuration.label
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.forward")
+                            .font(SettingsIconMetrics.smallGlyph)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 20, height: 20)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
                 }
-            } label: {
-                HStack(spacing: 8) {
-                    configuration.label
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.forward")
-                        .font(SettingsIconMetrics.smallGlyph)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 20, height: 20)
-                        .accessibilityHidden(true)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .accessibilityLabel(accessibilityLabel)
-            .accessibilityHint(accessibilityHint)
-            .accessibilityValue(Text(LocalizedStringKey(configuration.isExpanded
-                                                        ? "settings.general.disclosure.expanded"
-                                                        : "settings.general.disclosure.collapsed")))
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .accessibilityLabel(accessibilityLabel)
+                .accessibilityHint(accessibilityHint)
+                .accessibilityValue(Text(LocalizedStringKey(configuration.isExpanded
+                                                            ? "settings.general.disclosure.expanded"
+                                                            : "settings.general.disclosure.collapsed")))
 
-            if configuration.isExpanded {
-                configuration.content
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if configuration.isExpanded {
+                    configuration.content
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
     }

@@ -15,13 +15,31 @@ import SwiftUI
 /// Repo List 行动画的统一边界；独立成可测试的纯值，避免各模块各写一个 14 / 15。
 enum ListRowRevealMetrics {
     static let animatedRowLimit = 15
+    static let verticalOffset: CGFloat = 7
+    static let duration: TimeInterval = 0.22
 
     static func shouldAnimate(index: Int) -> Bool {
         index >= 0 && index < animatedRowLimit
     }
+
+    static func staggerDelay(for index: Int) -> TimeInterval {
+        min(Double(index % animatedRowLimit) * 0.012, 0.17)
+    }
 }
 
 extension View {
+    /// 仓库卡片由容器发放一次入场机会。生命周期回调只尝试领取，滚动回收后行默认可见。
+    @ViewBuilder
+    func repoCardRowReveal(
+        index: Int, query: String?, enabled: Bool, claim: @escaping @MainActor () -> Bool
+    ) -> some View {
+        if enabled, ListRowRevealMetrics.shouldAnimate(index: index) {
+            modifier(RepoCardRowRevealModifier(index: index, query: query, claim: claim))
+        } else {
+            self
+        }
+    }
+
     /// 列表 row 的轻量渐进式入场动画。
     ///
     /// 这不是数据分页：数据仍由对应 ViewModel 按原策略加载。只有前 15 行保留
@@ -56,6 +74,43 @@ extension View {
     }
 }
 
+private struct RepoCardRowRevealModifier: ViewModifier {
+    let index: Int
+    let query: String?
+    let claim: @MainActor () -> Bool
+    @Environment(\.starcatReduceMotion) private var reduceMotion
+    @Environment(\.starcatListInteractionSuppressed) private var interactionSuppressed
+    @State private var trigger = 0
+    @State private var activeRevealQuery: String?
+
+    func body(content: Content) -> some View {
+        let bypass = reduceMotion || interactionSuppressed
+        let isRevealing = !bypass && activeRevealQuery != nil && activeRevealQuery == query
+        content
+            .keyframeAnimator(initialValue: 1.0, trigger: trigger) { view, progress in
+                view
+                    .opacity(isRevealing ? progress : 1)
+                    .offset(y: isRevealing ? ListRowRevealMetrics.verticalOffset * CGFloat(1 - progress) : 0)
+            } keyframes: { _ in
+                MoveKeyframe(0)
+                LinearKeyframe(0, duration: ListRowRevealMetrics.staggerDelay(for: index))
+                LinearKeyframe(1, duration: ListRowRevealMetrics.duration, timingCurve: .easeOut)
+            }
+            .onChange(of: bypass) { _, isBypassed in
+                // 滚动打断入场后直接保持可见，避免滚轮停下时从中间继续淡入。
+                if isBypassed { activeRevealQuery = nil }
+            }
+            .task(id: query) {
+                guard let query, !bypass else { return }
+                // 等容器接收同一轮就绪快照，再领取入场机会。
+                await Task.yield()
+                guard !Task.isCancelled, claim() else { return }
+                activeRevealQuery = query
+                trigger &+= 1
+            }
+    }
+}
+
 /// 通用 row reveal modifier。
 ///
 /// 关键约束：
@@ -86,7 +141,7 @@ private struct ListRowRevealModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(isVisible || bypassAnimation ? 1 : 0)
-            .offset(y: isVisible || bypassAnimation ? 0 : 7)
+            .offset(y: isVisible || bypassAnimation ? 0 : ListRowRevealMetrics.verticalOffset)
             .onAppear {
                 reveal(afterRenderCommit: false)
             }
@@ -140,8 +195,8 @@ private struct ListRowRevealModifier: ViewModifier {
     }
 
     private func animateReveal() {
-        let delay = min(Double(index % ListRowRevealMetrics.animatedRowLimit) * 0.012, 0.17)
-        withAnimation(.easeOut(duration: 0.22).delay(delay)) {
+        let delay = ListRowRevealMetrics.staggerDelay(for: index)
+        withAnimation(.easeOut(duration: ListRowRevealMetrics.duration).delay(delay)) {
             isVisible = true
         }
     }

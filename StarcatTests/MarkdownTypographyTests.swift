@@ -42,6 +42,17 @@ struct MarkdownTypographyTests {
         #expect(MarkdownTypography.bodyFontSize(scale: scale, adjustment: 2, baseline: .compact) == 16 * scale.multiplier)
     }
 
+    @Test("紧凑 Markdown 预览的 CSS 与原生正文同字号", arguments: InterfaceScale.allCases)
+    func compactMarkdownPreviewSize(scale: InterfaceScale) {
+        let html = ReadmeWebView.assembleDocument(
+            fragment: "<p>Gist</p>", isDark: false, interfaceScale: scale,
+            readmeFontSizeAdjustment: 1, resourcePolicy: .localTextOnly, bodyBaseline: .compact
+        )
+        let nativeSize = MarkdownTypography.bodyFontSize(scale: scale, adjustment: 1, baseline: .compact)
+        let expectedCSS = String(format: "--readme-body-font-size: %.2fpx;", Double(nativeSize))
+        #expect(html.contains(expectedCSS))
+    }
+
     @Test("HTML 与原生标题和代码使用同一层级")
     func hierarchy() {
         #expect(MarkdownTypography.Heading.allCases.map(\.ratio) == [1.8, 1.45, 1.2, 1, 0.9, 0.85])

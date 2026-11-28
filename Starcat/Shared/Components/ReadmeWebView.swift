@@ -156,6 +156,7 @@ struct ReadmeWebView: View {
     var registersFindShortcut: Bool = true
     var allowsSameDocumentAnchors: Bool = false
     var resourcePolicy: ReadmeResourcePolicy = .repository
+    var bodyBaseline: MarkdownTypography.BodyBaseline = .standard
 
     @Environment(AppSettings.self) private var settings
     @Environment(AuthSession.self) private var authSession
@@ -192,6 +193,7 @@ struct ReadmeWebView: View {
             markdownLinkRepositoryName: markdownLinkRepositoryName,
             onOpenRepositoryMarkdown: onOpenRepositoryMarkdown,
             resourcePolicy: resourcePolicy,
+            bodyBaseline: bodyBaseline,
             translationMode: translationMode
         )
         .id(authSession.state.user?.id)
@@ -349,14 +351,16 @@ struct ReadmeWebView: View {
         isDark: Bool,
         interfaceScale: InterfaceScale = .standard,
         readmeFontSizeAdjustment: Int = 0,
-        resourcePolicy: ReadmeResourcePolicy = .repository
+        resourcePolicy: ReadmeResourcePolicy = .repository,
+        bodyBaseline: MarkdownTypography.BodyBaseline = .standard
     ) -> String {
         ReadmeWebContentView.assembleDocument(
             fragment: fragment,
             isDark: isDark,
             interfaceScale: interfaceScale,
             readmeFontSizeAdjustment: readmeFontSizeAdjustment,
-            resourcePolicy: resourcePolicy
+            resourcePolicy: resourcePolicy,
+            bodyBaseline: bodyBaseline
         )
     }
 }
@@ -385,6 +389,7 @@ struct ReadmeWebContentView: NSViewRepresentable {
     var markdownLinkRepositoryName: String?
     var onOpenRepositoryMarkdown: ((RepositoryMarkdownLinkTarget) -> Void)?
     var resourcePolicy: ReadmeResourcePolicy = .repository
+    var bodyBaseline: MarkdownTypography.BodyBaseline = .standard
     /// 翻译消费者模式；nil = 无消费者。置于属性列表末尾：带默认值，全标签实参的
     /// 既有测试构造点（ImageClickHost 等）无需改动。
     var translationMode: ReadmeTranslationMode? = nil
@@ -506,6 +511,9 @@ struct ReadmeWebContentView: NSViewRepresentable {
     /// 把字号面板意外关闭，用户体验上无法连续调整。改为 `evaluateJavaScript` 直接写
     /// `--readme-body-font-size` CSS 变量，无重载、无白闪、不触发 scroll。
     private func loadIfNeeded(into webView: WKWebView, context: Context) {
+        let bodyFontSize = MarkdownTypography.bodyFontSize(
+            scale: interfaceScale, adjustment: readmeFontSizeAdjustment, baseline: bodyBaseline
+        )
         let contentKey = ReadmeKey(
             documentID: documentID ?? htmlFragment,
             baseURL: baseURL,
@@ -517,7 +525,7 @@ struct ReadmeWebContentView: NSViewRepresentable {
         // 内容或主题变化 → 完整重载 HTML（含初始字号）
         if context.coordinator.lastLoadedKey != contentKey {
             context.coordinator.lastLoadedKey = contentKey
-            context.coordinator.lastAppliedFontSizeAdjustment = readmeFontSizeAdjustment
+            context.coordinator.lastAppliedBodyFontSize = bodyFontSize
             // loadHTMLString 替换 DOM 前主动暂停旧文档，避免切换 repo 的短暂异步窗口继续出声。
             context.coordinator.stopMediaPlayback(stopLoading: false)
             context.coordinator.prepareForDocumentReload()
@@ -533,7 +541,8 @@ struct ReadmeWebContentView: NSViewRepresentable {
                 isDark: colorScheme == .dark,
                 interfaceScale: interfaceScale,
                 readmeFontSizeAdjustment: readmeFontSizeAdjustment,
-                resourcePolicy: resourcePolicy
+                resourcePolicy: resourcePolicy,
+                bodyBaseline: bodyBaseline
             )
             context.coordinator.expectsInitialLoad = true
             context.coordinator.documentNavigation = webView.loadHTMLString(fullHTML, baseURL: baseURL)
@@ -541,13 +550,9 @@ struct ReadmeWebContentView: NSViewRepresentable {
         }
 
         // 仅字号变化 → JS 动态更新 CSS 变量，不重载 HTML，不触发 scroll 事件
-        if context.coordinator.lastAppliedFontSizeAdjustment != readmeFontSizeAdjustment {
-            context.coordinator.lastAppliedFontSizeAdjustment = readmeFontSizeAdjustment
-            let newFontSize = Self.readmeBodyFontSize(
-                for: interfaceScale,
-                adjustment: readmeFontSizeAdjustment
-            )
-            let cssPixels = String(format: "%.2fpx", Double(newFontSize))
+        if context.coordinator.lastAppliedBodyFontSize != bodyFontSize {
+            context.coordinator.lastAppliedBodyFontSize = bodyFontSize
+            let cssPixels = String(format: "%.2fpx", Double(bodyFontSize))
             webView.evaluateJavaScript(
                 "document.documentElement.style.setProperty('--readme-body-font-size', '\(cssPixels)');"
             )
@@ -574,12 +579,12 @@ struct ReadmeWebContentView: NSViewRepresentable {
         isDark: Bool,
         interfaceScale: InterfaceScale = .standard,
         readmeFontSizeAdjustment: Int = 0,
-        resourcePolicy: ReadmeResourcePolicy = .repository
+        resourcePolicy: ReadmeResourcePolicy = .repository,
+        bodyBaseline: MarkdownTypography.BodyBaseline = .standard
     ) -> String {
         let css = ReadmeCSS.full + "\n" + ReadmeMermaidDOM.css + "\n" + ReadmeTranslationDOM.css + "\n" + ReadmeStarHistoryDOM.css + "\n" + ReadmeCSS.readingVariables(
-            bodyFontSize: readmeBodyFontSize(
-                for: interfaceScale,
-                adjustment: readmeFontSizeAdjustment
+            bodyFontSize: MarkdownTypography.bodyFontSize(
+                scale: interfaceScale, adjustment: readmeFontSizeAdjustment, baseline: bodyBaseline
             ),
             lineHeight: readmeLineHeight
         )
@@ -603,10 +608,6 @@ struct ReadmeWebContentView: NSViewRepresentable {
 
     /// README 是长文阅读区，标准档比列表正文更偏阅读舒适；用户设置的界面倍率仍统一生效。
     private static let readmeLineHeight: CGFloat = 1.62
-
-    private static func readmeBodyFontSize(for interfaceScale: InterfaceScale, adjustment: Int) -> CGFloat {
-        MarkdownTypography.bodyFontSize(scale: interfaceScale, adjustment: adjustment)
-    }
 
     // MARK: - Coordinator
 
@@ -692,12 +693,12 @@ struct ReadmeWebContentView: NSViewRepresentable {
             findTask = nil
         }
 
-        /// 上次已应用的 README 字号调整量。
+        /// 上次已应用的实际正文尺寸，包含基准、界面倍率和阅读偏移。
         ///
         /// 用于在 `updateNSView` 时检测"仅字号变化"场景：如果内容 key 未变但字号变了，
         /// 走 JS 动态更新 CSS 变量而非 `loadHTMLString` 重载，避免重载触发的 scroll 事件
         /// 把字号面板意外关闭，同时消除白闪。
-        var lastAppliedFontSizeAdjustment: Int?
+        var lastAppliedBodyFontSize: CGFloat?
 
         /// 由 `loadIfNeeded` 在调用 `loadHTMLString` 前置 true，
         /// 用于放行紧接而来的那一次主框架导航；放行后立即置 false。

@@ -578,11 +578,12 @@ struct ExploreDiscoveryViewModelTests {
         #expect(model.nextPage == nil)
         await model.reload(repository: repository, mode: .popular, language: nil, topic: nil, platform: nil, sort: .popular, licenseFilter: RepoLicenseFilter(["GPL-3.0"]))
         #expect(model.total == 25)
+        #expect(model.repos.count == 20)
         #expect(model.repos.allSatisfy { $0.licenseSpdx == "GPL-3.0" })
         let derivations = model.localDerivationCountForTesting
         await model.reload(repository: repository, mode: .popular, language: nil, topic: nil, platform: nil, sort: .popular, licenseFilter: selection)
         #expect(model.total == 25)
-        #expect(model.repos.count == 20, "回切恢复首屏，不沿用另一条件的分页")
+        #expect(model.repos.count == 25, "回切恢复该条件自己的已加载范围")
         #expect(model.localDerivationCountForTesting == derivations)
         #expect(await repository.fetchPageCount() == 0)
         #expect(await repository.fetchBulkCount() == 0)

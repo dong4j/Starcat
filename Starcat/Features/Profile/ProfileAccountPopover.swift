@@ -63,6 +63,7 @@ struct ProfileAccountPopover: View {
         .contentMargins(.trailing, interfaceScale.scaled(8), for: .scrollContent)
         // 用实测内容封顶，同时允许窗口把剩余高度分配给资料区。
         .frame(maxHeight: min(contentHeight ?? maximumHeight, maximumHeight))
+        .disclosureScrolling()
     }
 
     private var achievementColumns: [GridItem] {
@@ -552,7 +553,6 @@ private struct ProfileSponsorsGroup: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.starcatInterfaceScale) private var interfaceScale
-    @Environment(\.starcatReduceMotion) private var reduceMotion
     @FocusState private var isToggleFocused: Bool
     @State private var isExpanded = false
 
@@ -560,23 +560,28 @@ private struct ProfileSponsorsGroup: View {
         if !accounts.isEmpty {
             let previewCount = Self.columnCount * 2 - 1
             let hiddenCount = accounts.count - previewCount
-            VStack(alignment: .leading, spacing: interfaceScale.scaled(5)) {
-                Text(title)
-                    .font(interfaceScale.font(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .accessibilityAddTraits(.isHeader)
-                LazyVGrid(
-                    columns: Self.columns(at: interfaceScale),
-                    alignment: .leading,
-                    spacing: interfaceScale.scaled(6)
-                ) {
-                    ForEach(accounts.prefix(previewCount), content: avatar)
-                    if hiddenCount > 0 {
-                        expansionButton(hiddenCount: hiddenCount)
-                    }
-                    if isExpanded {
-                        ForEach(accounts.dropFirst(previewCount), content: avatar)
-                            .transition(.opacity)
+            DisclosureScrollTarget(
+                isExpanded: $isExpanded,
+                animation: .spring(response: 0.28, dampingFraction: 0.78)
+            ) { toggleExpansion in
+                VStack(alignment: .leading, spacing: interfaceScale.scaled(5)) {
+                    Text(title)
+                        .font(interfaceScale.font(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .accessibilityAddTraits(.isHeader)
+                    LazyVGrid(
+                        columns: Self.columns(at: interfaceScale),
+                        alignment: .leading,
+                        spacing: interfaceScale.scaled(6)
+                    ) {
+                        ForEach(accounts.prefix(previewCount), content: avatar)
+                        if hiddenCount > 0 {
+                            expansionButton(hiddenCount: hiddenCount, toggleExpansion: toggleExpansion)
+                        }
+                        if isExpanded {
+                            ForEach(accounts.dropFirst(previewCount), content: avatar)
+                                .transition(.opacity)
+                        }
                     }
                 }
             }
@@ -599,16 +604,12 @@ private struct ProfileSponsorsGroup: View {
     }
 
     /// 使用图标表达收起，保证长译文仍可使用同一点击区域。
-    private func expansionButton(hiddenCount: Int) -> some View {
+    private func expansionButton(hiddenCount: Int, toggleExpansion: @escaping () -> Void) -> some View {
         let action: LocalizedStringKey = isExpanded ? "sidebar.collapse" : "sidebar.expand"
         let count = hiddenCount.formatted(.number.locale(locale))
         let size = interfaceScale.scaled(36)
         let shape = RoundedRectangle(cornerRadius: interfaceScale.scaled(8))
-        return Button {
-            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78)) {
-                isExpanded.toggle()
-            }
-        } label: {
+        return Button(action: toggleExpansion) {
             Group {
                 if isExpanded {
                     Image(systemName: "chevron.up")

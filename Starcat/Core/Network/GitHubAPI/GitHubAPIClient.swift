@@ -240,6 +240,34 @@ actor GitHubAPIClient {
         return try await perform(request)
     }
 
+    /// Gist 路径和 GitHub 错误正文可能包含 Secret ID 或文件名。此入口复用
+    /// GitHub 请求构造和会话，固定凭据，并绕开会记录 URL 的通用诊断。
+    func gistRequest(
+        method: String = "GET", path: String, query: [URLQueryItem] = [],
+        body: Data? = nil, token: String
+    ) async throws -> (Data, HTTPURLResponse) {
+        var request = try buildRequest(
+            method: method, path: path, queryItems: query, accept: "application/vnd.github+json", body: body
+        )
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.httpShouldHandleCookies = false
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        do {
+            let (data, response) = try await session.data(for: request, delegate: GistNoRedirect())
+            guard let response = response as? HTTPURLResponse else { throw GistError.invalidResponse }
+            return (data, response)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch let error as GistError {
+            throw error
+        } catch {
+            throw GistError.network
+        }
+    }
+
     /// 发起 GraphQL POST 请求（HOM-PROFILE 2026-06-05 引入）。
     ///
     /// 设计动机：GitHub 贡献草坪数据只能通过 GraphQL `contributionsCollection.contributionCalendar`
@@ -264,7 +292,8 @@ actor GitHubAPIClient {
         query: String,
         variables: [String: Any] = [:],
         as type: T.Type = T.self,
-        allowPartialData: Bool = false
+        allowPartialData: Bool = false,
+        classifyErrors: (@Sendable ([GraphQLError]) -> (any Error)?)? = nil
     ) async throws -> T {
         // GraphQL 请求体格式：{ "query": "...", "variables": {...} }。
         // 用 JSONSerialization 而不是 Encodable，因为 variables 是异构字典（值类型混合）。
@@ -304,6 +333,7 @@ actor GitHubAPIClient {
                 fields: ["errorCount": .integer(errs.count), "allowPartial": .boolean(allowPartialData)]))
             // fork compare 允许带着 warning 继续解 data；mutation 仍把 errors 当失败。
             if !allowPartialData {
+                if let error = classifyErrors?(errs) { throw error }
                 throw NetworkError.clientError(statusCode: 400, message: combined)
             }
         }
@@ -752,4 +782,6 @@ private struct GraphQLErrorEnvelope: Decodable {
 
 struct GraphQLError: Decodable {
     let message: String
+    /// 即使 HTTP 为 200，GitHub 仍可通过此字段区分限流与权限不足。
+    let type: String?
 }

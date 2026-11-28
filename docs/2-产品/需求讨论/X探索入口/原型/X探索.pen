@@ -25754,6 +25754,3790 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "Ft5w3",
+      "x": 0,
+      "y": 4599,
+      "name": "X14 · X 账号未连接",
+      "clip": true,
+      "width": 604,
+      "fill": "#252528",
+      "cornerRadius": 12,
+      "layout": "vertical",
+      "gap": 19,
+      "padding": 22,
+      "children": [
+        {
+          "type": "frame",
+          "id": "CBkme",
+          "name": "探索 API区域",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "frame",
+              "id": "kQobl",
+              "name": "探索 API分组标题",
+              "height": 20,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "LGl9P",
+                  "name": "探索 API图标",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "compass",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                },
+                {
+                  "type": "text",
+                  "id": "Q4dN4t",
+                  "name": "探索服务",
+                  "fill": "#F1F1F3",
+                  "content": "探索服务",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "tivYh",
+              "name": "探索 API表单",
+              "width": "fill_container",
+              "fill": "#303034",
+              "cornerRadius": 11,
+              "layout": "vertical",
+              "padding": [
+                0,
+                14
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Rj1qm",
+                  "name": "服务说明",
+                  "width": "fill_container",
+                  "height": 38,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "LBtyt",
+                      "name": "服务用途",
+                      "fill": "#B6B6BD",
+                      "content": "提供探索发现流、热门榜单和新发布榜单。",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "RGu1u",
+                      "name": "自托管链接",
+                      "fill": "#62AFFF",
+                      "content": "↗ 自托管",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "zjhDu",
+                  "name": "行分隔线",
+                  "fill": "#47474B",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "RZSW4",
+                  "name": "地址输入行",
+                  "width": "fill_container",
+                  "height": 35,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "jZ9R5",
+                      "name": "标签列",
+                      "width": 114,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qQDKK",
+                          "name": "地址标签",
+                          "fill": "#F1F1F3",
+                          "content": "地址",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "UFLxR",
+                      "name": "地址输入框",
+                      "width": "fill_container",
+                      "height": 24,
+                      "fill": "#1D1D20",
+                      "cornerRadius": 5,
+                      "stroke": "#48484C",
+                      "strokeWidth": 1,
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "W5kBPs",
+                          "name": "地址字段示例",
+                          "fill": "#B6B6BD",
+                          "content": "未配置将使用内置服务",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "x2cFF6",
+                      "name": "行尾操作",
+                      "width": 25,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "U1AsVi",
+                          "name": "还原为默认",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "rotate-ccw",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "qxHzj",
+                  "name": "行分隔线",
+                  "fill": "#47474B",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "H4fazw",
+                  "name": "API Key输入行",
+                  "width": "fill_container",
+                  "height": 35,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rhyxk",
+                      "name": "标签列",
+                      "width": 114,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "K43Yj",
+                          "name": "API Key标签",
+                          "fill": "#F1F1F3",
+                          "content": "API Key",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "SzVgz",
+                      "name": "API Key输入框",
+                      "width": "fill_container",
+                      "height": 24,
+                      "fill": "#1D1D20",
+                      "cornerRadius": 5,
+                      "stroke": "#48484C",
+                      "strokeWidth": 1,
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Uehia",
+                          "name": "API Key字段示例",
+                          "fill": "#B6B6BD",
+                          "content": "留空使用默认服务",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Q7H0G",
+                      "name": "行尾操作",
+                      "width": 25,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "P2y3w",
+                          "name": "显示或隐藏",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "eye",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "GLhUy",
+                  "name": "行分隔线",
+                  "fill": "#47474B",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "yeZ2X",
+                  "name": "生效地址说明",
+                  "width": "fill_container",
+                  "height": 30,
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "AqNKO",
+                      "name": "生效信息",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "info",
+                      "library": "lucide",
+                      "fill": "#B6B6BD"
+                    },
+                    {
+                      "type": "text",
+                      "id": "K7kPj",
+                      "name": "生效地址文字",
+                      "fill": "#B6B6BD",
+                      "content": "当前生效：内置服务",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "k5trh",
+                  "name": "探测操作",
+                  "width": "fill_container",
+                  "height": 45,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "WaKsJ",
+                      "name": "当前探索服务",
+                      "fill": "#B6B6BD",
+                      "content": "可达",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dmrYK",
+                      "name": "测试并保存按钮",
+                      "height": 28,
+                      "fill": "#0A84FF",
+                      "cornerRadius": 6,
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rewti",
+                          "name": "测试并保存",
+                          "fill": "#FFFFFF",
+                          "content": "测试并保存",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "jEfl9",
+          "name": "X 平台区域",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "frame",
+              "id": "AEcVb",
+              "name": "X 平台分组标题",
+              "height": 20,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "dhsno",
+                  "name": "X 平台图标",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "link-2",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                },
+                {
+                  "type": "text",
+                  "id": "vB9CM",
+                  "name": "X 平台",
+                  "fill": "#F1F1F3",
+                  "content": "X 平台",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "X1L98g",
+              "name": "X 平台表单",
+              "width": "fill_container",
+              "fill": "#303034",
+              "cornerRadius": 11,
+              "layout": "vertical",
+              "padding": [
+                0,
+                14
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cwchO",
+                  "name": "接入步骤",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    11,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "UQxKi",
+                      "name": "接入步骤标题行",
+                      "width": "fill_container",
+                      "height": 20,
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Yw7kV",
+                          "name": "接入步骤",
+                          "fill": "#F1F1F3",
+                          "content": "接入步骤",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "icon",
+                          "id": "ReKrK",
+                          "name": "展开收起",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "chevron-down",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "KElPb",
+                      "name": "步骤 1",
+                      "width": "fill_container",
+                      "gap": 7,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "w2EKq3",
+                          "name": "步骤编号",
+                          "fill": "#B6B6BD",
+                          "content": "1.",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "ZBAiO",
+                          "name": "步骤内容",
+                          "fill": "#B6B6BD",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "在 X 开发者控制台创建应用。在 User authentication settings 中选择 Read 和 Native App。",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fl7AR",
+                      "name": "开发者控制台入口",
+                      "width": "fill_container",
+                      "justifyContent": "end",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ZEjya",
+                          "name": "打开 X 开发者控制台",
+                          "fill": "#65ADFF",
+                          "content": "打开 X 开发者控制台",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "KqEYs",
+                      "name": "步骤 2",
+                      "width": "fill_container",
+                      "gap": 7,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Wi5Ua",
+                          "name": "步骤编号",
+                          "fill": "#B6B6BD",
+                          "content": "2.",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "GuJlR",
+                          "name": "步骤内容",
+                          "fill": "#B6B6BD",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "将下方地址粘贴到 Callback URI / Redirect URL。如果需要填写 Website URL，填 https://starcat.ink。然后保存设置。",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "I7Oyyj",
+                      "name": "本机回调地址与复制操作",
+                      "width": "fill_container",
+                      "height": 24,
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "UGiZW",
+                          "name": "本机回调地址",
+                          "fill": "#B6B6BD",
+                          "content": "http://127.0.0.1:51793/x-oauth-callback",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Zd9mf",
+                          "name": "复制回调地址按钮",
+                          "width": 28,
+                          "height": 24,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "liYVt",
+                              "name": "复制回调地址",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "copy",
+                              "library": "lucide",
+                              "fill": "#B6B6BD"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "h1Qcl",
+                      "name": "步骤 3",
+                      "width": "fill_container",
+                      "gap": 7,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "FeZTv",
+                          "name": "步骤编号",
+                          "fill": "#B6B6BD",
+                          "content": "3.",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "xHOEq",
+                          "name": "步骤内容",
+                          "fill": "#B6B6BD",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "在 Keys & Tokens 中复制 OAuth 2.0 Client ID。粘贴到下方，然后在浏览器中连接 X 账号。",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "U95pT",
+                  "name": "行分隔线",
+                  "fill": "#49494E",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "lLfzs",
+                  "name": "OAuth 2.0 Client ID输入行",
+                  "width": "fill_container",
+                  "height": 44,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "ebqK0",
+                      "name": "标签列",
+                      "width": 150,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "YzxSK",
+                          "name": "Client ID标签",
+                          "fill": "#F1F1F3",
+                          "content": "OAuth 2.0 Client ID",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qDJRY",
+                      "name": "Client ID输入框",
+                      "width": "fill_container",
+                      "height": 24,
+                      "fill": "#1D1D20",
+                      "cornerRadius": 5,
+                      "stroke": "#48484C",
+                      "strokeWidth": 1,
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "zewU5",
+                          "name": "Client ID字段值",
+                          "fill": "#B6B6BD",
+                          "content": "OAuth 2.0 Client ID",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "gdWO2",
+                      "name": "行尾操作",
+                      "width": 25,
+                      "height": "fit_content(14)",
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "T8CYj",
+                          "x": 5.5,
+                          "y": 0,
+                          "name": "还原为默认",
+                          "enabled": false,
+                          "width": 14,
+                          "height": 14,
+                          "icon": "rotate-ccw",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "KoF9u",
+                  "name": "行分隔线",
+                  "fill": "#49494E",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "USYFz",
+                  "name": "账号状态与操作",
+                  "width": "fill_container",
+                  "height": 47,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Hy2PO",
+                      "name": "连接状态",
+                      "width": "fill_container",
+                      "gap": 7,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "ROmpx",
+                          "name": "连接状态图标",
+                          "width": 15,
+                          "height": 15,
+                          "icon": "info",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "ItdHx",
+                          "name": "连接状态说明",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "sNUpA",
+                              "name": "账号状态",
+                              "fill": "#B6B6BD",
+                              "content": "填入你的 X 应用的 OAuth 2.0 Client ID。",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "eqwjd",
+                              "x": 0,
+                              "y": 21,
+                              "name": "下一步",
+                              "enabled": false,
+                              "fill": "#B6B6BD",
+                              "content": "连接后可刷新关注账号、读取更早的帖子。",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mCj6Z",
+                      "name": "账号操作",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "DwkT0",
+                          "name": "连接 X 账号按钮",
+                          "height": 26,
+                          "fill": "#2D4F72",
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            11
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "K96g2s",
+                              "name": "连接 X 账号",
+                              "fill": "#C2CBDA",
+                              "content": "连接 X 账号",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "g6FNY",
+                  "name": "行分隔线",
+                  "fill": "#49494E",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "vsqQv",
+                  "name": "额度说明行",
+                  "width": "fill_container",
+                  "height": 35,
+                  "gap": 7,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "Jx7Vn",
+                      "name": "额度说明图标",
+                      "width": 13,
+                      "height": 13,
+                      "icon": "info",
+                      "library": "lucide",
+                      "fill": "#B6B6BD"
+                    },
+                    {
+                      "type": "text",
+                      "id": "LltMM",
+                      "name": "额度说明",
+                      "fill": "#B6B6BD",
+                      "content": "刷新或读取更早的帖子会使用你的 X 开发者应用的 API 额度。",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "XKEls",
+                  "x": 14,
+                  "y": 0,
+                  "name": "读取方式",
+                  "enabled": false,
+                  "width": 532,
+                  "height": 52,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Jl6WA",
+                      "name": "读取方式说明",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 2,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "LAqTw",
+                          "name": "读取方式标题",
+                          "fill": "#F1F1F3",
+                          "content": "使用 X 授权读取",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rR3ut",
+                          "name": "当前读取方式",
+                          "fill": "#B6B6BD",
+                          "content": "关闭时可浏览已收录的项目。",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "J8T3Cl",
+                      "name": "使用 X 授权读取开关",
+                      "opacity": 0.52,
+                      "width": 32,
+                      "height": 18,
+                      "fill": "#4A4A50",
+                      "cornerRadius": 9,
+                      "padding": [
+                        0,
+                        2
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "LgIrh",
+                          "name": "开关圆点",
+                          "fill": "#FFFFFF",
+                          "width": 14,
+                          "height": 14
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "L433k",
+      "x": 680,
+      "y": 4599,
+      "name": "X15 · 等待 X 授权",
+      "clip": true,
+      "width": 604,
+      "fill": "#252528",
+      "cornerRadius": 12,
+      "layout": "vertical",
+      "gap": 19,
+      "padding": 22,
+      "children": [
+        {
+          "type": "frame",
+          "id": "NUWXD",
+          "name": "探索 API区域",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "frame",
+              "id": "c06cyZ",
+              "name": "探索 API分组标题",
+              "height": 20,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "qo57a",
+                  "name": "探索 API图标",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "compass",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                },
+                {
+                  "type": "text",
+                  "id": "x9PtLg",
+                  "name": "探索服务",
+                  "fill": "#F1F1F3",
+                  "content": "探索服务",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "UbQuM",
+              "name": "探索 API表单",
+              "width": "fill_container",
+              "fill": "#303034",
+              "cornerRadius": 11,
+              "layout": "vertical",
+              "padding": [
+                0,
+                14
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "SLzWj",
+                  "name": "服务说明",
+                  "width": "fill_container",
+                  "height": 38,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "kNAqN",
+                      "name": "服务用途",
+                      "fill": "#B6B6BD",
+                      "content": "提供探索发现流、热门榜单和新发布榜单。",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "KDbfr",
+                      "name": "自托管链接",
+                      "fill": "#62AFFF",
+                      "content": "↗ 自托管",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "zAb7O",
+                  "name": "行分隔线",
+                  "fill": "#47474B",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "n0rdG",
+                  "name": "地址输入行",
+                  "width": "fill_container",
+                  "height": 35,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "nRuPl",
+                      "name": "标签列",
+                      "width": 114,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "wgZ2O",
+                          "name": "地址标签",
+                          "fill": "#F1F1F3",
+                          "content": "地址",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "JBoZ0",
+                      "name": "地址输入框",
+                      "width": "fill_container",
+                      "height": 24,
+                      "fill": "#1D1D20",
+                      "cornerRadius": 5,
+                      "stroke": "#48484C",
+                      "strokeWidth": 1,
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ZDl8M",
+                          "name": "地址字段示例",
+                          "fill": "#B6B6BD",
+                          "content": "未配置将使用内置服务",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "C5s3u",
+                      "name": "行尾操作",
+                      "width": 25,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "spAqy",
+                          "name": "还原为默认",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "rotate-ccw",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "g4DQYD",
+                  "name": "行分隔线",
+                  "fill": "#47474B",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "qUWjY",
+                  "name": "API Key输入行",
+                  "width": "fill_container",
+                  "height": 35,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "ZMg1S",
+                      "name": "标签列",
+                      "width": 114,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "FqtXI",
+                          "name": "API Key标签",
+                          "fill": "#F1F1F3",
+                          "content": "API Key",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Et5DP",
+                      "name": "API Key输入框",
+                      "width": "fill_container",
+                      "height": 24,
+                      "fill": "#1D1D20",
+                      "cornerRadius": 5,
+                      "stroke": "#48484C",
+                      "strokeWidth": 1,
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "N36aO",
+                          "name": "API Key字段示例",
+                          "fill": "#B6B6BD",
+                          "content": "留空使用默认服务",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "UhlaC",
+                      "name": "行尾操作",
+                      "width": 25,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "GInZ6",
+                          "name": "显示或隐藏",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "eye",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "bD8xF",
+                  "name": "行分隔线",
+                  "fill": "#47474B",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "J9msS",
+                  "name": "生效地址说明",
+                  "width": "fill_container",
+                  "height": 30,
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "VrYyo",
+                      "name": "生效信息",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "info",
+                      "library": "lucide",
+                      "fill": "#B6B6BD"
+                    },
+                    {
+                      "type": "text",
+                      "id": "JcAbK",
+                      "name": "生效地址文字",
+                      "fill": "#B6B6BD",
+                      "content": "当前生效：内置服务",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ulAfx",
+                  "name": "探测操作",
+                  "width": "fill_container",
+                  "height": 45,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "u4Abx",
+                      "name": "当前探索服务",
+                      "fill": "#B6B6BD",
+                      "content": "可达",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "K88ar",
+                      "name": "测试并保存按钮",
+                      "height": 28,
+                      "fill": "#0A84FF",
+                      "cornerRadius": 6,
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "bHf39",
+                          "name": "测试并保存",
+                          "fill": "#FFFFFF",
+                          "content": "测试并保存",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "cLHt8",
+          "name": "X 平台区域",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "frame",
+              "id": "VU574",
+              "name": "X 平台分组标题",
+              "height": 20,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "TFgPO",
+                  "name": "X 平台图标",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "link-2",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                },
+                {
+                  "type": "text",
+                  "id": "urjtq",
+                  "name": "X 平台",
+                  "fill": "#F1F1F3",
+                  "content": "X 平台",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "NOuTv",
+              "name": "X 平台表单",
+              "width": "fill_container",
+              "fill": "#303034",
+              "cornerRadius": 11,
+              "layout": "vertical",
+              "padding": [
+                0,
+                14
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "aOAV1",
+                  "name": "接入步骤",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    11,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Z9R2g",
+                      "name": "接入步骤标题行",
+                      "width": "fill_container",
+                      "height": 20,
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "B38m2L",
+                          "name": "接入步骤",
+                          "fill": "#F1F1F3",
+                          "content": "接入步骤",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "icon",
+                          "id": "WJ5GW",
+                          "name": "展开收起",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "chevron-down",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "F7UL5",
+                      "name": "步骤 1",
+                      "width": "fill_container",
+                      "gap": 7,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "g8lZe",
+                          "name": "步骤编号",
+                          "fill": "#B6B6BD",
+                          "content": "1.",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "WSwy2",
+                          "name": "步骤内容",
+                          "fill": "#B6B6BD",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "在 X 开发者控制台创建应用。在 User authentication settings 中选择 Read 和 Native App。",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "EvqYe",
+                      "name": "开发者控制台入口",
+                      "width": "fill_container",
+                      "justifyContent": "end",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "WFP9J",
+                          "name": "打开 X 开发者控制台",
+                          "fill": "#65ADFF",
+                          "content": "打开 X 开发者控制台",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "t78dw",
+                      "name": "步骤 2",
+                      "width": "fill_container",
+                      "gap": 7,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "p7rik",
+                          "name": "步骤编号",
+                          "fill": "#B6B6BD",
+                          "content": "2.",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dEQCX",
+                          "name": "步骤内容",
+                          "fill": "#B6B6BD",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "将下方地址粘贴到 Callback URI / Redirect URL。如果需要填写 Website URL，填 https://starcat.ink。然后保存设置。",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ElXTv",
+                      "name": "本机回调地址与复制操作",
+                      "width": "fill_container",
+                      "height": 24,
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Ubzfl",
+                          "name": "本机回调地址",
+                          "fill": "#B6B6BD",
+                          "content": "http://127.0.0.1:51793/x-oauth-callback",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "P4tjLS",
+                          "name": "复制回调地址按钮",
+                          "width": 28,
+                          "height": 24,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "wRtBh",
+                              "name": "复制回调地址",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "copy",
+                              "library": "lucide",
+                              "fill": "#B6B6BD"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "WGNUf",
+                      "name": "步骤 3",
+                      "width": "fill_container",
+                      "gap": 7,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ocjsK",
+                          "name": "步骤编号",
+                          "fill": "#B6B6BD",
+                          "content": "3.",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Wp9lr",
+                          "name": "步骤内容",
+                          "fill": "#B6B6BD",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "在 Keys & Tokens 中复制 OAuth 2.0 Client ID。粘贴到下方，然后在浏览器中连接 X 账号。",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "qUOAR",
+                  "name": "行分隔线",
+                  "fill": "#49494E",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "bCswq",
+                  "name": "OAuth 2.0 Client ID输入行",
+                  "width": "fill_container",
+                  "height": 44,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Yd2eI",
+                      "name": "标签列",
+                      "width": 150,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "QuerQ",
+                          "name": "Client ID标签",
+                          "fill": "#F1F1F3",
+                          "content": "OAuth 2.0 Client ID",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "C0P9f1",
+                      "name": "Client ID输入框",
+                      "opacity": 0.68,
+                      "width": "fill_container",
+                      "height": 24,
+                      "fill": "#1D1D20",
+                      "cornerRadius": 5,
+                      "stroke": "#48484C",
+                      "strokeWidth": 1,
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "sstBn",
+                          "name": "Client ID字段值",
+                          "fill": "#F1F1F3",
+                          "content": "example-client-id",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "g3xg5",
+                      "name": "行尾操作",
+                      "width": 25,
+                      "height": "fit_content(14)",
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "uLfEU",
+                          "x": 5.5,
+                          "y": 0,
+                          "name": "还原为默认",
+                          "enabled": false,
+                          "width": 14,
+                          "height": 14,
+                          "icon": "rotate-ccw",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "lzgem",
+                  "name": "行分隔线",
+                  "fill": "#49494E",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "OZQwr",
+                  "name": "账号状态与操作",
+                  "width": "fill_container",
+                  "height": 47,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "PTQSc",
+                      "name": "连接状态",
+                      "width": "fill_container",
+                      "gap": 7,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "S5QBSk",
+                          "name": "连接状态图标",
+                          "width": 15,
+                          "height": 15,
+                          "icon": "loader-circle",
+                          "library": "lucide",
+                          "fill": "#62AFFF"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "ul4YF",
+                          "name": "连接状态说明",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "iK8AR",
+                              "name": "账号状态",
+                              "fill": "#F1F1F3",
+                              "content": "等待 X 授权…",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "CzSQa",
+                              "x": 0,
+                              "y": 21,
+                              "name": "下一步",
+                              "enabled": false,
+                              "fill": "#B6B6BD",
+                              "content": "请在系统打开的 X 授权页中完成操作。",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "nJDI8",
+                      "name": "账号操作",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "YtUEw",
+                          "name": "取消按钮",
+                          "height": 26,
+                          "fill": "#4A4A50",
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            11
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "P79Y2Q",
+                              "name": "取消",
+                              "fill": "#F1F1F3",
+                              "content": "取消",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "whxL5",
+                          "x": 57,
+                          "y": 0,
+                          "name": "连接 X 账号按钮",
+                          "enabled": false,
+                          "opacity": 0.45,
+                          "height": 26,
+                          "fill": "#4A4A50",
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            11
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "X3YTc",
+                              "name": "连接 X 账号",
+                              "fill": "#F1F1F3",
+                              "content": "连接 X 账号",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "abTn6",
+                  "name": "行分隔线",
+                  "fill": "#49494E",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "RSawn",
+                  "name": "额度说明行",
+                  "width": "fill_container",
+                  "height": 35,
+                  "gap": 7,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "Ou1QQ",
+                      "name": "额度说明图标",
+                      "width": 13,
+                      "height": 13,
+                      "icon": "info",
+                      "library": "lucide",
+                      "fill": "#B6B6BD"
+                    },
+                    {
+                      "type": "text",
+                      "id": "M55eZU",
+                      "name": "额度说明",
+                      "fill": "#B6B6BD",
+                      "content": "刷新或读取更早的帖子会使用你的 X 开发者应用的 API 额度。",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Jcf7U",
+                  "x": 14,
+                  "y": 0,
+                  "name": "读取方式",
+                  "enabled": false,
+                  "width": 532,
+                  "height": 52,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "OY9bq",
+                      "name": "读取方式说明",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 2,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "V8QTO",
+                          "name": "读取方式标题",
+                          "fill": "#F1F1F3",
+                          "content": "使用 X 授权读取",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pIn90",
+                          "name": "当前读取方式",
+                          "fill": "#B6B6BD",
+                          "content": "完成 X 授权后开启。",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "JP7m3",
+                      "name": "使用 X 授权读取开关",
+                      "opacity": 0.52,
+                      "width": 32,
+                      "height": 18,
+                      "fill": "#4A4A50",
+                      "cornerRadius": 9,
+                      "padding": [
+                        0,
+                        2
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "XsEgk",
+                          "name": "开关圆点",
+                          "fill": "#FFFFFF",
+                          "width": 14,
+                          "height": 14
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "ujqF0",
+      "x": 1360,
+      "y": 4599,
+      "name": "X16 · X 账号已连接",
+      "clip": true,
+      "width": 604,
+      "fill": "#252528",
+      "cornerRadius": 12,
+      "layout": "vertical",
+      "gap": 19,
+      "padding": 22,
+      "children": [
+        {
+          "type": "frame",
+          "id": "MypuV",
+          "name": "探索 API区域",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "frame",
+              "id": "m3gKy1",
+              "name": "探索 API分组标题",
+              "height": 20,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "AJBwN",
+                  "name": "探索 API图标",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "compass",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                },
+                {
+                  "type": "text",
+                  "id": "aQ8P1",
+                  "name": "探索服务",
+                  "fill": "#F1F1F3",
+                  "content": "探索服务",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "d59DaB",
+              "name": "探索 API表单",
+              "width": "fill_container",
+              "fill": "#303034",
+              "cornerRadius": 11,
+              "layout": "vertical",
+              "padding": [
+                0,
+                14
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "TNLL9",
+                  "name": "服务说明",
+                  "width": "fill_container",
+                  "height": 38,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "KWDbu",
+                      "name": "服务用途",
+                      "fill": "#B6B6BD",
+                      "content": "提供探索发现流、热门榜单和新发布榜单。",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "XFBLB",
+                      "name": "自托管链接",
+                      "fill": "#62AFFF",
+                      "content": "↗ 自托管",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "uJr1A",
+                  "name": "行分隔线",
+                  "fill": "#47474B",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "K5s5YV",
+                  "name": "地址输入行",
+                  "width": "fill_container",
+                  "height": 35,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "BAZPX",
+                      "name": "标签列",
+                      "width": 114,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "lYMOO",
+                          "name": "地址标签",
+                          "fill": "#F1F1F3",
+                          "content": "地址",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Pjy4j",
+                      "name": "地址输入框",
+                      "width": "fill_container",
+                      "height": 24,
+                      "fill": "#1D1D20",
+                      "cornerRadius": 5,
+                      "stroke": "#48484C",
+                      "strokeWidth": 1,
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "TwAwW",
+                          "name": "地址字段示例",
+                          "fill": "#B6B6BD",
+                          "content": "未配置将使用内置服务",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "YcHX3",
+                      "name": "行尾操作",
+                      "width": 25,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "i4FQ22",
+                          "name": "还原为默认",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "rotate-ccw",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "kSpBq",
+                  "name": "行分隔线",
+                  "fill": "#47474B",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "jc4Ew",
+                  "name": "API Key输入行",
+                  "width": "fill_container",
+                  "height": 35,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "ovcte",
+                      "name": "标签列",
+                      "width": 114,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "JaeOn",
+                          "name": "API Key标签",
+                          "fill": "#F1F1F3",
+                          "content": "API Key",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "BVyGG",
+                      "name": "API Key输入框",
+                      "width": "fill_container",
+                      "height": 24,
+                      "fill": "#1D1D20",
+                      "cornerRadius": 5,
+                      "stroke": "#48484C",
+                      "strokeWidth": 1,
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "C3BLY",
+                          "name": "API Key字段示例",
+                          "fill": "#B6B6BD",
+                          "content": "留空使用默认服务",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rEhwn",
+                      "name": "行尾操作",
+                      "width": 25,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "T1znht",
+                          "name": "显示或隐藏",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "eye",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "lXEzf",
+                  "name": "行分隔线",
+                  "fill": "#47474B",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "mRjGh",
+                  "name": "生效地址说明",
+                  "width": "fill_container",
+                  "height": 30,
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "zegIa",
+                      "name": "生效信息",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "info",
+                      "library": "lucide",
+                      "fill": "#B6B6BD"
+                    },
+                    {
+                      "type": "text",
+                      "id": "yeqod",
+                      "name": "生效地址文字",
+                      "fill": "#B6B6BD",
+                      "content": "当前生效：内置服务",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "uRaGn",
+                  "name": "探测操作",
+                  "width": "fill_container",
+                  "height": 45,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pYt2w",
+                      "name": "当前探索服务",
+                      "fill": "#B6B6BD",
+                      "content": "可达",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "H0E1g",
+                      "name": "测试并保存按钮",
+                      "height": 28,
+                      "fill": "#0A84FF",
+                      "cornerRadius": 6,
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "WkSVL",
+                          "name": "测试并保存",
+                          "fill": "#FFFFFF",
+                          "content": "测试并保存",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "ib29P",
+          "name": "X 平台区域",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "frame",
+              "id": "rmidE",
+              "name": "X 平台分组标题",
+              "height": 20,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "Ab5Iv",
+                  "name": "X 平台图标",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "link-2",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                },
+                {
+                  "type": "text",
+                  "id": "s6hyc",
+                  "name": "X 平台",
+                  "fill": "#F1F1F3",
+                  "content": "X 平台",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "i80Szy",
+              "name": "X 平台表单",
+              "width": "fill_container",
+              "fill": "#303034",
+              "cornerRadius": 11,
+              "layout": "vertical",
+              "padding": [
+                0,
+                14
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "MplbN",
+                  "name": "接入步骤",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    11,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "fHzID",
+                      "name": "接入步骤标题行",
+                      "width": "fill_container",
+                      "height": 20,
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "OEQK1",
+                          "name": "接入步骤",
+                          "fill": "#F1F1F3",
+                          "content": "接入步骤",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "icon",
+                          "id": "U9exQc",
+                          "name": "展开收起",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "N7YD1",
+                  "name": "行分隔线",
+                  "fill": "#49494E",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "HWkMq",
+                  "name": "OAuth 2.0 Client ID输入行",
+                  "width": "fill_container",
+                  "height": 44,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "g8eU8",
+                      "name": "标签列",
+                      "width": 150,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Dnr3G",
+                          "name": "Client ID标签",
+                          "fill": "#F1F1F3",
+                          "content": "OAuth 2.0 Client ID",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "f2l1aL",
+                      "name": "Client ID输入框",
+                      "width": "fill_container",
+                      "height": 24,
+                      "fill": "#1D1D20",
+                      "cornerRadius": 5,
+                      "stroke": "#48484C",
+                      "strokeWidth": 1,
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "kMKKn",
+                          "name": "Client ID字段值",
+                          "fill": "#F1F1F3",
+                          "content": "example-client-id",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "hkW1s",
+                      "name": "行尾操作",
+                      "width": 25,
+                      "height": "fit_content(14)",
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Rq4zu",
+                          "x": 5.5,
+                          "y": 0,
+                          "name": "还原为默认",
+                          "enabled": false,
+                          "width": 14,
+                          "height": 14,
+                          "icon": "rotate-ccw",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "VTvWn",
+                  "name": "行分隔线",
+                  "fill": "#49494E",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "iCZS8",
+                  "name": "账号状态与操作",
+                  "width": "fill_container",
+                  "height": 47,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "H1xdN",
+                      "name": "连接状态",
+                      "width": "fill_container",
+                      "gap": 7,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Udi0E",
+                          "name": "连接状态图标",
+                          "width": 15,
+                          "height": 15,
+                          "icon": "circle-check",
+                          "library": "lucide",
+                          "fill": "#69D791"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "tqegx",
+                          "name": "连接状态说明",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "R4cUy",
+                              "name": "账号状态",
+                              "fill": "#F1F1F3",
+                              "content": "已连接",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "bR60V",
+                              "x": 0,
+                              "y": 21,
+                              "name": "下一步",
+                              "enabled": false,
+                              "fill": "#B6B6BD",
+                              "content": "回到「探索 → X 项目」刷新。",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "CA6RM",
+                      "name": "账号操作",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "poEhm",
+                          "name": "断开连接…按钮",
+                          "height": 26,
+                          "fill": "#4A4A50",
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            11
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "eXPXi",
+                              "name": "断开连接…",
+                              "fill": "#F1F1F3",
+                              "content": "断开连接…",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "LWGFj",
+                          "name": "重新授权按钮",
+                          "height": 26,
+                          "fill": "#0A84FF",
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            11
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "D7nKQv",
+                              "name": "重新授权",
+                              "fill": "#FFFFFF",
+                              "content": "重新授权",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "AQEyf",
+                  "name": "行分隔线",
+                  "fill": "#49494E",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "PyxhX",
+                  "name": "读取方式",
+                  "width": "fill_container",
+                  "height": 52,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "thjTp",
+                      "name": "读取方式说明",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 2,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Fvh7z",
+                          "name": "读取方式标题",
+                          "fill": "#F1F1F3",
+                          "content": "使用 X 授权读取",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "QvLGZ",
+                          "x": 0,
+                          "y": 21,
+                          "name": "当前读取方式",
+                          "enabled": false,
+                          "fill": "#B6B6BD",
+                          "content": "通过 X 官方 API 读取关注账号的公开帖子。",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "hHZps",
+                      "name": "使用 X 授权读取开关",
+                      "width": 32,
+                      "height": 18,
+                      "fill": "#0A84FF",
+                      "cornerRadius": 9,
+                      "padding": [
+                        0,
+                        2
+                      ],
+                      "justifyContent": "end",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "tT7oB",
+                          "name": "开关圆点",
+                          "fill": "#FFFFFF",
+                          "width": 14,
+                          "height": 14
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "OX4Vw",
+                  "name": "额度说明行",
+                  "width": "fill_container",
+                  "height": 35,
+                  "gap": 7,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "obDED",
+                      "name": "额度说明图标",
+                      "width": 13,
+                      "height": 13,
+                      "icon": "info",
+                      "library": "lucide",
+                      "fill": "#B6B6BD"
+                    },
+                    {
+                      "type": "text",
+                      "id": "c1yEE",
+                      "name": "额度说明",
+                      "fill": "#B6B6BD",
+                      "content": "刷新或读取更早的帖子会使用你的 X 开发者应用的 API 额度。",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "fX5FQ",
+      "x": 2040,
+      "y": 4599,
+      "name": "X17 · 关注账号与历史读取",
+      "clip": true,
+      "width": 360,
+      "fill": "#303034",
+      "cornerRadius": 14,
+      "stroke": "#49494E",
+      "strokeWidth": 1,
+      "layout": "vertical",
+      "gap": 13,
+      "padding": 16,
+      "children": [
+        {
+          "type": "text",
+          "id": "uGp5e",
+          "name": "弹层标题",
+          "fill": "#F1F1F3",
+          "content": "关注账号",
+          "fontFamily": "Noto Sans SC",
+          "fontSize": 16,
+          "fontWeight": "700"
+        },
+        {
+          "type": "frame",
+          "id": "uOx0S",
+          "name": "添加关注账号",
+          "width": "fill_container",
+          "gap": 8,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "v02XK",
+              "name": "账号输入框",
+              "width": "fill_container",
+              "height": 26,
+              "fill": "#1D1D20",
+              "cornerRadius": 5,
+              "stroke": "#48484C",
+              "strokeWidth": 1,
+              "padding": [
+                0,
+                8
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "s3LamV",
+                  "name": "账号占位符",
+                  "fill": "#B6B6BD",
+                  "content": "@用户名或 X 主页链接",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 12,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "b1wLO",
+              "name": "添加按钮",
+              "height": 26,
+              "fill": "#48484D",
+              "cornerRadius": 6,
+              "padding": [
+                0,
+                12
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "a30Ivv",
+                  "name": "添加",
+                  "fill": "#F1F1F3",
+                  "content": "添加",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 13,
+                  "fontWeight": "500"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "rectangle",
+          "id": "r6SAYT",
+          "name": "分隔线",
+          "fill": "#49494E",
+          "width": "fill_container",
+          "height": 1
+        },
+        {
+          "type": "frame",
+          "id": "Q63Wg",
+          "name": "关注账号 geekbb",
+          "width": "fill_container",
+          "gap": 8,
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "d7H8Q4",
+              "name": "账号和读取状态",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 3,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "b0vdzS",
+                  "name": "账号名",
+                  "fill": "#F1F1F3",
+                  "content": "@geekbb",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "RDHTK",
+                  "name": "上次读取",
+                  "fill": "#B6B6BD",
+                  "content": "上次读取 09:40",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 11,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "text",
+                  "id": "t3tdZ",
+                  "name": "读取更早帖子",
+                  "fill": "#62AFFF",
+                  "content": "读取更早帖子",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 12,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "FrfKH",
+              "name": "账号操作",
+              "gap": 13,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "TViEU",
+                  "name": "在 X 打开",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "external-link",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                },
+                {
+                  "type": "icon",
+                  "id": "O1HoGS",
+                  "name": "刷新账号",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "refresh-cw",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                },
+                {
+                  "type": "icon",
+                  "id": "kDRRL",
+                  "name": "移除关注",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "circle-minus",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "cphEw",
+          "name": "关注账号 dong4j",
+          "width": "fill_container",
+          "gap": 8,
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "gmMYj",
+              "name": "账号和读取状态",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 3,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "EaipR",
+                  "name": "账号名",
+                  "fill": "#F1F1F3",
+                  "content": "@dong4j",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "uapTt",
+                  "name": "读取状态",
+                  "fill": "#B6B6BD",
+                  "content": "已读到最早的可用帖子",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 11,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "YFRwz",
+              "name": "账号操作",
+              "gap": 13,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "lWoob",
+                  "name": "在 X 打开",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "external-link",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                },
+                {
+                  "type": "icon",
+                  "id": "wxBsp",
+                  "name": "刷新账号",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "refresh-cw",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                },
+                {
+                  "type": "icon",
+                  "id": "tlnB3",
+                  "name": "移除关注",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "circle-minus",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "rectangle",
+          "id": "eqAar",
+          "name": "分隔线",
+          "fill": "#49494E",
+          "width": "fill_container",
+          "height": 1
+        },
+        {
+          "type": "frame",
+          "id": "LNKyD",
+          "name": "本机采集方式",
+          "width": "fill_container",
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "EFEBD",
+              "name": "当前读取方式",
+              "fill": "#B6B6BD",
+              "content": "读取方式 · X 授权",
+              "fontFamily": "Noto Sans SC",
+              "fontSize": 12,
+              "fontWeight": "500"
+            },
+            {
+              "type": "text",
+              "id": "rrj5y",
+              "name": "管理 X 连接",
+              "fill": "#62AFFF",
+              "content": "管理 X 连接…",
+              "fontFamily": "Noto Sans SC",
+              "fontSize": 12,
+              "fontWeight": "500"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "uAkuN",
+      "x": 2476,
+      "y": 4599,
+      "name": "X18 · 需要重新授权",
+      "clip": true,
+      "width": 604,
+      "fill": "#252528",
+      "cornerRadius": 12,
+      "layout": "vertical",
+      "gap": 19,
+      "padding": 22,
+      "children": [
+        {
+          "type": "frame",
+          "id": "J7y9l",
+          "name": "探索 API区域",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "frame",
+              "id": "E1pLgy",
+              "name": "探索 API分组标题",
+              "height": 20,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "M2Z0ye",
+                  "name": "探索 API图标",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "compass",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                },
+                {
+                  "type": "text",
+                  "id": "e8rsQ",
+                  "name": "探索服务",
+                  "fill": "#F1F1F3",
+                  "content": "探索服务",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "NV8TQ",
+              "name": "探索 API表单",
+              "width": "fill_container",
+              "fill": "#303034",
+              "cornerRadius": 11,
+              "layout": "vertical",
+              "padding": [
+                0,
+                14
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "lG7qG",
+                  "name": "服务说明",
+                  "width": "fill_container",
+                  "height": 38,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "STCcJ",
+                      "name": "服务用途",
+                      "fill": "#B6B6BD",
+                      "content": "提供探索发现流、热门榜单和新发布榜单。",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "LsikF",
+                      "name": "自托管链接",
+                      "fill": "#62AFFF",
+                      "content": "↗ 自托管",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "gosLu",
+                  "name": "行分隔线",
+                  "fill": "#47474B",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "A5oBJ",
+                  "name": "地址输入行",
+                  "width": "fill_container",
+                  "height": 35,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Pat9O",
+                      "name": "标签列",
+                      "width": 114,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "oHXir",
+                          "name": "地址标签",
+                          "fill": "#F1F1F3",
+                          "content": "地址",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qVjOG",
+                      "name": "地址输入框",
+                      "width": "fill_container",
+                      "height": 24,
+                      "fill": "#1D1D20",
+                      "cornerRadius": 5,
+                      "stroke": "#48484C",
+                      "strokeWidth": 1,
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "KnI74",
+                          "name": "地址字段示例",
+                          "fill": "#B6B6BD",
+                          "content": "未配置将使用内置服务",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Pg1iE",
+                      "name": "行尾操作",
+                      "width": 25,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Z0jl9T",
+                          "name": "还原为默认",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "rotate-ccw",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "rWrZF",
+                  "name": "行分隔线",
+                  "fill": "#47474B",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "E6c33n",
+                  "name": "API Key输入行",
+                  "width": "fill_container",
+                  "height": 35,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "hHVZU",
+                      "name": "标签列",
+                      "width": 114,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "IH40D",
+                          "name": "API Key标签",
+                          "fill": "#F1F1F3",
+                          "content": "API Key",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "k7810",
+                      "name": "API Key输入框",
+                      "width": "fill_container",
+                      "height": 24,
+                      "fill": "#1D1D20",
+                      "cornerRadius": 5,
+                      "stroke": "#48484C",
+                      "strokeWidth": 1,
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "DGPpf",
+                          "name": "API Key字段示例",
+                          "fill": "#B6B6BD",
+                          "content": "留空使用默认服务",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "YWVcM",
+                      "name": "行尾操作",
+                      "width": 25,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "rn93e",
+                          "name": "显示或隐藏",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "eye",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "x3Lgo4",
+                  "name": "行分隔线",
+                  "fill": "#47474B",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "u4COI",
+                  "name": "生效地址说明",
+                  "width": "fill_container",
+                  "height": 30,
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "Fk0jh",
+                      "name": "生效信息",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "info",
+                      "library": "lucide",
+                      "fill": "#B6B6BD"
+                    },
+                    {
+                      "type": "text",
+                      "id": "X0DGdN",
+                      "name": "生效地址文字",
+                      "fill": "#B6B6BD",
+                      "content": "当前生效：内置服务",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "CZJBj",
+                  "name": "探测操作",
+                  "width": "fill_container",
+                  "height": 45,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "v1cGcy",
+                      "name": "当前探索服务",
+                      "fill": "#B6B6BD",
+                      "content": "可达",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "McNBk",
+                      "name": "测试并保存按钮",
+                      "height": 28,
+                      "fill": "#0A84FF",
+                      "cornerRadius": 6,
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "FDvUk",
+                          "name": "测试并保存",
+                          "fill": "#FFFFFF",
+                          "content": "测试并保存",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "JUZyp",
+          "name": "X 平台区域",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "frame",
+              "id": "EABDH",
+              "name": "X 平台分组标题",
+              "height": 20,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "NMmbQ",
+                  "name": "X 平台图标",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "link-2",
+                  "library": "lucide",
+                  "fill": "#B6B6BD"
+                },
+                {
+                  "type": "text",
+                  "id": "WmM4J",
+                  "name": "X 平台",
+                  "fill": "#F1F1F3",
+                  "content": "X 平台",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "SDE9E",
+              "name": "X 平台表单",
+              "width": "fill_container",
+              "fill": "#303034",
+              "cornerRadius": 11,
+              "layout": "vertical",
+              "padding": [
+                0,
+                14
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dEte8",
+                  "name": "接入步骤",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    11,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "k7QVZc",
+                      "name": "接入步骤标题行",
+                      "width": "fill_container",
+                      "height": 20,
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "IQB7j",
+                          "name": "接入步骤",
+                          "fill": "#F1F1F3",
+                          "content": "接入步骤",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "icon",
+                          "id": "PVt8W",
+                          "name": "展开收起",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "fzWjT",
+                  "name": "行分隔线",
+                  "fill": "#49494E",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "L4q1B",
+                  "name": "OAuth 2.0 Client ID输入行",
+                  "width": "fill_container",
+                  "height": 44,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Nz2Ep",
+                      "name": "标签列",
+                      "width": 150,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "AlqQW",
+                          "name": "Client ID标签",
+                          "fill": "#F1F1F3",
+                          "content": "OAuth 2.0 Client ID",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fJy29",
+                      "name": "Client ID输入框",
+                      "width": "fill_container",
+                      "height": 24,
+                      "fill": "#1D1D20",
+                      "cornerRadius": 5,
+                      "stroke": "#48484C",
+                      "strokeWidth": 1,
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rHxvq",
+                          "name": "Client ID字段值",
+                          "fill": "#F1F1F3",
+                          "content": "example-client-id",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "nu2F5",
+                      "name": "行尾操作",
+                      "width": 25,
+                      "height": "fit_content(14)",
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "FW33J",
+                          "x": 5.5,
+                          "y": 0,
+                          "name": "还原为默认",
+                          "enabled": false,
+                          "width": 14,
+                          "height": 14,
+                          "icon": "rotate-ccw",
+                          "library": "lucide",
+                          "fill": "#B6B6BD"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "nad44",
+                  "name": "行分隔线",
+                  "fill": "#49494E",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "cKljo",
+                  "name": "账号状态与操作",
+                  "width": "fill_container",
+                  "height": 47,
+                  "gap": 10,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "N2xp4",
+                      "name": "连接状态",
+                      "width": "fill_container",
+                      "gap": 7,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "hATBU",
+                          "name": "连接状态图标",
+                          "width": 15,
+                          "height": 15,
+                          "icon": "circle-alert",
+                          "library": "lucide",
+                          "fill": "#FFB95F"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "jdd1H",
+                          "name": "连接状态说明",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "ICTTk",
+                              "name": "账号状态",
+                              "fill": "#F1F1F3",
+                              "content": "需要重新授权",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "e3iOK",
+                              "x": 0,
+                              "y": 21,
+                              "name": "下一步",
+                              "enabled": false,
+                              "fill": "#B6B6BD",
+                              "content": "授权读取已暂停，可继续浏览已收录的项目。",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "b5QEn",
+                      "name": "账号操作",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mA4lJ",
+                          "name": "断开连接…按钮",
+                          "height": 26,
+                          "fill": "#4A4A50",
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            11
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "vJjt0",
+                              "name": "断开连接…",
+                              "fill": "#F1F1F3",
+                              "content": "断开连接…",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "AGNPI",
+                          "name": "重新授权按钮",
+                          "height": 26,
+                          "fill": "#0A84FF",
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            11
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "THt61",
+                              "name": "重新授权",
+                              "fill": "#FFFFFF",
+                              "content": "重新授权",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "m21aKY",
+                  "name": "行分隔线",
+                  "fill": "#49494E",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "MSgmu",
+                  "name": "读取方式",
+                  "width": "fill_container",
+                  "height": 52,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "lTjnV",
+                      "name": "读取方式说明",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 2,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "TvILx",
+                          "name": "读取方式标题",
+                          "fill": "#F1F1F3",
+                          "content": "使用 X 授权读取",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "zKYs6",
+                          "x": 0,
+                          "y": 21,
+                          "name": "当前读取方式",
+                          "enabled": false,
+                          "fill": "#B6B6BD",
+                          "content": "通过 X 官方 API 读取关注账号的公开帖子。",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "vG4iu",
+                      "name": "使用 X 授权读取开关",
+                      "opacity": 0.72,
+                      "width": 32,
+                      "height": 18,
+                      "fill": "#4A4A50",
+                      "cornerRadius": 9,
+                      "padding": [
+                        0,
+                        2
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "GP4xJ",
+                          "name": "开关圆点",
+                          "fill": "#FFFFFF",
+                          "width": 14,
+                          "height": 14
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "vM7g6",
+                  "name": "额度说明行",
+                  "width": "fill_container",
+                  "height": 35,
+                  "gap": 7,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "oVgiS",
+                      "name": "额度说明图标",
+                      "width": 13,
+                      "height": 13,
+                      "icon": "info",
+                      "library": "lucide",
+                      "fill": "#B6B6BD"
+                    },
+                    {
+                      "type": "text",
+                      "id": "RHKIt",
+                      "name": "额度说明",
+                      "fill": "#B6B6BD",
+                      "content": "刷新或读取更早的帖子会使用你的 X 开发者应用的 API 额度。",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "fileToken": "898f5e00-cf06-4a9d-bcd2-dd5a36c8d902"

@@ -21,8 +21,6 @@ struct LinuxDoView: View {
     @State private var search = ""
     @State private var quickSearchDraft = ""
     @State private var isQuickSearchExpanded = false
-    @State private var visibleRepoIDs: Set<Int64> = []
-    @State private var tracksScroll = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -169,69 +167,53 @@ struct LinuxDoView: View {
         let selection = dependencies.exploreMultiSelectionStore
         let rows = model.rows
         let request = model.request
-        let snapshotID = request?.presentationID ?? 0
-        return ScrollViewReader { proxy in
-            List {
-                ForEach(Array(rows.enumerated()), id: \.element.repoID) { index, repo in
-                    Button {
-                        if selection.isActive { selection.toggle(SelectionSnapshot(ghRepoId: repo.repoID, owner: repo.owner, name: repo.name)) }
-                        else { selectedRepoID = repo.repoID; selectedRepo = repo }
-                    } label: {
-                        UnifiedRepoRow(
-                            card: repo.asCardData(
-                                registry: dependencies.starredRegistry,
-                                isInLibrary: model.libraryStates[repo.repoID] == .inLibrary,
-                                openSSFScore: dependencies.openSSFScoreStore.badge(for: repo.repoID),
-                                healthBadge: dependencies.repoHealthStore.badge(for: repo.repoID)
-                            ),
-                            isSelected: selection.isActive ? selection.contains(ghRepoId: repo.repoID) : selectedRepoID == repo.repoID,
-                            selectionNamespace: selection.isActive ? nil : selectionSpace,
-                            linuxDoBadgeSource: LinuxDoListModel.badgeSource
-                        )
+        let presentation = "linuxdo:\(request?.presentationID ?? 0)"
+        return List {
+            ForEach(Array(rows.enumerated()), id: \.element.repoID) { index, repo in
+                Button {
+                    if selection.isActive {
+                        selection.toggle(SelectionSnapshot(ghRepoId: repo.repoID, owner: repo.owner, name: repo.name))
+                    } else {
+                        selectedRepoID = repo.repoID
+                        selectedRepo = repo
                     }
-                    .buttonStyle(.plain)
-                    .focusEffectDisabled()
-                    .listRowReveal(index: index, snapshotID: snapshotID, replayAfterSnapshotCommit: true)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .automaticListPagination(appearingIndex: index)
-                    .onScrollVisibilityChange(threshold: 0.5) { visible in
-                        recordVisibility(of: repo.repoID, visible: visible, presentationID: snapshotID)
-                    }
+                } label: {
+                    UnifiedRepoRow(
+                        card: repo.asCardData(
+                            registry: dependencies.starredRegistry,
+                            isInLibrary: model.libraryStates[repo.repoID] == .inLibrary,
+                            openSSFScore: dependencies.openSSFScoreStore.badge(for: repo.repoID),
+                            healthBadge: dependencies.repoHealthStore.badge(for: repo.repoID)
+                        ),
+                        isSelected: selection.isActive ? selection.contains(ghRepoId: repo.repoID) : selectedRepoID == repo.repoID,
+                        selectionNamespace: selection.isActive ? nil : selectionSpace,
+                        linuxDoBadgeSource: LinuxDoListModel.badgeSource
+                    )
                 }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                .repoCardListRow(id: repo.repoID, index: index)
             }
-            .listStyle(.inset)
-            .alternatingRowBackgrounds()
-            .scrollContentBackground(.hidden)
-            .automaticListPagination(
-                visibleItemCount: rows.count,
-                loadedItemCount: rows.count,
-                hasMore: model.hasMore && request == pageRequest && !listFailed,
-                isLoading: model.isLoading || model.isAppending,
-                identity: "linuxdo-\(request?.hashValue ?? 0)"
-            ) {
-                guard let request, request == pageRequest else { return }
-                await model.loadMore(requested: request, store: store)
-            }
-            .task(id: snapshotID) {
-                if let anchor = model.scrollAnchor, rows.contains(where: { $0.repoID == anchor }) {
-                    proxy.scrollTo(anchor, anchor: .top)
-                }
-                tracksScroll = true
-            }
-            .onDisappear {
-                tracksScroll = false
-                visibleRepoIDs.removeAll()
-            }
-            .refreshable { await refresh() }
         }
-    }
-
-    private func recordVisibility(of id: Int64, visible: Bool, presentationID: Int) {
-        guard model.request?.presentationID == presentationID else { return }
-        if visible { visibleRepoIDs.insert(id) } else { visibleRepoIDs.remove(id) }
-        guard tracksScroll, let first = model.rows.first(where: { visibleRepoIDs.contains($0.repoID) }) else { return }
-        model.scrollAnchor = first.repoID
+        .repoCardListViewport(query: presentation, ids: rows.map(\.repoID))
+        .listStyle(.inset)
+        .alternatingRowBackgrounds()
+        .scrollContentBackground(.hidden)
+        .automaticListPagination(
+            visibleItemCount: rows.count,
+            loadedItemCount: rows.count,
+            hasMore: model.hasMore && request == pageRequest && !listFailed,
+            isLoading: model.isLoading || model.isAppending,
+            identity: presentation,
+            sourceRevision: request?.hashValue ?? 0,
+            appendStatus: model.appendFailed ? .failed : model.isAppending ? .loading : .idle
+        ) {
+            guard let request, request == pageRequest else { return }
+            await model.loadMore(requested: request, store: store)
+        }
+        .refreshable { await refresh() }
     }
 
     private var pageRequest: LinuxDoListRequest? {
@@ -313,8 +295,7 @@ struct LinuxDoView: View {
         guard !Task.isCancelled, model.request == request, pageRequest == request else { return }
         onRepoCountChange(model.total)
         if let id = selectedRepoID, let repo = model.rows.first(where: { $0.repoID == id }) { selectedRepo = repo; return }
-        let preferred = model.rows.first(where: { $0.repoID == model.scrollAnchor }) ?? model.rows.first
-        selectedRepo = settings.openFirstDetailOnCategoryChange ? preferred : nil
+        selectedRepo = settings.openFirstDetailOnCategoryChange ? model.rows.first : nil
         selectedRepoID = selectedRepo?.repoID
     }
 

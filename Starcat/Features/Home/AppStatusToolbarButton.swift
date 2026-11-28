@@ -214,6 +214,7 @@ struct AppStatusPopover: View {
             .padding(14)
         }
         .frame(maxHeight: Self.maximumHeight)
+        .disclosureScrolling()
         .appLocaleEnvironment()
         .task {
             await diagnostics.refresh(reduceMotion: reduceMotion)
@@ -409,9 +410,13 @@ private struct AppStatusPanel: View {
             ForEach(billingAlerts.alerts) { alert in
                 billingCard(alert)
             }
-            overviewGrid
-            if tasksExpanded, !backgroundTasks.tasks.isEmpty {
-                AppBackgroundTaskList(tasks: backgroundTasks.tasks, onOpen: onOpenTask, onCancel: onCancelTask)
+            DisclosureScrollTarget(isExpanded: $tasksExpanded) { toggleExpansion in
+                VStack(alignment: .leading, spacing: 12) {
+                    overviewGrid(toggleExpansion: toggleExpansion)
+                    if tasksExpanded, !backgroundTasks.tasks.isEmpty {
+                        AppBackgroundTaskList(tasks: backgroundTasks.tasks, onOpen: onOpenTask, onCancel: onCancelTask)
+                    }
+                }
             }
             aiUsageCard
             LocalAIStatusSection(
@@ -472,31 +477,32 @@ private struct AppStatusPanel: View {
         let kind: AIBackgroundBillingAlerts.Kind
         let repositories: [Int64: String]
         @State private var expanded = false
-        @Environment(\.starcatReduceMotion) private var reduceMotion
 
         var body: some View {
-            Button {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { expanded.toggle() }
-            } label: {
-                HStack {
-                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                    Text(LocalizedStringKey(kind.titleKey))
-                    Spacer()
-                    Text(repositories.count, format: .number).monospacedDigit()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            if expanded {
-                LazyVStack(alignment: .leading) {
-                    ForEach(repositories.sorted { $0.value < $1.value }, id: \.key) { entry in
-                        Text(verbatim: entry.value)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
+            DisclosureScrollTarget(isExpanded: $expanded) { toggleExpansion in
+                VStack(alignment: .leading, spacing: 6) {
+                    Button(action: toggleExpansion) {
+                        HStack {
+                            Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                            Text(LocalizedStringKey(kind.titleKey))
+                            Spacer()
+                            Text(repositories.count, format: .number).monospacedDigit()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    if expanded {
+                        LazyVStack(alignment: .leading) {
+                            ForEach(repositories.sorted { $0.value < $1.value }, id: \.key) { entry in
+                                Text(verbatim: entry.value)
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+                            }
+                        }
+                        .padding(.leading, 14)
                     }
                 }
-                .padding(.leading, 14)
             }
         }
     }
@@ -630,7 +636,7 @@ private struct AppStatusPanel: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var overviewGrid: some View {
+    private func overviewGrid(toggleExpansion: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: AppStatusPanelMetrics.gridSpacing) {
             AppStatusOverviewCard(
                 title: "toolbar.status.sync.title",
@@ -657,9 +663,7 @@ private struct AppStatusPanel: View {
             }
 
             // 卡片只展开列表，停止操作位于各任务行，避免整卡点击误开某种整理窗口。
-            Button {
-                tasksExpanded.toggle()
-            } label: {
+            Button(action: toggleExpansion) {
                 AppStatusOverviewCard(
                     title: "toolbar.status.tasks.title",
                     value: taskCardValue,

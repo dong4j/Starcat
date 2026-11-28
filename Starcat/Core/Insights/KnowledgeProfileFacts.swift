@@ -10,7 +10,19 @@ import GRDB
 
 /// 数量从完整证据推导。快照编码后可以独立于标签、仓库缓存和账号数据库读取。
 struct KnowledgeProfileFacts: Codable, Sendable {
-    enum Coverage: String, Codable { case unknown, partial, complete }
+    enum Coverage: String, Codable {
+        case unknown, partial, complete
+
+        /// 年度总览和其中的月份使用同一采集起点，截止之后的月份没有可证明的零值。
+        static func local(in window: DateInterval, cutoff: Date, collectionStartedAt start: Date) -> Self {
+            if window.start > cutoff || start >= window.end || start > cutoff { return .unknown }
+            return start <= window.start ? .complete : .partial
+        }
+
+        static func stars(in events: [Event]) -> Self {
+            events.contains { $0.action == .star || $0.action == .unstar } ? .partial : .unknown
+        }
+    }
     enum Note: String, Codable { case none, manual, ai }
 
     struct Repository: Codable, Sendable {
@@ -151,19 +163,14 @@ struct KnowledgeProfileFactsProvider {
             guard let started = try Double.fetchOne(db, sql: "SELECT started_at FROM knowledge_activity_coverage WHERE id = 1")
             else { throw QueryError.missingCoverage }
             let localStart = Date(timeIntervalSince1970: started)
-            let localCoverage: KnowledgeProfileFacts.Coverage
-            if window.start > asOf || localStart >= window.end || localStart > asOf {
-                localCoverage = .unknown
-            } else {
-                localCoverage = localStart <= window.start ? .complete : .partial
-            }
             let events = try Self.events(db, window: window, cutoff: asOf, accountID: accountID)
             let repositories = try Self.repositories(db, scope: scope, eventIDs: Set(events.map(\.repoID)))
             return KnowledgeProfileFacts(
                 rulesVersion: 1, accountID: accountID, scope: scope.rawValue, window: window,
                 timeZoneID: timeZone.identifier, cutoff: asOf, classifiedAt: classifiedAt,
-                localCollectionStartedAt: localStart, localCoverage: localCoverage,
-                starCoverage: events.contains { $0.action == .star || $0.action == .unstar } ? .partial : .unknown,
+                localCollectionStartedAt: localStart,
+                localCoverage: .local(in: window, cutoff: asOf, collectionStartedAt: localStart),
+                starCoverage: .stars(in: events),
                 events: events, repositories: repositories)
         }
         guard database.currentUserId == accountID else { throw QueryError.accountChanged }

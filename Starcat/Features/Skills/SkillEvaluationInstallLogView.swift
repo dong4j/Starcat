@@ -12,53 +12,53 @@ import SwiftUI
 struct SkillEvaluationInstallLogView: View {
     let log: SkillEvaluationInstallLog
 
-    @Environment(\.starcatReduceMotion) private var reduceMotion
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @State private var isExpanded = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Button {
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78)) {
-                        isExpanded.toggle()
+        DisclosureScrollTarget(
+            isExpanded: $isExpanded,
+            animation: .spring(response: 0.28, dampingFraction: 0.78)
+        ) { toggleExpansion in
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Button(action: toggleExpansion) {
+                        HStack(spacing: 6) {
+                            Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
+                                .font(interfaceScale.font(.captionSmall, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 12 * interfaceScale.multiplier)
+                                .accessibilityHidden(true)
+                            Text("skills.evaluation.installLog.title")
+                                .font(interfaceScale.font(.body, weight: .semibold))
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
                     }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
-                            .font(interfaceScale.font(.captionSmall, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 12 * interfaceScale.multiplier)
-                            .accessibilityHidden(true)
-                        Text("skills.evaluation.installLog.title")
-                            .font(interfaceScale.font(.body, weight: .semibold))
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .accessibilityValue(isExpanded
-                                    ? Text("settings.general.disclosure.expanded")
-                                    : Text("settings.general.disclosure.collapsed"))
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    .accessibilityValue(isExpanded
+                                        ? Text("settings.general.disclosure.expanded")
+                                        : Text("settings.general.disclosure.collapsed"))
 
-                CopyFeedbackButton(performCopy: copy, tooltip: "skills.evaluation.installLog.copy", style: .bordered) { copied in
-                    Label("skills.evaluation.installLog.copy", systemImage: copied ? "checkmark.circle.fill" : "document.on.document")
-                        .labelStyle(.iconOnly)
-                        .foregroundStyle(copied ? Color.green : Color.primary)
-                }
-                .controlSize(.small)
-            }
-            if isExpanded {
-                Transcript(chunks: log.chunks, fontSize: 12 * interfaceScale.multiplier)
-                    .frame(height: 208)
-                    .clipShape(.rect(cornerRadius: 6))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 6)
-                            .strokeBorder(Color(nsColor: .separatorColor))
-                            .allowsHitTesting(false)
+                    CopyFeedbackButton(performCopy: copy, tooltip: "skills.evaluation.installLog.copy", style: .bordered) { copied in
+                        Label("skills.evaluation.installLog.copy", systemImage: copied ? "checkmark.circle.fill" : "document.on.document")
+                            .labelStyle(.iconOnly)
+                            .foregroundStyle(copied ? Color.green : Color.primary)
                     }
+                    .controlSize(.small)
+                }
+                if isExpanded {
+                    Transcript(chunks: log.chunks, fontSize: 12 * interfaceScale.multiplier)
+                        .frame(height: 208)
+                        .clipShape(.rect(cornerRadius: 6))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 6)
+                                .strokeBorder(Color(nsColor: .separatorColor))
+                                .allowsHitTesting(false)
+                        }
+                }
             }
         }
     }

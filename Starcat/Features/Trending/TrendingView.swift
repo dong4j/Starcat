@@ -307,6 +307,7 @@ struct TrendingView: View {
     }
 
     private func applyTrendingDetailSelectionPolicy() {
+        guard viewModel.hasPublishedCurrentQuery else { return }
         let visibleRepos = viewModel.displayedRepos
         guard !visibleRepos.isEmpty else {
             clearTrendingDetailSelection()
@@ -589,6 +590,7 @@ struct TrendingView: View {
         let filteredRepos = viewModel.displayedRepos
         // 分页切片已由 ViewModel 维护（对齐 Weekly），View 不再 prefix。
         let visibleRepos = Array(filteredRepos.enumerated())
+        let query = "trending:\(viewModel.publishedPresentationQuery ?? "")"
 
         return List {
             // "为你推荐"卡片暂时隐藏（dong4j 2026-06-01）：当前推荐质量还不稳定，先关掉。
@@ -637,14 +639,9 @@ struct TrendingView: View {
                 }
                 .buttonStyle(.plain)
                 .focusEffectDisabled()
-                .listRowReveal(
-                    index: index,
-                    snapshotID: viewModel.reposRevision,
-                    skipAnimation: viewModel.skipListRowReveal
-                )
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
-                .automaticListPagination(appearingIndex: index)
+                .repoCardListRow(id: repo.id, index: index)
                 // HOM-201 P1-1（2026-06-14）：hover 500ms 后预拉 trending README，
                 // softTtl 短路在 API 层做（命中 6h 内 trending 缓存不打 GitHub；
                 // P1-4 让详情页 loadTrending 也用 softTtl,整条路径闭环）。
@@ -654,15 +651,17 @@ struct TrendingView: View {
             }
         }
         .listStyle(.inset)
+        .repoCardListViewport(query: query, ids: filteredRepos.map(\.id))
         .alternatingRowBackgrounds()
         .linuxDoSourceBadges(for: visibleRepos.map { $0.element.ghRepoId })
         .automaticListPagination(
             visibleItemCount: visibleRepos.count,
             loadedItemCount: viewModel.visibleLimit,
-            hasMore: viewModel.hasMore,
+            hasMore: viewModel.hasPublishedCurrentQuery && viewModel.hasMore,
             isLoading: viewModel.isLoading,
-            identity: "trending-\(viewModel.reposRevision)",
-            fillsFilteredWindow: true
+            identity: query,
+            fillsFilteredWindow: true,
+            sourceRevision: viewModel.reposRevision
         ) {
             await viewModel.loadMoreIfNeeded()
         }
@@ -671,33 +670,27 @@ struct TrendingView: View {
             await viewModel.reload(cachePolicy: .forceNetwork)
             reportRepoCount()
         }
-        .task(id: viewModel.reposRevision) {
-            // 先让首屏 row 提交一帧，再加载当前页 badge。
-            // 关键：task id 只随数据身份（reposRevision）触发，**不再挂 visibleLimit**——
-            // 否则每次滚动翻页都会重建本 task，全量补载信号，导致滚动卡顿（对齐 Weekly）。
-            await Task.yield()
-            // 可用性筛选可能让展示列表暂时为空；信号补载必须基于未筛选候选，
-            // 否则“仅可用”会因没有 row 而永远没有机会加载缓存，形成自锁。
-            // 默认「未知」筛选只补可见行；「有/无」筛选才需要全量候选，避免每次翻页全量扫描。
-            let visibleRepoIDs = visibleRepos.map { $0.element.ghRepoId }
-            let needsFullCandidate = settings.openSSFAvailabilityFilter != .unknown
-                || settings.healthAvailabilityFilter != .unknown
-                || settings.wikiAvailabilityFilter != .unknown
-            let candidateRepoIDs = needsFullCandidate
-                ? viewModel.filterCandidateRepos.map(\.ghRepoId)
-                : []
-            let openSSFRepoIDs = settings.openSSFAvailabilityFilter == .unknown
-                ? visibleRepoIDs
-                : candidateRepoIDs
-            let healthRepoIDs = settings.healthAvailabilityFilter == .unknown
-                ? visibleRepoIDs
-                : candidateRepoIDs
-            let wikiRepos = settings.wikiAvailabilityFilter == .unknown
-                ? visibleRepos.map(\.element)
-                : viewModel.filterCandidateRepos
-            async let wiki: Void = reloadWikiAvailabilityMap(for: wikiRepos)
-            async let openSSF: Void = dependencies.openSSFScoreStore.loadCachedScores(for: openSSFRepoIDs)
-            async let health: Void = dependencies.repoHealthStore.loadCachedSnapshots(for: healthRepoIDs)
+        .repoCardPageSignals(for: filteredRepos, revision: "\(query):\(viewModel.reposRevision)") { newRepos in
+            let pageIDs = newRepos.map(\.ghRepoId)
+            async let openSSF: Void = dependencies.openSSFScoreStore.loadCachedScores(
+                for: settings.openSSFAvailabilityFilter == .unknown ? pageIDs : []
+            )
+            async let health: Void = dependencies.repoHealthStore.loadCachedSnapshots(
+                for: settings.healthAvailabilityFilter == .unknown ? pageIDs : []
+            )
+            _ = await (openSSF, health)
+        }
+        .task(id: "\(query):\(viewModel.reposRevision)") {
+            // 可用性筛选依赖未筛选来源。名单为空时也要查证，避免筛选把自己锁在零结果。
+            let candidates = viewModel.filterCandidateRepos
+            let ids = candidates.map(\.ghRepoId)
+            async let wiki: Void = reloadWikiAvailabilityMap(for: candidates)
+            async let openSSF: Void = dependencies.openSSFScoreStore.loadCachedScores(
+                for: settings.openSSFAvailabilityFilter == .unknown ? [] : ids
+            )
+            async let health: Void = dependencies.repoHealthStore.loadCachedSnapshots(
+                for: settings.healthAvailabilityFilter == .unknown ? [] : ids
+            )
             _ = await (openSSF, health, wiki)
             guard !Task.isCancelled else { return }
             applyTrendingDetailSelectionPolicy()

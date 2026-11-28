@@ -40,6 +40,7 @@ struct GeneralSettingsView: View {
             advancedSection
         }
         .formStyle(.grouped)
+        .disclosureScrolling()
         .sheet(isPresented: $showsListPreferencesReset) {
             ListPreferencesResetSheet(onConfirm: confirmListPreferencesReset)
                 .appLocaleEnvironment()

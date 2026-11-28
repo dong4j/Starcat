@@ -164,7 +164,7 @@ enum RepoSignalAvailabilityFilter: String, CaseIterable, Codable, Sendable {
 
 /// RAG 索引状态筛选。模型名属于状态判断的一部分：ready chunk 若来自旧模型，
 /// 仍需进入“索引失败 / 过期”下钻，而不能被当成当前模型可用。
-enum RepoRAGIndexStateFilter: Equatable, Sendable {
+enum RepoRAGIndexStateFilter: Hashable, Sendable {
     case unknown
     case issues(embeddingModel: String)
 
@@ -189,7 +189,7 @@ enum RepoInsightsRiskFilter: String, Equatable, Sendable {
 ///
 /// `selectedTagIDs` 语义与 HomeViewModel 保持一致：命中任意一个标签即可保留（OR）。
 /// 它会继续与 `scope` 做 AND 组合，例如 “Swift + tagA/tagB”。
-struct RepoListFilters: Equatable, Sendable {
+struct RepoListFilters: Hashable, Sendable {
     var hideArchived: Bool
     var hideForks: Bool
     var status: RepoStatus?

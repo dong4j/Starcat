@@ -117,6 +117,7 @@ struct RecommendationHistoryListView: View {
 
     private var historyList: some View {
         let rows = model.rows
+        let presentationQuery = "recommendation:\(model.paginationIdentity)"
         return List {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
                 Button {
@@ -131,18 +132,17 @@ struct RecommendationHistoryListView: View {
                 .contextMenu { feedbackActions(entry) }
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
-                .listRowReveal(index: index, snapshotID: model.revision)
-                .automaticListPagination(appearingIndex: index)
+                .repoCardListRow(id: entry.id, index: index)
             }
         }
         .listStyle(.inset)
         .alternatingRowBackgrounds()
         .scrollContentBackground(.hidden)
-        .id(model.paginationIdentity)
+        .repoCardListViewport(query: "recommendation:\(scope):\(model.publishedQuery)", ids: rows.map(\.id))
         .linuxDoSourceBadges(for: rows.compactMap { $0.item?.repoID })
         .automaticListPagination(
             visibleItemCount: rows.count, loadedItemCount: rows.count,
-            hasMore: model.hasMore, isLoading: false, identity: model.paginationIdentity.uuidString
+            hasMore: model.hasMore, isLoading: false, identity: presentationQuery, sourceRevision: model.revision
         ) { model.loadMore() }
     }
 

@@ -405,6 +405,24 @@ struct TrendingTests {
     }
 
     @MainActor
+    @Test("刷新只改榜尾时保留已加载四十张")
+    func refreshedTailKeepsExpandedTrendingWindow() async {
+        let cached = (1...80).map { makeTrendingRepo(fullName: "owner/repo-\($0)", stars: 100 - $0) }
+        let stub = StubTrendingRepository(cached: cached, lastRefreshedAt: Date())
+        let vm = TrendingViewModel(repository: stub, githubAPIClient: MockGitHubAPIClient())
+        await vm.activate(language: .all, sort: .starsDesc)
+        await vm.loadMoreIfNeeded()
+        let prefix = vm.repos.map(\.id)
+        let query = vm.publishedPresentationQuery
+        await stub.setRepos(Array(cached.dropLast()) + [makeTrendingRepo(fullName: "owner/new-tail", stars: 0)])
+        await vm.reload(cachePolicy: .forceNetwork)
+        #expect(vm.publishedPresentationQuery == query)
+        #expect(vm.repos.map(\.id) == prefix)
+        #expect(vm.repos.count == 40)
+        #expect(vm.totalCount == 80)
+    }
+
+    @MainActor
     @Test("Trending 相同查询并发 reload 只保留一个 Repository 请求")
     func concurrentSameQueryReloadsShareOneRequest() async {
         let stub = StubTrendingRepository()

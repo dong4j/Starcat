@@ -20,6 +20,7 @@
 import Testing
 import Foundation
 import GRDB
+import Observation
 @testable import Starcat
 
 // MARK: - Fixture helpers
@@ -143,8 +144,77 @@ private func allowWeeklyFilterTaskToFinish() async {
     try? await Task.sleep(nanoseconds: 50_000_000)
 }
 
+/// 让 bulk 和旧分页请求独立挂起，确保测试真的跨过分页来源切换。
+private struct WeeklySourceSwitchFixture: WeeklyFeedPageLoading, WeeklyBulkRepositoryProtocol {
+    let oldItems: [WeeklyFeedItem]
+    let fresh: WeeklyBulkResult
+    let appendStarted = AsyncStream<Void>.makeStream()
+    let allowAppend = AsyncStream<Void>.makeStream()
+    let allowBulk = AsyncStream<Void>.makeStream()
+
+    func cachedTotal() async -> Int? { nil }
+    func cachedBulk() async -> WeeklyBulkCachedSnapshot? { nil }
+    func cachedPage(query: WeeklyBulkCacheQuery) async -> WeeklyBulkPageSnapshot? { nil }
+    func lastRefreshedAt() async -> Date? { nil }
+    func clearCache() async {}
+
+    func fetchRepos(query: WeeklyFeedQuery) async throws -> WeeklyFeedListResult {
+        if query.page == 1 {
+            return .init(items: Array(oldItems.prefix(20)), total: 40, page: 1, pageSize: 20, nextPage: 2)
+        }
+        appendStarted.continuation.finish()
+        for await _ in allowAppend.stream {}
+        return .init(items: Array(oldItems.suffix(20)), total: 40, page: 2, pageSize: 20, nextPage: nil)
+    }
+
+    func fetchBulk() async throws -> WeeklyBulkFetchResult {
+        for await _ in allowBulk.stream {}
+        return .init(bulk: fresh, source: .network, fallbackErrorDescription: nil)
+    }
+}
+
 @Suite("WeeklyBulkRepository", .serialized)
 struct WeeklyBulkRepositoryTests {
+
+    @MainActor
+    @Test("静默切到本地快照后，旧远端第二页不能覆盖列表和分页状态")
+    func staleRemoteAppendCannotCrossSourceSwitch() async throws {
+        func bulk(_ tag: String, count: Int) throws -> WeeklyBulkResult {
+            let body = bulkFixtureBody(repos: (1...count).map {
+                ("owner/\(tag)-\($0)", "Swift", count - $0, "2026-06-15T10:00:00Z")
+            })
+            let payload = try JSONDecoder().decode(StarcatEnvelope<WeeklyBulkDataDTO>.self, from: body).data
+            return .init(sources: payload.sources, items: payload.repos.map(WeeklyFeedItem.init(dto:)),
+                         languages: payload.languages, etag: tag, generatedAt: nil, total: count)
+        }
+        let fixture = try WeeklySourceSwitchFixture(oldItems: bulk("old", count: 40).items,
+                                                    fresh: bulk("local", count: 60))
+        let api = WeeklyAPI(baseURL: URL(string: "https://weekly.test.invalid")!)
+        let model = WeeklyContentViewModel(api: fixture, languageStore: WeeklyLanguageStore(api: api),
+                                           bulkRepository: fixture)
+        await model.loadInitialIfNeeded()
+        #expect(model.dataSource == .remote)
+        let append = Task { await model.loadMoreIfNeeded() }
+        for await _ in fixture.appendStarted.stream {}
+        let localPublished = AsyncStream<Void>.makeStream()
+        withObservationTracking {
+            _ = model.dataSource
+        } onChange: {
+            localPublished.continuation.finish()
+        }
+        fixture.allowBulk.continuation.finish()
+        for await _ in localPublished.stream {}
+        fixture.allowAppend.continuation.finish()
+        await append.value
+
+        #expect(model.dataSource == .local)
+        #expect(model.items.count == 20)
+        #expect(model.items.allSatisfy { $0.name.hasPrefix("local-") })
+        #expect(model.total == 60)
+        #expect(model.hasMore)
+        await model.loadMoreIfNeeded()
+        #expect(model.items.count == 40)
+    }
 
     @MainActor
     @Test("重建周刊模型后，已保存的 Hacker News 偏好在缓存首屏生效", arguments: [false, true])
@@ -194,7 +264,7 @@ struct WeeklyBulkRepositoryTests {
     }
 
     @MainActor
-    @Test("离开周刊后修改来源偏好，返回时同步复用模型并重置来源单选", arguments: [false, true])
+    @Test("返回周刊时只移除被隐藏的来源选择", arguments: [false, true])
     func sourcePreferencesResyncOnReturn(useMemorySnapshot: Bool) async throws {
         let (repository, _) = try makeRepository { request in
             let body = bulkFixtureBody(
@@ -215,19 +285,24 @@ struct WeeklyBulkRepositoryTests {
         )
         await model.loadForPresentation(hiddenSources: [])
         if useMemorySnapshot { await model.reload() }
-        model.changeSource(to: .discovery)
+        model.toggleSource(.discovery)
         await allowWeeklyFilterTaskToFinish()
         #expect(model.items.map(\.fullName) == ["owner/hn-only"])
+        model.toggleSource(.weekly)
+        await allowWeeklyFilterTaskToFinish()
+        #expect(model.total == 2)
         let requestCount = URLProtocolStub.receivedRequests.count
 
         // 不调用实时 changeHiddenSources，模拟周刊视图已卸载、父容器仍保留模型。
         await model.loadForPresentation(hiddenSources: ["discovery"])
-        #expect(model.selectedSource == .all)
+        #expect(model.selectedSourceCodes == ["weekly"])
         #expect(model.items.map(\.fullName) == ["owner/weekly"])
         #expect(model.total == 1)
         #expect(selection.total == 1)
         #expect(!model.availableSourceFilters.contains(.discovery))
         #expect(!model.isLoading)
+        model.toggleSource(.all)
+        await allowWeeklyFilterTaskToFinish()
         await model.loadForPresentation(hiddenSources: [])
         #expect(model.total == 2)
         await model.loadForPresentation(hiddenSources: ["discovery"])
@@ -243,15 +318,18 @@ struct WeeklyBulkRepositoryTests {
     }
 
     @MainActor
-    @Test("无缓存入场与 bulk 失败回退的请求均保留已恢复的来源范围")
+    @Test("远端首页、回退与追加页发送有效的来源范围")
     func restoredSourcePreferencesApplyToRemoteFallback() async throws {
         let (repository, _) = try makeRepository { request in
             guard request.url?.path.hasSuffix("/bulk") != true else {
                 return (bulkHTTPResponse(503, request.url!), Data())
             }
+            let page = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "page" }?.value == "2" ? 2 : 1
+            let nextPage = page == 1 ? "2" : "null"
             return (
                 bulkHTTPResponse(200, request.url!),
-                Data(#"{"schema_version":1,"data":[],"meta":{"page":1,"page_size":30,"total":0}}"#.utf8)
+                Data(#"{"schema_version":1,"data":[],"meta":{"page":\#(page),"page_size":30,"total":0,"next_page":\#(nextPage)}}"#.utf8)
             )
         }
         let api = WeeklyAPI(
@@ -272,6 +350,18 @@ struct WeeklyBulkRepositoryTests {
             #expect(Set(source.split(separator: ",").map(String.init)) == ["weekly", "zread", "hellogithub", "ai_intelligence"])
         }
         #expect(!model.availableSourceFilters.contains(.discovery))
+        model.toggleSource(.weekly)
+        await allowWeeklyFilterTaskToFinish()
+        model.toggleSource(.zread)
+        await allowWeeklyFilterTaskToFinish()
+        await model.loadMoreIfNeeded()
+
+        let multiSourcePages = URLProtocolStub.receivedRequests.compactMap { request -> String? in
+            let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            guard items.first(where: { $0.name == "source" })?.value == "weekly,zread" else { return nil }
+            return items.first { $0.name == "page" }?.value
+        }
+        #expect(multiSourcePages == ["1", "2"])
     }
 
     @MainActor
@@ -292,7 +382,7 @@ struct WeeklyBulkRepositoryTests {
         _ = try await repository.fetchBulk()
         let hidden: Set<String> = ["weekly", "zread", "discovery", "ai_intelligence"]
         func query(_ page: Int) -> WeeklyBulkCacheQuery {
-            WeeklyBulkCacheQuery(source: .all, coverage: .all, hideArchived: false, hideForks: false,
+            WeeklyBulkCacheQuery(sourceCodes: [], coverage: .all, hideArchived: false, hideForks: false,
                                  starsFilter: .all, pushedRecency: .all, language: "", searchQuery: "",
                                  sort: .defaultOrder, page: page, pageSize: 2, now: Date(), hiddenSources: hidden)
         }
@@ -314,9 +404,9 @@ struct WeeklyBulkRepositoryTests {
         #expect(model.total == 3)
         #expect(selection.total == 3)
         #expect(!model.availableSourceFilters.contains(.weekly))
-        model.changeSource(to: .weekly)
-        #expect(model.selectedSource == .all, "不能通过旧筛选入口绕过长期偏好")
-        model.changeSource(to: .helloGitHub)
+        model.toggleSource(.weekly)
+        #expect(model.isSourceSelected(.all), "不能通过筛选入口绕过长期偏好")
+        model.toggleSource(.helloGitHub)
         await allowWeeklyFilterTaskToFinish()
         #expect(model.total == 2)
         #expect(selection.total == 3)
@@ -326,7 +416,7 @@ struct WeeklyBulkRepositoryTests {
 
         model.changeHiddenSources(to: [])
         await allowWeeklyFilterTaskToFinish()
-        model.changeSource(to: .all)
+        model.toggleSource(.all)
         await allowWeeklyFilterTaskToFinish()
         #expect(model.total == 53)
         model.changeHiddenSources(to: hidden)
@@ -339,11 +429,11 @@ struct WeeklyBulkRepositoryTests {
         await allowWeeklyFilterTaskToFinish()
         #expect(model.total == 3)
         #expect(!model.isLoading)
-        model.changeSource(to: .helloGitHub)
+        model.toggleSource(.helloGitHub)
         await allowWeeklyFilterTaskToFinish()
         model.changeHiddenSources(to: hidden.union(["hellogithub"]))
         await allowWeeklyFilterTaskToFinish()
-        #expect(model.selectedSource == .all)
+        #expect(model.isSourceSelected(.all))
         #expect(model.items.map(\.fullName) == [names[52]], "未来新来源默认启用")
         model.changeHiddenSources(to: hidden.union(["hellogithub", "future-source"]))
         await allowWeeklyFilterTaskToFinish()
@@ -463,7 +553,7 @@ struct WeeklyBulkRepositoryTests {
         }
         _ = try await repo.fetchBulk()
         let page = try #require(await repo.cachedPage(query: WeeklyBulkCacheQuery(
-            source: .all,
+            sourceCodes: [],
             coverage: .all,
             hideArchived: false,
             hideForks: false,
@@ -498,7 +588,7 @@ struct WeeklyBulkRepositoryTests {
         _ = try await repository.fetchBulk()
         let filter = RepoLicenseFilter(["MIT", "Apache-2.0"])
         func query(_ page: Int) -> WeeklyBulkCacheQuery {
-            WeeklyBulkCacheQuery(source: .all, coverage: .all, hideArchived: false, hideForks: false,
+            WeeklyBulkCacheQuery(sourceCodes: [], coverage: .all, hideArchived: false, hideForks: false,
                                  starsFilter: .all, pushedRecency: .all, language: "", searchQuery: "",
                                  sort: .defaultOrder, page: page, pageSize: 20, now: Date(), licenseFilter: filter)
         }
@@ -529,7 +619,27 @@ struct WeeklyBulkRepositoryTests {
         await allowWeeklyFilterTaskToFinish()
         #expect(model.total == 25)
         #expect(model.localDerivationCountForTesting == derivations)
-        #expect(model.items.map(\.id) == first.items.map(\.id))
+        #expect(model.items.map(\.id) == (first.items + second.items).map(\.id))
+    }
+
+    @MainActor
+    @Test("名称排序在 SQLite 和内存快照中一致")
+    func nameSortMatchesSQLiteAndMemory() async throws {
+        let (repository, _) = try makeRepository { request in
+            let names = ["owner/a1", "owner/a-1", "owner/a_1", "owner/A", "owner/B"]
+            let body = bulkFixtureBody(repos: names.map { ($0, "Swift", 20, "2026-06-15T10:00:00Z") })
+            return (bulkHTTPResponse(200, request.url!), body)
+        }
+        _ = try await repository.fetchBulk()
+        let api = WeeklyAPI(baseURL: URL(string: "https://weekly.test.invalid")!)
+        let model = WeeklyContentViewModel(api: api, languageStore: WeeklyLanguageStore(api: api), bulkRepository: repository)
+        await model.loadInitialIfNeeded()
+        model.changeSort(to: .nameAsc)
+        await allowWeeklyFilterTaskToFinish()
+        let cached = model.items.map(\.fullName)
+        await model.reload()
+        #expect(model.items.map(\.fullName) == cached)
+        #expect(cached == ["owner/A", "owner/a-1", "owner/a1", "owner/a_1", "owner/B"])
     }
 
     @Test("cachedPage: SQLite 分页筛选排序只返回当前页")
@@ -562,7 +672,7 @@ struct WeeklyBulkRepositoryTests {
         _ = try await repo.fetchBulk()
 
         let query = WeeklyBulkCacheQuery(
-            source: .weekly,
+            sourceCodes: ["weekly"],
             coverage: .multipleSources,
             hideArchived: true,
             hideForks: false,
@@ -582,7 +692,7 @@ struct WeeklyBulkRepositoryTests {
         #expect(firstPage.items.map(\.fullName) == ["owner/b"])
 
         let secondPage = try #require(await repo.cachedPage(query: WeeklyBulkCacheQuery(
-            source: query.source,
+            sourceCodes: query.sourceCodes,
             coverage: query.coverage,
             hideArchived: query.hideArchived,
             hideForks: query.hideForks,
@@ -598,7 +708,7 @@ struct WeeklyBulkRepositoryTests {
         #expect(secondPage.items.isEmpty)
 
         let searchedPage = try #require(await repo.cachedPage(query: WeeklyBulkCacheQuery(
-            source: .all,
+            sourceCodes: [],
             coverage: .all,
             hideArchived: false,
             hideForks: false,
@@ -749,19 +859,21 @@ struct WeeklyBulkRepositoryTests {
     }
 
     @MainActor
-    @Test("WeeklyContentViewModel: 本地 bulk 模式按来源过滤")
+    @Test("SQLite 和本地快照按多来源取并集，重复点击可取消且仓库不重复")
     func localBulkFiltersBySource() async throws {
         let (repo, _) = try makeRepository { request in
             let body = bulkFixtureBody(
                 repos: [
                     ("owner/weekly", "Swift", 300, "2026-06-15T10:00:00Z"),
                     ("owner/zread", "Go", 200, "2026-06-15T11:00:00Z"),
-                    ("owner/hn", "Rust", 100, "2026-06-15T12:00:00Z")
+                    ("owner/hn", "Rust", 100, "2026-06-15T12:00:00Z"),
+                    ("owner/shared", "Swift", 150, "2026-06-15T13:00:00Z")
                 ],
                 sourcesByFullName: [
                     "owner/weekly": ["weekly"],
                     "owner/zread": ["zread"],
-                    "owner/hn": ["discovery"]
+                    "owner/hn": ["discovery"],
+                    "owner/shared": ["weekly", "zread"]
                 ]
             )
             return (bulkHTTPResponse(200, request.url!), body)
@@ -777,28 +889,37 @@ struct WeeklyBulkRepositoryTests {
 
         await viewModel.loadInitialIfNeeded()
         #expect(viewModel.dataSource == .local)
-        #expect(viewModel.total == 3)
+        #expect(viewModel.total == 4)
+        viewModel.toggleSource(.zread)
+        viewModel.toggleSource(.weekly)
+        await allowWeeklyFilterTaskToFinish()
+        let combined = ["owner/shared", "owner/zread", "owner/weekly"]
+        #expect(viewModel.selectedSourceCodes == ["weekly", "zread"])
+        #expect(viewModel.items.map(\.fullName) == combined)
+        #expect(viewModel.total == combined.count)
+
         // 主动刷新会把完整 bulk 放进会话内存，后续 source 切换走后台 prepared pipeline。
         await viewModel.reload()
         #expect(viewModel.localDerivationCountForTesting == 1)
+        #expect(viewModel.items.map(\.fullName) == combined)
 
-        viewModel.changeSource(to: .zread)
+        viewModel.toggleSource(.weekly)
         await allowWeeklyFilterTaskToFinish()
-        #expect(viewModel.selectedSource == .zread)
-        #expect(viewModel.total == 1)
-        #expect(viewModel.items.map(\.fullName) == ["owner/zread"])
-
-        viewModel.changeSource(to: .discovery)
-        await allowWeeklyFilterTaskToFinish()
-        #expect(viewModel.total == 1)
-        #expect(viewModel.items.map(\.fullName) == ["owner/hn"])
+        #expect(viewModel.selectedSourceCodes == ["zread"])
+        #expect(viewModel.items.map(\.fullName) == ["owner/shared", "owner/zread"])
 
         let derivationsAfterAB = viewModel.localDerivationCountForTesting
-        viewModel.changeSource(to: .zread)
+        viewModel.toggleSource(.weekly)
         await allowWeeklyFilterTaskToFinish()
-        #expect(viewModel.items.map(\.fullName) == ["owner/zread"])
+        #expect(viewModel.items.map(\.fullName) == combined)
         #expect(viewModel.localDerivationCountForTesting == derivationsAfterAB,
-                "source A-B-A 回切必须直接发布 prepared snapshot")
+                "多选 A-B-A 回切必须直接发布 prepared snapshot")
+
+        viewModel.toggleSource(.weekly)
+        viewModel.toggleSource(.zread)
+        await allowWeeklyFilterTaskToFinish()
+        #expect(viewModel.isSourceSelected(.all))
+        #expect(viewModel.total == 4)
     }
 
     @MainActor
@@ -864,10 +985,13 @@ struct WeeklyBulkRepositoryTests {
         await viewModel.loadInitialIfNeeded()
         #expect(viewModel.availableSourceFilters.map(\.id) == ["all", "weekly", "hellogithub", "ai_intelligence"])
         #expect(viewModel.availableSourceFilters.map(\.count) == [nil, 2, 0, 0])
-        viewModel.changeSource(to: .helloGitHub)
+        viewModel.toggleSource(.helloGitHub)
         await allowWeeklyFilterTaskToFinish()
         #expect(viewModel.items.map(\.fullName) == ["owner/hello"])
-        viewModel.changeSource(to: .aiIntelligence)
+        viewModel.toggleSource(.aiIntelligence)
+        await allowWeeklyFilterTaskToFinish()
+        #expect(Set(viewModel.items.map(\.fullName)) == ["owner/hello", "owner/ai"])
+        viewModel.toggleSource(.helloGitHub)
         await allowWeeklyFilterTaskToFinish()
         #expect(viewModel.items.map(\.fullName) == ["owner/ai"])
     }

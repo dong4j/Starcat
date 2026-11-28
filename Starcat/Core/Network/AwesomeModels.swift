@@ -473,4 +473,5 @@ struct AwesomeRepositoryPage: Equatable, Sendable {
     let repositories: [AwesomeRepositoryItem]
     let totalCount: Int
     let hasMore: Bool
+    var readFailed = false
 }

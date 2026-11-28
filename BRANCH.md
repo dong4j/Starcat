@@ -45,7 +45,6 @@ Search Center 内容过滤、误杀控制、来源胶囊筛选、主题适配与
 
 | 分支 | 位置 | 用途 | 当前状态 | 下一步 |
 |---|---|---|---|---|
-| `dong4j/gist-management` | 本地 Orca worktree：`/Users/dong4j/orca/workspaces/Starcat/gist-management` | 从 `dev@de0d5f8f` 开发「活动 → Gist」管理闭环，按 [Gist Checklist](docs/2-产品/需求讨论/Gist管理闭环/任务Checklist.md) 分功能提交。 | `待联合验收`，分支头 `6d6b4fd5` | 三轮自审通过，保留工作区。见[自审报告](docs/2-产品/需求讨论/2026-11-27-Gist与X并行开发自审报告.md)。 |
 | `dong4j/x-explore` | 本地 Orca worktree：`/Users/dong4j/orca/workspaces/Starcat/x-explore` | 从 `dev@de0d5f8f` 开发「探索 → X 项目」，按 [X Checklist](docs/2-产品/需求讨论/X探索入口/任务Checklist.md) 分功能提交。 | `已合并`；2026-11-28 经 `d2aa9e1f` 合入本地 `dev`，116 项定向测试和双渠道构建通过。真实 X 授权与读帖已验收，改版界面和译文待验收。 | 保留本地分支与 worktree。 |
 | `dong4j/docs-app-wide-performance` | 本地 Orca worktree：`/Users/dong4j/orca/workspaces/Starcat/bonnethead` | 发版前全仓性能审查与审查 Skill；2026-11-22 起 dong4j 授权扩展为承载全仓性能优化专项修复（P0-1 起逐项修复，见 `docs/4-工程进度/全仓性能优化专项/checklist.md`）。 | `已合并`；2026-11-22 先将本地 `dev`（21 个独有提交）合入本分支（合并提交 `e6ef6042`，解决 `SemanticSearchService` 语义排序与 `ActivityView` 任务身份两处冲突，并适配 dev 侧 `snapshotPayload` 压缩 BLOB 新 API，`StarringSubsystemTests` fixture 补提交 `1708b3b6`），在合并树上通过全量 4835 项 / 520 suites 单测（1 个已知 issue）及双渠道 build-only，再快进合回本地 `dev`（未 push）。人工性能验收仍待 dong4j 完成。 | 保留本地分支与 worktree 供验收；如需删除或推送远端，等待 dong4j 单独授权。 |
 | `codex/skill-evaluator` | 本地 `../Starcat-skill-evaluator`；无远端专项分支 | 基于 `origin/dev@d436acf6`，为 Direct 的仓库 Skills 面板和本机管理窗口加入静态及 AI 评估、批量报告与 CLI/MCP 能力。 | `已合并`；2026-11-22 两次将 `dev` 合入本分支（`388f3bf8` / `4a49731e`），解决能力覆盖清单 CAP 编号、`StarcatMCPPublicFacade` init 与 `BRANCH.md` 冲突，并以 `eee16eea` 修复 `tasks` 初始化编译错误；在合并树上通过 121 项定向测试及双渠道构建，再经 `dab386de` 以 merge commit 合回本地 `dev`（未 push）。仍待 dong4j 功能与 UI 验收。 | 保留本地分支与 worktree 供验收；如需删除或推送远端，等待 dong4j 单独授权。 |
@@ -116,11 +115,12 @@ worktree 干净且无独有本地数据，以非强制方式删除后端专项 w
 
 | 分支 | 处理结论 | 清理依据 |
 |---|---|---|
-| `codex/skill-workspace-redesign` | 已合入本地 `dev`；分支和 worktree 保留。 | 2026-11-27 按 dong4j 授权提交 Skill 管理与仓库安装改版 `987995e9`，将本地 `dev` 合入专项后快进合回 `dev`；原工作区重叠改动保留在独立 stash。最后一轮 118 项定向测试有 2 项窗口最小尺寸断言失败，尚待处理；未推送。 |
+| `dong4j/gist-management` | 已合入本地 `dev`，已删除本地分支及 `/Users/dong4j/orca/workspaces/Starcat/gist-management` worktree。 | 2026-11-28，分支头 `d65b4d49` 经 `d450fa81` 合入。确认 Gist 独有提交为 0、worktree 干净后按授权清理。分支上 54 项定向测试通过，合并后代码与测试内容一致。 |
+| `codex/skill-workspace-redesign` | 已合入本地 `dev`，已删除本地分支及 `../Starcat-skill-workspace-redesign` worktree。 | 2026-11-27，改版提交 `987995e9` 随分支头 `9594605e` 合入本地 `dev`。清理前核实专项独有提交为 0，工作区干净。按 dong4j 授权退出专项 Debug，删除 worktree、本地分支及覆盖 91 个旧文件的备份 `622eed50`。上次定向测试的两处窗口最小尺寸断言仍待处理。 |
 | `dong4j/ui-insights-subscription-polish` | 已合入本地 `dev` 并删除本地分支；Orca worktree 保留为 detached HEAD。 | 2026-11-22 按 dong4j 授权合并洞察页面与订阅发布窗口的图标、布局优化；专项分支先经 `f6ec813d` 合入，后续提交 `f40a8cc4`、`918c847f` 经 `20b4c3a7` 合入。确认分支为 `dev` 祖先后删除本地分支；主工作区其他未提交改动保留，界面效果待验收，未推送。 |
 | 主仓及 CLI、用户手册的 `codex/http-only-bridge` | 已删除三个本地专项分支及 `../Starcat-http-only-bridge` 下对应的三个 worktree。 | 2026-11-22 按 dong4j 授权清理。主仓 `9c3a3169`、CLI `9669693`、手册 `95cab9f` 均已合入各自 `dev`。删除前逐仓确认独有提交为 0、工作区干净，主仓 Secrets 配置与主工作区一致。跨设备配对、设置页和真实 Laya 请求后续在 `dev` 实机验收。 |
 | `dong4j/check-dev-branch-base` | 已合入本地 `dev` 并推送远端；分支保留，待 dong4j 授权后删除。 | 2026-11-22 按 dong4j 授权修复 Skill 工作台原生分栏测试的宿主环境崩溃（补齐 AppSettings / AuthSession / StarcatCommandRouter 注入）；测试提交 `f4c0b32e` 经 fast-forward 合入本地 `dev` 并推送远端。定向 6 项与全量 4766 项、520 Suite 测试通过，顺带解决 `dong4j/feat-tag-graph-detail` 行遗留的 3 项 Skill 工作台测试失败。 |
-| `codex/repo-list-stability` | 已合入本地 `dev`；保留专项分支和 worktree。 | 2026-11-28，整改提交 `297b9c7e` 在专项 worktree 整合 `dev@d450fa81` 后快进合入。中栏分页、滚动位置与加载动效后续在 `dev` 实机验收。 |
+| `codex/repo-list-stability` | 已合入本地 `dev`，已删除专项 worktree 和本地分支。 | 2026-11-28，整改提交 `297b9c7e` 随 `675b82b8` 快进合入。清理前核对专项 worktree 干净、独有提交为 0，本机配置与主工作区一致。中栏分页、滚动位置与加载动效后续在 `dev` 实机验收。 |
 | `dong4j/feat-tag-graph-detail` | 已合入本地 `dev`；分支及 worktree 保留。 | 2026-11-22 按 dong4j 授权合并标签图谱仓库卡片独立详情窗口入口；功能提交 `02873c1`。全量测试有 3 项 Skill 工作台测试因宿主进程崩溃失败，定向复跑被中断；人工界面及译文审核待完成。 |
 | `codex/knowledge-profile` | 已合入本地 `dev` 并删除 `../Starcat-knowledge-profile` 和本地分支。 | 2026-11-21 按 dong4j 授权，专项分支头 `9690682d` 经 `e9af0e3f` 合入，包含 #210 的个人知识画像、洞察双栏布局和年报共享统计。151 项定向测试和双渠道 Debug 构建通过。确认独有提交为 0、专项 worktree 干净、Secrets 与主工作区一致后，经 `git worktree remove` 和 `git branch -d` 清理。后续在主工作区 `dev` 开发。 |
 | `codex/tag-cooccurrence-graph` | 已合入本地 `dev` 并删除专项 worktree 和本地分支。 | 2026-11-21 按 dong4j 授权，分支头 `916fb3e1` 的 35 个专项提交经 `662ec862` 合入 `dev`。确认独有提交为 0、专项 worktree 干净、本机配置与主工作区一致后，通过 `git worktree remove` 和 `git branch -d` 清理。标签与仓库归属图（HOM-242 / #211）后续在主工作区 `dev` 继续验收。 |

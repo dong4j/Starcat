@@ -11,10 +11,15 @@ import WebKit
 
 /// 共用的离线 2D 画布。每个遮盖层有独立 WebKit 会话，数据由各自的宿主提供。
 struct FollowGraphWebView: NSViewRepresentable {
-    struct Input {
-        enum Kind: String { case follow, tags }
+    struct StarSeek {
+        let fraction: Double
+        let revision: Int
+    }
 
-        /// 两张图都从显式的根节点入场，图类型单独决定关系语义。
+    struct Input {
+        enum Kind: String { case follow, tags, stars }
+
+        /// 所有图都从显式的根节点入场，图类型单独决定展示顺序。
         let rootID: String
         var kind: Kind = .follow
         var relation: FollowGraphRelation? = nil
@@ -26,6 +31,7 @@ struct FollowGraphWebView: NSViewRepresentable {
         var viewportRevision = 0
         var focusID: String? = nil
         var avatarUpdate: (revision: Int, id: String, source: String)? = nil
+        var starSeek: StarSeek? = nil
         // 只在图版本改变时编码节点和边。搜索、主题或计数变化不应遍历整图。
         let graph: () -> (nodes: [[String: Any]], links: [[String: String]])
     }
@@ -37,6 +43,7 @@ struct FollowGraphWebView: NSViewRepresentable {
         var onSelect: ((String?) -> Input?)? = nil
         var onViewport: ((FollowGraphViewport) -> Void)? = nil
         var onProgress: ((Int, Int, Int, String?, Int, Int) -> Void)? = nil
+        var onStarProgress: ((Double, Int, Int) -> Void)? = nil
     }
 
     let input: Input?
@@ -44,6 +51,15 @@ struct FollowGraphWebView: NSViewRepresentable {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+
+    /// 星标与标签都从离线的渠道图标开始，不占用远程头像请求。
+    static func appLogoNode(id: String) -> [String: Any] {
+        var node: [String: Any] = ["id": id, "kind": "app", "name": "Starcat"]
+        node["glyph"] = Bundle.main.url(
+            forResource: "starcat-\(DistributionChannel.current.rawValue)-r", withExtension: "png"
+        )?.absoluteString
+        return node
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(events: events) }
     func makeNSView(context: Context) -> WKWebView {
@@ -101,6 +117,7 @@ struct FollowGraphWebView: NSViewRepresentable {
         private var sentSelectionRevision = -1
         private var sentAvatarRevision = 0
         private var sentViewportRevision = -1
+        private var sentStarSeekRevision = 0
         private var sentAppearance = ""
         private var initialNavigationAllowed = false
         private var sequence = 0
@@ -158,6 +175,11 @@ struct FollowGraphWebView: NSViewRepresentable {
                     events.onProgress?(nodes, edges, revision, body["selected"] as? String,
                                        selectionRevision, selectedCount)
                 }
+            case "starHistory":
+                if let fraction = body["fraction"] as? Double, (0...1).contains(fraction),
+                   let count = body["count"] as? Int, let revision = body["seekRevision"] as? Int {
+                    events.onStarProgress?(fraction, count, revision)
+                }
             case "error": reportFailure()
             default: break
             }
@@ -181,6 +203,10 @@ struct FollowGraphWebView: NSViewRepresentable {
                 payload["nodes"] = graph.nodes
                 payload["links"] = graph.links
                 sentRevision = input.revision
+            }
+            if let seek = input.starSeek, seek.revision != sentStarSeekRevision {
+                payload["starSeek"] = ["fraction": seek.fraction, "revision": seek.revision] as [String: Any]
+                sentStarSeekRevision = seek.revision
             }
             // 标签图的归属更新不覆盖 Canvas 刚发生的点击。只在选择版本变化时发送标签选中态。
             if sentSelection != input.selectedID || sentSelectionRevision != input.selectionRevision ||

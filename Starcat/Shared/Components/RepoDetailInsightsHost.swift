@@ -337,6 +337,8 @@ struct RepoDetailInsightsHost<ReadmeContent: View>: View {
 enum RepoDetailOverlayLayout {
     static let verticalGap: CGFloat = 4
     static let minimumNotesDrawerWidth: CGFloat = 400
+    static let minimumStarHistoryDrawerWidth: CGFloat = 480
+    static let minimumExposedStarGraphWidth: CGFloat = 120
 
     static func verticalInsets(topChromeInset: CGFloat, bottomChromeInset: CGFloat) -> EdgeInsets {
         EdgeInsets(
@@ -347,14 +349,42 @@ enum RepoDetailOverlayLayout {
         )
     }
 
-    /// 右边缘固定，所以左拖使宽度增加。窗口收窄时以实际显示宽度起算，避免拖动初段没有响应。
     static func notesDrawerWidth(
         availableWidth: CGFloat,
         preferredWidth: CGFloat,
         horizontalDrag: CGFloat
     ) -> CGFloat {
-        let startingWidth = min(availableWidth, max(minimumNotesDrawerWidth, preferredWidth))
-        return min(availableWidth, max(minimumNotesDrawerWidth, startingWidth - horizontalDrag))
+        drawerWidth(
+            availableWidth: availableWidth,
+            preferredWidth: preferredWidth,
+            horizontalDrag: horizontalDrag,
+            minimumWidth: minimumNotesDrawerWidth
+        )
+    }
+
+    /// 图谱详情默认占半屏，右边缘固定，最大宽度也给图谱留出交互空间。
+    static func starHistoryDrawerWidth(
+        windowWidth: CGFloat,
+        preferredWidth: CGFloat?,
+        horizontalDrag: CGFloat
+    ) -> CGFloat {
+        drawerWidth(
+            availableWidth: max(0, windowWidth - minimumExposedStarGraphWidth),
+            preferredWidth: preferredWidth ?? windowWidth / 2,
+            horizontalDrag: horizontalDrag,
+            minimumWidth: minimumStarHistoryDrawerWidth
+        )
+    }
+
+    /// 窗口收窄时以实际显示宽度起算，避免拖动初段没有响应。
+    private static func drawerWidth(
+        availableWidth: CGFloat,
+        preferredWidth: CGFloat,
+        horizontalDrag: CGFloat,
+        minimumWidth: CGFloat
+    ) -> CGFloat {
+        let startingWidth = min(availableWidth, max(minimumWidth, preferredWidth))
+        return min(availableWidth, max(minimumWidth, startingWidth - horizontalDrag))
     }
 }
 

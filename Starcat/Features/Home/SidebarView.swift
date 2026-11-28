@@ -146,6 +146,7 @@ struct SidebarView: View {
     var newFeatureBadgeStore: NewFeatureBadgeStore
     var onOpenTagGraph: () -> Void = {}
     var onOpenFollowGraph: (FollowGraphRelation) -> Void = { _ in }
+    var onOpenStarHistory: () -> Void = {}
 
     /// HOM-73：控制登录 sheet 的显示。
     @State private var showLoginSheet: Bool = false
@@ -895,6 +896,7 @@ struct SidebarView: View {
         VStack(spacing: 0) {
             SidebarHeaderView(
                 onOpenFollowGraph: onOpenFollowGraph,
+                onOpenStarHistory: onOpenStarHistory,
                 newFeatureBadgeStore: newFeatureBadgeStore,
                 trendingRepo: currentTrendingRepo,
                 activityTintColor: currentActivityTintColor

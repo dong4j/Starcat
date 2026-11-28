@@ -28,6 +28,7 @@ struct SidebarHeaderView: View {
 
     /// 图谱由主窗口承载，统计卡不自行创建窗口或持有网络任务。
     var onOpenFollowGraph: (FollowGraphRelation) -> Void = { _ in }
+    var onOpenStarHistory: () -> Void = {}
     /// 与 Explore 侧栏共享的新功能标识状态，保证同一功能在任一入口点击后不再提示。
     var newFeatureBadgeStore: NewFeatureBadgeStore
 
@@ -532,17 +533,14 @@ struct SidebarHeaderView: View {
 
     // MARK: - 三栏统计
 
-    /// 三栏主数字独立居中；今日 Star 标记与下方标签同行，两类关注打开各自方向图谱。
-    /// - Starred → https://github.com/{username}?tab=stars
-    /// - Followers → 主窗口 followers 关系图谱遮盖层
-    /// - Following → 主窗口 following 关系图谱遮盖层
+    /// 三栏主数字独立居中；三个入口都由主窗口承载对应图谱。
     private func statsRow(user: GitHubUserDTO) -> some View {
         HStack(spacing: 0) {
             StatCell(
                 value: viewModel.totalCount,
                 label: "sidebar.stats.starred",
-                helpText: String.l10n("sidebar.openGithubStarred"),
-                url: GitHubURLs.userStarsTab(login: user.login),
+                helpText: String.l10n("starHistory.window.title"),
+                action: onOpenStarHistory,
                 todayCount: viewModel.todayStarCount
             )
             Divider().frame(height: 26)
@@ -550,7 +548,6 @@ struct SidebarHeaderView: View {
                 value: user.followers ?? 0,
                 label: "sidebar.stats.followers",
                 helpText: String.l10n("sidebar.stats.openFollowGraph"),
-                url: nil,
                 action: {
                     newFeatureBadgeStore.markVisited(.followersGraph)
                     onOpenFollowGraph(.followers)
@@ -562,7 +559,6 @@ struct SidebarHeaderView: View {
                 value: user.following ?? 0,
                 label: "sidebar.stats.following",
                 helpText: String.l10n("sidebar.stats.openFollowGraph"),
-                url: nil,
                 action: {
                     newFeatureBadgeStore.markVisited(.followingGraph)
                     onOpenFollowGraph(.following)
@@ -642,8 +638,7 @@ private struct StatCell: View {
     let value: Int
     let label: LocalizedStringKey
     let helpText: String
-    let url: URL?
-    var action: (() -> Void)? = nil
+    let action: () -> Void
     var todayCount: Int = 0
     var showsNewFeatureBadge = false
 
@@ -651,24 +646,17 @@ private struct StatCell: View {
     @Environment(\.starcatReduceMotion) private var reduceMotion
 
     var body: some View {
-        if url != nil || action != nil {
-            // 整列作为同一个入口，今日标记与标签都能点击。
-            Button {
-                if let action { action() }
-                else if let url { NSWorkspace.shared.open(url) }
-            } label: {
-                content
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .pressableHover()
-            .help(helpText)
-            .accessibilityLabel(Text(label))
-            .accessibilityValue(Text(verbatim: accessibilityValue))
-            .accessibilityHint(Text(verbatim: helpText))
-        } else {
+        // 整列作为同一个入口，今日标记与标签都能点击。
+        Button(action: action) {
             content
         }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .pressableHover()
+        .help(helpText)
+        .accessibilityLabel(Text(label))
+        .accessibilityValue(Text(verbatim: accessibilityValue))
+        .accessibilityHint(Text(verbatim: helpText))
     }
 
     private var content: some View {
@@ -681,7 +669,7 @@ private struct StatCell: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .foregroundStyle(url != nil || action != nil ? Color.accentColor : .primary)
+                .foregroundStyle(Color.accentColor)
             HStack(spacing: 4) {
                 Text(label)
                     .font(.caption2)

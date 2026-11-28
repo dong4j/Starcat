@@ -1351,10 +1351,25 @@ private struct RepoNoteDrawerOverlay: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: isMaximized)
     }
 
-    /// 手柄会和面板左边缘一起移动，用全局坐标计算位移才能避免拉动时来回跳动。
     private func resizeHandle(availableWidth: CGFloat, idealWidth: CGFloat) -> some View {
+        RepoPanelResizeHandle(horizontalDrag: $horizontalDrag) { translation in
+            preferredWidth = RepoDetailOverlayLayout.notesDrawerWidth(
+                availableWidth: availableWidth,
+                preferredWidth: idealWidth,
+                horizontalDrag: translation
+            )
+        }
+    }
+}
+
+/// 抽屉共用左缘手柄。手柄本身会移动，使用全局坐标才能稳定读取拖动距离。
+struct RepoPanelResizeHandle: View {
+    let horizontalDrag: GestureState<CGFloat?>
+    let onDragEnded: (CGFloat) -> Void
+
+    var body: some View {
         Capsule()
-            .fill(Color.secondary.opacity(horizontalDrag == nil ? 0.4 : 0.85))
+            .fill(Color.secondary.opacity(horizontalDrag.wrappedValue == nil ? 0.4 : 0.85))
             .frame(width: 3, height: 36)
             .frame(width: 12)
             .frame(maxHeight: .infinity)
@@ -1362,17 +1377,13 @@ private struct RepoNoteDrawerOverlay: View {
             .pointerStyle(.columnResize)
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .updating($horizontalDrag) { value, drag, transaction in
+                    .updating(horizontalDrag) { value, drag, transaction in
                         drag = value.translation.width
                         transaction.animation = nil
                     }
                     .onEnded { value in
                         guard value.translation.width != 0 else { return }
-                        preferredWidth = RepoDetailOverlayLayout.notesDrawerWidth(
-                            availableWidth: availableWidth,
-                            preferredWidth: idealWidth,
-                            horizontalDrag: value.translation.width
-                        )
+                        onDragEnded(value.translation.width)
                     }
             )
             .accessibilityHidden(true)

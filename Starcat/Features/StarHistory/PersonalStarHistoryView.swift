@@ -1,0 +1,440 @@
+// 星标历史全窗口覆盖层。SwiftUI 持有本地快照与控件，离线 2D 画布持有播放时钟。
+import AppKit
+import SwiftUI
+
+/// 每次打开读取当前账户一份星标快照，关窗时随共用 WebView 一起释放播放任务。
+struct PersonalStarHistoryView: View {
+    private static let rootID = "account"
+
+    let repository: any RepoRepositoryProtocol
+    let user: GitHubUserDTO
+    let isCurrent: () -> Bool
+    let onClose: () -> Void
+
+    @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.starcatInterfaceScale) private var interfaceScale
+    @Environment(\.starcatReduceMotion) private var reduceMotion
+
+    @State private var snapshot: PersonalStarHistorySnapshot?
+    @State private var reloadRevision = 0
+    @State private var rendererPresented = false
+    @State private var failed = false
+    @State private var position = 0.0
+    @State private var visibleCount = 0
+    @State private var seek: FollowGraphWebView.StarSeek?
+    @State private var recent: [PersonalStarHistorySnapshot.Entry] = []
+    @State private var recentCount = 0
+    @State private var recentUpdatedAt: ContinuousClock.Instant?
+    @State private var selectedRepo: Repo?
+    @State private var detailRequests = PersonalStarHistoryDetailRequests()
+    @FocusState private var timelineFocused: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            graphContent
+                .overlay(alignment: .trailing) {
+                    StarHistoryDetailDrawer(repo: selectedRepo, windowSize: proxy.size)
+                }
+                .clipped()
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: rendererPresented)
+        .task(id: reloadRevision) { await load() }
+        .onDisappear { detailRequests.cancel() }
+    }
+
+    private var graphContent: some View {
+        ZStack {
+            Color(white: colorScheme == .dark ? 28.0 / 255 : 245.0 / 255).ignoresSafeArea()
+            if let snapshot, !snapshot.entries.isEmpty, !failed {
+                canvas(snapshot)
+                    .id(reloadRevision)
+                    .ignoresSafeArea()
+                    .opacity(rendererPresented ? 1 : 0)
+                    .allowsHitTesting(rendererPresented)
+                    .accessibilityHidden(!rendererPresented)
+            }
+            centerStatus
+            VStack(spacing: 0) {
+                header
+                if let snapshot, rendererPresented {
+                    summary(snapshot)
+                        .padding(.top, 12)
+                }
+                Spacer(minLength: 0)
+                if let snapshot, rendererPresented {
+                    recentRepositories
+                    timeline(snapshot)
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Label {
+                Text("starHistory.window.title")
+            } icon: {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 20, height: 20)
+            }
+            .font(interfaceScale.font(.panelTitle))
+            .lineLimit(1)
+            Spacer(minLength: 8)
+            Link(destination: GitHubURLs.userStarsTab(login: user.login)) {
+                Image("github")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 16, height: 16)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .help("sidebar.openGithubStarred")
+            .accessibilityLabel(Text("sidebar.openGithubStarred"))
+            SheetCloseButton(action: onClose)
+                .accessibilityLabel(Text("common.close"))
+        }
+    }
+
+    @ViewBuilder private var centerStatus: some View {
+        if failed {
+            VStack(spacing: 10) {
+                Label("starHistory.state.failed", systemImage: "exclamationmark.circle")
+                Button("action.retry", action: reload)
+                    .buttonStyle(.bordered)
+            }
+        } else if let snapshot, snapshot.entries.isEmpty {
+            VStack(spacing: 8) {
+                Label("starHistory.state.empty", systemImage: "star")
+                undatedLabel(snapshot)
+            }
+        } else if !rendererPresented {
+            let palette = SkeletonPalette.forColorScheme(colorScheme)
+            SkeletonAnimatedPhase { phase in
+                Circle()
+                    .fill(palette.base)
+                    .skeletonShimmer(phase: phase, palette: palette)
+                    .frame(width: 36, height: 36)
+            }
+            .accessibilityHidden(true)
+            .transition(.opacity)
+        }
+    }
+
+    /// WebKit 按图版本收一次节点，后续只接收跳转指令。回报以实际入场数为准。
+    private func canvas(_ snapshot: PersonalStarHistorySnapshot) -> some View {
+        let revision = reloadRevision
+        return FollowGraphWebView(
+            input: .init(rootID: Self.rootID, kind: .stars, revision: revision, starSeek: seek) {
+                let account: [String: Any] = [
+                    "id": Self.rootID,
+                    "name": user.name ?? user.login,
+                    "login": user.login,
+                    "avatar": FollowGraphAvatarURL.source(user.avatarUrl)
+                ]
+                let nodes = snapshot.entries.map { entry -> [String: Any] in
+                    [
+                        "id": entry.id,
+                        "name": entry.repo.fullName,
+                        "login": entry.repo.name,
+                        "avatar": FollowGraphAvatarURL.source(entry.repo.ownerAvatar),
+                        "position": entry.position
+                    ]
+                }
+                return ([account] + nodes, [])
+            },
+            events: .init(
+                isCurrent: { isCurrent() && reloadRevision == revision && !failed },
+                onPresented: { rendererPresented = true },
+                onError: { rendererFailed in
+                    guard rendererFailed else { return }
+                    rendererPresented = false
+                    failed = true
+                    selectedRepo = nil
+                },
+                onSelect: { id in
+                    detailRequests.schedule {
+                        guard isCurrent(), reloadRevision == revision, !failed else { return }
+                        if let id {
+                            guard let entry = snapshot.entries.first(where: { $0.id == id }),
+                                  entry.repo.id != selectedRepo?.id else { return }
+                            selectedRepo = entry.repo
+                        } else {
+                            selectedRepo = nil
+                        }
+                    }
+                    return nil
+                },
+                onStarProgress: { fraction, count, seekRevision in
+                    // 拖动期间只接受最后一次跳转的进度，旧帧不能把日期拖回去。
+                    guard seekRevision == (seek?.revision ?? 0) else { return }
+                    updateProgress(fraction, count: count, snapshot: snapshot)
+                }
+            )
+        )
+    }
+
+    private func summary(_ snapshot: PersonalStarHistorySnapshot) -> some View {
+        HStack(alignment: .top) {
+            if let date = snapshot.date(at: position) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(date, format: .dateTime.year().month(.abbreviated).day().locale(locale))
+                        .font(interfaceScale.font(.workspaceTitle))
+                        .monospacedDigit()
+                    HStack(spacing: 6) {
+                        Text("starHistory.summary.added")
+                        Text(snapshot.count(on: date), format: .number.locale(locale))
+                            .monospacedDigit()
+                    }
+                    .font(interfaceScale.font(.caption))
+                    .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Spacer(minLength: 12)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(verbatim: "\(formatted(visibleCount)) / \(formatted(snapshot.totalCount))")
+                    .font(interfaceScale.font(.workspaceTitle))
+                    .monospacedDigit()
+                Text("starHistory.summary.visible")
+                    .font(interfaceScale.font(.caption))
+                    .foregroundStyle(.secondary)
+                undatedLabel(snapshot)
+            }
+            .accessibilityElement(children: .combine)
+        }
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private func undatedLabel(_ snapshot: PersonalStarHistorySnapshot) -> some View {
+        if snapshot.undatedCount > 0 {
+            HStack(spacing: 6) {
+                Text("starHistory.summary.undated")
+                Text(snapshot.undatedCount, format: .number.locale(locale))
+                    .monospacedDigit()
+            }
+            .font(interfaceScale.font(.caption))
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var recentRepositories: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(recent) { entry in
+                HStack(spacing: 8) {
+                    RemoteAvatar(
+                        urlString: entry.repo.ownerAvatar,
+                        size: 20,
+                        fallbackSymbol: "book.closed",
+                        showBorder: false
+                    )
+                    .accessibilityHidden(true)
+                    Text(verbatim: entry.repo.fullName)
+                        .font(interfaceScale.font(.captionStrong))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .transition(.opacity)
+            }
+        }
+        .frame(width: 220, height: 70, alignment: .bottomLeading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, 8)
+        .allowsHitTesting(false)
+    }
+
+    /// 拖动和键盘共用日期定位。手动停住后时间轴保留当前日期，重开才重新播放。
+    private func timeline(_ snapshot: PersonalStarHistorySnapshot) -> some View {
+        VStack(spacing: 4) {
+            GeometryReader { proxy in
+                Canvas { context, size in
+                    let step = size.width / CGFloat(snapshot.bars.count)
+                    let peak = CGFloat(max(1, snapshot.bars.max() ?? 0))
+                    for (index, count) in snapshot.bars.enumerated() where count > 0 {
+                        let height = max(2, (size.height - 5) * CGFloat(count) / peak)
+                        let rect = CGRect(
+                            x: CGFloat(index) * step,
+                            y: size.height - height,
+                            width: max(1, step - 2),
+                            height: height
+                        )
+                        let elapsed = Double(index) / Double(snapshot.bars.count) <= position
+                        context.fill(Path(rect), with: .color(.secondary.opacity(elapsed ? 0.6 : 0.2)))
+                    }
+                    let cursorWidth: CGFloat = timelineFocused ? 3 : 2
+                    let cursor = max(0, min(size.width - cursorWidth, size.width * position - cursorWidth / 2))
+                    let line = CGRect(x: cursor, y: 0, width: cursorWidth, height: size.height)
+                    context.fill(Path(line), with: .color(.accentColor))
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                    seekTo(Double(value.location.x / max(1, proxy.size.width)))
+                })
+            }
+            .frame(height: 38)
+            .focusable()
+            .focused($timelineFocused)
+            .focusEffectDisabled()
+            .onKeyPress(.leftArrow) { seekTo(position - 0.02); return .handled }
+            .onKeyPress(.rightArrow) { seekTo(position + 0.02); return .handled }
+            .accessibilityLabel(Text("starHistory.timeline.position"))
+            .accessibilityValue(Text(snapshot.date(at: position) ?? .distantPast,
+                                     format: .dateTime.year().month(.abbreviated).day().locale(locale)))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: seekTo(position + 0.02)
+                case .decrement: seekTo(position - 0.02)
+                @unknown default: break
+                }
+            }
+            if let first = snapshot.entries.first?.date, let last = snapshot.entries.last?.date {
+                HStack {
+                    Text(first, format: .dateTime.year().locale(locale))
+                    Spacer()
+                    Text(last, format: .dateTime.year().locale(locale))
+                }
+                .font(interfaceScale.font(.captionSmall))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func seekTo(_ fraction: Double) {
+        seek = .init(fraction: max(0, min(1, fraction)), revision: (seek?.revision ?? 0) + 1)
+    }
+
+    /// 密集入场时合并名称列表的变化，给每批图标和文字足够的淡入淡出时间。
+    private func updateProgress(_ fraction: Double, count: Int, snapshot: PersonalStarHistorySnapshot) {
+        guard (0...snapshot.entries.count).contains(count) else { return }
+        position = fraction
+        visibleCount = count
+        guard count != recentCount else { return }
+        let now = ContinuousClock.now
+        if seek == nil, fraction < 1, count < snapshot.entries.count,
+           let recentUpdatedAt, recentUpdatedAt.duration(to: now) < .milliseconds(240) { return }
+        recentUpdatedAt = now
+        recentCount = count
+        withAnimation(.easeInOut(duration: reduceMotion ? 0.08 : 0.22)) {
+            recent = Array(snapshot.entries[max(0, count - 3)..<count].reversed())
+        }
+    }
+
+    private func formatted(_ count: Int) -> String {
+        count.formatted(.number.locale(locale))
+    }
+
+    private func reload() {
+        detailRequests.cancel()
+        selectedRepo = nil
+        snapshot = nil
+        failed = false
+        rendererPresented = false
+        seek = nil
+        position = 0
+        visibleCount = 0
+        recent = []
+        recentCount = 0
+        recentUpdatedAt = nil
+        reloadRevision += 1
+    }
+
+    /// 读取前后校验账号，关闭或切换之后的迟到查询不再发布内容。
+    private func load() async {
+        guard isCurrent() else { return }
+        let revision = reloadRevision
+        do {
+            let loaded = try await PersonalStarHistorySnapshot.load(from: repository, calendar: calendar)
+            guard isCurrent(), !Task.isCancelled, reloadRevision == revision else { return }
+            snapshot = loaded
+        } catch {
+            guard isCurrent(), !Task.isCancelled, reloadRevision == revision else { return }
+            failed = true
+        }
+    }
+}
+
+/// 拖拽状态独立于画布。改变宽度只重排详情，外露的画布仍可点选节点或空白。
+private struct StarHistoryDetailDrawer: View {
+    let repo: Repo?
+    let windowSize: CGSize
+
+    @Environment(AppDependencies.self) private var dependencies
+    @Environment(HomeViewModel.self) private var homeViewModel
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.starcatReduceMotion) private var reduceMotion
+    @State private var preferredWidth: CGFloat?
+    @GestureState private var horizontalDrag: CGFloat? = nil
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            if let repo {
+                HStack(spacing: 0) {
+                    RepoPanelResizeHandle(horizontalDrag: $horizontalDrag) { translation in
+                        preferredWidth = drawerWidth(drag: translation)
+                    }
+                    RepoDetailHostedContent(
+                        repo: repo,
+                        dependencies: dependencies,
+                        homeViewModel: homeViewModel
+                    )
+                }
+                .frame(width: drawerWidth(drag: horizontalDrag ?? 0), height: windowSize.height)
+                .background(StarcatSurface.panel(colorScheme: colorScheme))
+                .overlay(alignment: .leading) {
+                    Rectangle()
+                        .fill(Color(nsColor: .separatorColor))
+                        .frame(width: 1)
+                        .allowsHitTesting(false)
+                }
+                .contentShape(Rectangle())
+                .clipped()
+                .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+            }
+        }
+        .allowsHitTesting(repo != nil)
+        .accessibilityHidden(repo == nil)
+        .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.24), value: repo != nil)
+    }
+
+    private func drawerWidth(drag: CGFloat) -> CGFloat {
+        RepoDetailOverlayLayout.starHistoryDrawerWidth(
+            windowWidth: windowSize.width,
+            preferredWidth: preferredWidth,
+            horizontalDrag: drag
+        )
+    }
+}
+
+/// 等 WebKit 当前回调退出再更新详情布局。同一轮只处理最后一次点选或关闭。
+@MainActor
+final class PersonalStarHistoryDetailRequests {
+    private var pendingSelection: (() -> Void)?
+    private var scheduled = false
+
+    func schedule(_ selection: @escaping () -> Void) {
+        pendingSelection = selection
+        guard !scheduled else { return }
+        scheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let selection = pendingSelection
+            pendingSelection = nil
+            scheduled = false
+            selection?()
+        }
+    }
+
+    func cancel() {
+        pendingSelection = nil
+    }
+}

@@ -5,11 +5,6 @@ import SwiftUI
 
 /// 数据订阅仍按账户隔离；渲染状态只描述当前 WebView 会话。
 struct TagGraphWorkspace: View {
-    // 画布从本地资源加载 Logo，点击「更多」时无需重新传输图片。
-    private static let appLogoURL = Bundle.main.url(
-        forResource: "starcat-\(DistributionChannel.current.rawValue)-r", withExtension: "png"
-    )?.absoluteString
-
     let reader: any DatabaseReader
     let isCurrent: () -> Bool
     let escape: Int
@@ -113,8 +108,7 @@ struct TagGraphWorkspace: View {
             viewportRevision: viewportRevision,
             focusID: focusID
         ) {
-            var logo: [String: Any] = ["id": root, "kind": "app", "name": "Starcat"]
-            logo["glyph"] = Self.appLogoURL
+            let logo = FollowGraphWebView.appLogoNode(id: root)
             let nodes = graph.nodes.map { node -> [String: Any] in
                 var value: [String: Any] = ["id": node.id, "kind": node.kind.rawValue, "name": node.name]
                 if node.kind == .tag {

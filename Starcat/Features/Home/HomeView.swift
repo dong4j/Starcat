@@ -173,6 +173,7 @@ struct HomeView: View {
     @State private var showsTagGraph = false
     @State private var tagGraphEscape = 0
     @State private var showsFollowGraph = false
+    @State private var showsStarHistory = false
     @State private var followGraphModel = FollowGraphViewModel()
     @State private var followGraphRelation: FollowGraphRelation = .following
 
@@ -438,8 +439,8 @@ struct HomeView: View {
     /// 不改整窗 chrome / safe area，也不使用固定侧栏宽度或 toolbar 高度。
     private var navigationWithContentWorkspace: AnyView {
         AnyView(baseNavigation
-            .disabled(showsFollowGraph || showsTagGraph)
-            .accessibilityHidden(showsFollowGraph || showsTagGraph)
+            .disabled(isGraphOverlayPresented)
+            .accessibilityHidden(isGraphOverlayPresented)
             .background {
                 FollowGraphWindowOverlay(isPresented: showsFollowGraph, onEscape: {
                     if !followGraphModel.search.isEmpty { followGraphModel.search = "" }
@@ -474,6 +475,7 @@ struct HomeView: View {
                     }
                 }
             }
+            .background { starHistoryOverlay }
             .overlayPreferenceValue(MainWindowContentColumnAnchors.self) { anchors in
                 GeometryReader { proxy in
                     if let content = anchors[.content],
@@ -498,6 +500,33 @@ struct HomeView: View {
         )
     }
 
+    private var isGraphOverlayPresented: Bool {
+        showsFollowGraph || showsTagGraph || showsStarHistory
+    }
+
+    /// Esc 按窗口归属直接关闭。账户或数据库变化会废弃当前回放与它的读任务。
+    private var starHistoryOverlay: some View {
+        FollowGraphWindowOverlay(isPresented: showsStarHistory, onEscape: { showsStarHistory = false }) {
+            if let user = authSession.state.user, dependencies.database.currentUserId == user.id {
+                let revision = dependencies.databaseScopeRevision
+                PersonalStarHistoryView(
+                    repository: dependencies.repoRepository,
+                    user: user,
+                    isCurrent: {
+                        showsStarHistory && authSession.state.user?.id == user.id
+                            && dependencies.database.currentUserId == user.id
+                            && dependencies.databaseScopeRevision == revision
+                    },
+                    onClose: { showsStarHistory = false }
+                )
+                .id(revision)
+                .environment(viewModel)
+                .disabled(false)
+                .accessibilityHidden(false)
+            }
+        }
+    }
+
     @ViewBuilder
     private var contentWorkspace: some View {
         if selectedSidebarPage == .insights {
@@ -514,8 +543,8 @@ struct HomeView: View {
                 actionLabel: "common.cancel",
                 onAction: { showsDailyRecommendations = false }
             )
-            .disabled(showsFollowGraph || showsTagGraph)
-            .accessibilityHidden(showsFollowGraph || showsTagGraph)
+            .disabled(isGraphOverlayPresented)
+            .accessibilityHidden(isGraphOverlayPresented)
         } else {
             DailyRadarPreviewWorkspace(
                 readmeTranslationService: dependencies.readmeTranslationService,
@@ -1522,6 +1551,11 @@ struct HomeView: View {
                 followGraphRelation = relation
                 showsDailyRadarPreview = false
                 showsFollowGraph = true
+            },
+            onOpenStarHistory: {
+                guard let user = authSession.state.user, dependencies.database.currentUserId == user.id else { return }
+                showsDailyRadarPreview = false
+                showsStarHistory = true
             }
         )
         .navigationSplitViewColumnWidth(min: 240, ideal: 260, max: 320)
@@ -1784,6 +1818,7 @@ struct HomeView: View {
         guard oldUserID != newUserID else { return }
         showsTagGraph = false
         showsFollowGraph = false
+        showsStarHistory = false
         followGraphModel.clearAccount()
 
         if let newUser = newState.user {

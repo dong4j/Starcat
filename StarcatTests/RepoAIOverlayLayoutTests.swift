@@ -67,6 +67,32 @@ struct RepoAIOverlayLayoutTests {
             availableWidth: 320, preferredWidth: 480, horizontalDrag: 0
         ) == 320)
     }
+
+    @Test("星标详情默认半窗，拖到边缘时仍露出图谱")
+    func resizesStarHistoryDrawerFromLeadingEdge() {
+        #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
+            windowWidth: 1200, preferredWidth: nil, horizontalDrag: 0
+        ) == 600)
+        #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
+            windowWidth: 1200, preferredWidth: 600, horizontalDrag: -80
+        ) == 680)
+        #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
+            windowWidth: 1200, preferredWidth: 600, horizontalDrag: -900
+        ) == 1080)
+        #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
+            windowWidth: 1200, preferredWidth: 600, horizontalDrag: 500
+        ) == 480)
+    }
+
+    @Test("窗口收窄时从实际显示的详情宽度起拖")
+    func clampsStarHistoryDrawerToCurrentWindow() {
+        #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
+            windowWidth: 800, preferredWidth: 900, horizontalDrag: 40
+        ) == 640)
+        #expect(RepoDetailOverlayLayout.starHistoryDrawerWidth(
+            windowWidth: 550, preferredWidth: nil, horizontalDrag: 0
+        ) == 430)
+    }
 }
 
 @Suite("推荐标签行底色")

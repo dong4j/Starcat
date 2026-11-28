@@ -2,6 +2,7 @@
 import ForceGraph from 'force-graph';
 import { forceCollide } from 'd3-force-3d';
 import { ProgressiveReveal, compareIDs } from './progressive-reveal.mjs';
+import { StarHistoryPlayback, starHistoryAspect, starHistoryRootRadius } from './star-history.mjs';
 
 const container = document.getElementById('graph');
 let relation = 'following', kind = 'follow';
@@ -35,11 +36,19 @@ const avatarPulses = new Set(), pulsedAvatars = new Set();
 const avatarBudget = 512;
 let viewportBounds = null, nextAvatarTrim = 0;
 const isTagGraph = () => kind === 'tags';
+const isStarHistory = () => kind === 'stars';
+let starHistory = null, starCameraZoom = 0, automaticStarCamera = true;
+const starRippleDuration = 720, starRippleInterval = 3_000;
+let starRipple = null, lastStarRippleAt = -Infinity, selectedStarID = null;
+const starHoverDuration = 150;
+const starHoverTransitions = new Map();
+let hoveredStarID = null;
 const endpoint = value => typeof value === 'object' ? value.id : value;
 const edgeKey = (a, b) => `${a}:${b}`;
 // Degree describes only the loaded presentation graph. Logarithmic scaling keeps
 // a high-degree hub readable without allowing it to cover the surrounding graph.
 const radius = node => node.radius ?? 10;
+const starAnchorRadius = (node, scale) => Math.min(radius(node), 18 / scale);
 const isPath = link => pathEdges.has(edgeKey(endpoint(link.source), endpoint(link.target)));
 const isAdjacent = link => selected != null &&
   (endpoint(link.source) === selected || endpoint(link.target) === selected);
@@ -299,25 +308,63 @@ function avatarPulse(node, resource) {
   return 1 + 0.18 * (1 - (1 - phase) ** 3);
 }
 
+function starHoverProgress(id, now) {
+  const transition = starHoverTransitions.get(id);
+  if (!transition) return hoveredStarID === id ? 1 : 0;
+  const progress = Math.min(1, (now - transition.startedAt) / starHoverDuration);
+  const eased = 1 - (1 - progress) ** 3;
+  return transition.from + (transition.to - transition.from) * eased;
+}
+
+/** 悬停只改变画出来的头像。快速扫过或折返时，从节点当前大小继续过渡。 */
+function hoverStar(node) {
+  if (!isStarHistory()) return;
+  const next = node && node.id !== root && reveal.visible.has(node.id) ? node.id : null;
+  if (next === hoveredStarID) return;
+  if (!reduceMotion) {
+    const now = performance.now();
+    for (const [id, to] of [[hoveredStarID, 0], [next, 1]]) {
+      if (id === null) continue;
+      const from = starHoverProgress(id, now);
+      if (from !== to) starHoverTransitions.set(id, { from, to, startedAt: now });
+      else starHoverTransitions.delete(id);
+    }
+  }
+  hoveredStarID = next;
+  graph.nodeCanvasObject(drawNode);
+  // ForceGraph 在自身绘制回调中报告悬停，这里只安排尺寸动画，避免递归启动画布。
+  if (animationFrame === null && starHoverTransitions.size > 0) {
+    animationFrame = requestAnimationFrame(animate);
+  }
+}
+
 /** Avatars keep graph-space geometry; picking additionally guarantees a small screen-space target. */
 function drawNode(node, ctx, scale) {
+  const stars = isStarHistory();
   const anchor = node.id === reveal.root;
-  // Both roots get their real image first. The app icon is bundled locally.
-  if (anchor && avatar(node).probing) return;
+  // Star replay can paint the signed-in user's initial while their avatar loads.
+  if (anchor && !stars && avatar(node).probing) return;
   if (!avatarOnscreen(node)) return;
-  const progress = reduceMotion || (anchor && isTagGraph()) ? 1 : reveal.progress(node.id, performance.now());
-  if (isTagGraph() && progress === 0) return;
+  const now = performance.now();
+  const progress = reduceMotion || (anchor && kind !== 'follow') ? 1 : reveal.progress(node.id, now);
+  if (kind !== 'follow' && progress === 0) return;
   if (anchor) firstNodePainted = true;
   // A short ease-out-back gives a readable pop without a perpetual spring simulation.
   const overshoot = progress - 1;
   const pop = progress === 0 ? 0 : 1 + 2.70158 * overshoot ** 3 + 1.70158 * overshoot ** 2;
-  let r = radius(node) * Math.max(0.01, pop);
-  const emphasized = anchor || node.id === selected ||
+  let r = anchor && stars ? starAnchorRadius(node, scale) : radius(node) * Math.max(0.01, pop);
+  const arrivingStar = stars && !anchor && progress < 1;
+  const selectedStar = stars && node.id === selectedStarID;
+  const hover = stars && !reduceMotion ? starHoverProgress(node.id, now) : 0;
+  const hoveredStar = stars && (node.id === hoveredStarID || hover > 0);
+  if (selectedStar) r = Math.max(r, 6 / scale);
+  r *= 1 + hover * 0.12;
+  const emphasized = anchor || selectedStar || hoveredStar || node.id === selected ||
     highlightedNodes.has(node.id) || adjacentNodes.has(node.id);
   ctx.save();
   const opacity = (!selected || emphasized ? 1 : 0.3) * Math.min(1, progress * 3);
   ctx.globalAlpha = opacity;
-  if (r * scale < 3 && !emphasized) {
+  if (r * scale < (stars ? 2 : 3) && !emphasized && !arrivingStar) {
     ctx.beginPath();
     ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
     ctx.fillStyle = dark ? '#92a5b8' : '#687f96';
@@ -326,7 +373,7 @@ function drawNode(node, ctx, scale) {
     const resource = avatar(node);
     r *= avatarPulse(node, resource);
     const fade = !resource.loaded || reduceMotion ? 1 :
-      Math.min(1, Math.max(0, (performance.now() - resource.loadedAt) / 280));
+      Math.min(1, Math.max(0, (now - resource.loadedAt) / 280));
     // Keep the letter beneath the fading image, so a late download never flashes
     // an empty circle. The node's selection/reveal opacity still applies to both.
     if (fade < 1) ctx.drawImage(resource.placeholder, node.x - r, node.y - r, r * 2, r * 2);
@@ -336,15 +383,16 @@ function drawNode(node, ctx, scale) {
     ctx.restore();
     ctx.beginPath();
     ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
-    ctx.strokeStyle = emphasized ? (dark ? '#64d8c6' : '#168f83') : (dark ? '#8b99a8' : '#ffffff');
-    ctx.lineWidth = (emphasized ? 2 : 1) / scale;
+    ctx.strokeStyle = selectedStar || hoveredStar || arrivingStar ? (dark ? '#0a84ff' : '#007aff') :
+      emphasized ? (dark ? '#64d8c6' : '#168f83') : (dark ? '#8b99a8' : '#ffffff');
+    ctx.lineWidth = (emphasized ? 2 : stars && !arrivingStar ? 0.5 : 1) / scale;
     ctx.stroke();
   }
   if (isTagGraph()) {
     if (anchor || node.id === selected || node.kind === 'tag') {
       tagCaptions.push({ node, y: node.y + r + 5 / scale, opacity, anchor });
     }
-  } else if (anchor || node.id === selected) {
+  } else if (kind === 'follow' && (anchor || node.id === selected)) {
     ctx.font = `500 ${12 / scale}px -apple-system, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -383,13 +431,14 @@ const graph = new ForceGraph(container)
   .nodePointerAreaPaint((node, color, ctx, scale = 1) => {
     ctx.fillStyle = color;
     ctx.beginPath();
-    const hitRadius = Math.max(radius(node), 6 / scale);
+    const hitRadius = isStarHistory() && node.id === root ? starAnchorRadius(node, scale) :
+      Math.max(radius(node), 6 / scale);
     ctx.arc(node.x, node.y, hitRadius, 0, Math.PI * 2);
     ctx.fill();
   })
   .nodeLabel(node => {
     const label = document.createElement('span');
-    label.textContent = isTagGraph() ? node.name : `${node.name} (@${node.login})`;
+    label.textContent = kind !== 'follow' ? node.name : `${node.name} (@${node.login})`;
     return label;
   })
   .linkWidth(link => isPath(link) ? 1.25 : isAdjacent(link) ? 0.8 : selected ? 0.3 : 0.6)
@@ -418,15 +467,16 @@ const graph = new ForceGraph(container)
     if (!presented && hasAppearance && firstNodePainted && session) {
       presented = true;
       post('presented');
-      if (isTagGraph()) syncAnimation();
+      if (kind !== 'follow') syncAnimation();
     }
   })
   .onNodeClick(node => { if (performance.now() - lastDrag > 250) selectNode(node.id); })
+  .onNodeHover(hoverStar)
   .onBackgroundClick(() => selectNode(null))
   // Fine edges occupy much of a dense canvas. The library dispatches link hits
   // separately from background hits; both mean deselect in this product.
   .onLinkClick(() => selectNode(null))
-  .onLinkHover(link => { if (!isTagGraph()) { hoveredLink = link; redrawSelection(); } })
+  .onLinkHover(link => { if (kind === 'follow') { hoveredLink = link; redrawSelection(); } })
   .onNodeDrag(() => { lastDrag = performance.now(); })
   .onNodeDragEnd(node => {
     lastDrag = performance.now();
@@ -434,11 +484,10 @@ const graph = new ForceGraph(container)
     node.fy = node.id === reveal.root ? 0 : node.y;
   })
   .onZoomEnd(({ x, y, k }) => {
-    if (!isTagGraph()) post('viewport', { value: [x, y, k] });
+    if (kind === 'follow') post('viewport', { value: [x, y, k] });
   });
 
-// Keep the existing post-node compositing order, but do not let an animated
-// path invalidate thousands of static avatars/edges or the library's picking layer.
+// Composite motion above the graph without repainting avatars or the picking canvas.
 const flowCanvas = document.createElement('canvas');
 flowCanvas.width = flowCanvas.height = 0;
 Object.assign(flowCanvas.style, { position: 'absolute', left: '0', top: '0',
@@ -449,10 +498,12 @@ container.appendChild(flowCanvas);
 /** Mirror the library's graph-to-screen transform, including Retina backing size.
  * Resize only when necessary: assigning canvas dimensions also clears its state.
  */
-function drawFlowOverlay(scale = graph.zoom()) {
-  if (reduceMotion || destroyed ||
-      (selectedPath.length < 2 && !(outgoingPath.length > 1 && performance.now() - pathChangedAt < 180))) {
-    // No flow needs a backing store once deselection has finished fading.
+function drawFlowOverlay(scale = graph.zoom(), now = performance.now()) {
+  const rippleProgress = starRipple ? (now - starRipple.startedAt) / starRippleDuration : 1;
+  const showsRipple = rippleProgress < 1 && active && !document.hidden;
+  const showsPath = selectedPath.length > 1 || (outgoingPath.length > 1 && now - pathChangedAt < 180);
+  if (reduceMotion || destroyed || (!showsRipple && !showsPath)) {
+    // Settled effects release the backing pixels until the next interaction.
     if (flowCanvas.width) flowCanvas.width = flowCanvas.height = 0;
     return;
   }
@@ -467,13 +518,42 @@ function drawFlowOverlay(scale = graph.zoom()) {
   ctx.clearRect(0, 0, width, height);
   const origin = graph.graph2ScreenCoords(0, 0);
   ctx.setTransform(ratio * scale, 0, 0, ratio * scale, ratio * origin.x, ratio * origin.y);
-  drawPathFlow(ctx, scale);
+  if (showsRipple) drawStarRipple(ctx, scale, starRipple.extent, rippleProgress);
+  else drawPathFlow(ctx, scale);
+}
+
+/** 用与星标排布相同的椭圆比例扫过头像，只画一条透明光带，不重绘节点。 */
+function drawStarRipple(ctx, scale, extent, progress) {
+  const radius = extent * progress;
+  const halfWidth = Math.max(12 / scale, extent * 0.12);
+  const outer = radius + halfWidth;
+  const strength = (dark ? 0.28 : 0.5) * Math.min(1, progress * 8) * (1 - progress) ** 0.75;
+  const tint = dark ? '202, 228, 255' : '255, 255, 255';
+  ctx.save();
+  ctx.scale(starHistoryAspect, 1);
+  const band = ctx.createRadialGradient(0, 0, Math.max(0, radius - halfWidth), 0, 0, outer);
+  band.addColorStop(0, `rgba(${tint}, 0)`);
+  band.addColorStop(0.35, `rgba(${tint}, ${strength * 0.25})`);
+  band.addColorStop(0.62, `rgba(${tint}, ${strength})`);
+  band.addColorStop(1, `rgba(${tint}, 0)`);
+  ctx.fillStyle = band;
+  ctx.fillRect(-outer, -outer, outer * 2, outer * 2);
+  ctx.restore();
 }
 
 /** Give immediate visual feedback before Swift's next update pass. The native side still
  * owns loading and receives selection even if the card is already showing this user.
  */
 function selectNode(id) {
+  if (isStarHistory()) {
+    if (id !== null && (id === root || !reveal.visible.has(id))) return;
+    if (selectedStarID !== id) {
+      selectedStarID = id;
+      graph.nodeCanvasObject(drawNode);
+    }
+    post('select', { id });
+    return;
+  }
   prioritizeAvatar(id);
   if (selected === id) {
     post('select', { id });
@@ -659,10 +739,21 @@ function preserveView() {
 
 function syncAnimation() {
   const running = active && !document.hidden;
-  // The first tag must enter after the logo has actually painted, even if its
-  // local PNG decoding took longer than the usual first reveal interval.
-  const canReveal = !isTagGraph() || presented;
-  reveal.setRunning(running && canReveal, performance.now());
+  // Tags and stars start only after the shared canvas has painted its center.
+  const canReveal = kind === 'follow' || presented;
+  const now = performance.now();
+  reveal.setRunning(running && canReveal, now);
+  starHistory?.setRunning(running && canReveal, now);
+  if (starRipple && (!running || reduceMotion || now - starRipple.startedAt >= starRippleDuration)) {
+    starRipple = null;
+    drawFlowOverlay();
+  }
+  if (!running || reduceMotion) {
+    const needsRedraw = starHoverTransitions.size > 0 || (!running && hoveredStarID !== null);
+    starHoverTransitions.clear();
+    if (!running) hoveredStarID = null;
+    if (needsRedraw) graph.nodeCanvasObject(drawNode);
+  }
   if (running) graph.resumeAnimation();
   else graph.pauseAnimation();
   for (const resource of avatarFades) {
@@ -676,7 +767,8 @@ function syncAnimation() {
   }
   if (destroyed || !running || reduceMotion ||
       (selectedPath.length < 2 && !(outgoingPath.length > 1 && performance.now() - pathChangedAt < 180) &&
-        !(canReveal && reveal.animating) && !avatarFades.size && !avatarPulses.size)) {
+        !(canReveal && (reveal.animating || starHistory?.playing)) && !starRipple &&
+        !avatarFades.size && !avatarPulses.size && !starHoverTransitions.size)) {
     if (animationFrame !== null) cancelAnimationFrame(animationFrame);
     animationFrame = null;
   } else if (animationFrame === null) animationFrame = requestAnimationFrame(animate);
@@ -685,10 +777,23 @@ function syncAnimation() {
 /** Invalidate at most 30 frames/sec; no extra pump survives deselection, backgrounding or teardown. */
 function animate() {
   animationFrame = null;
-  if (performance.now() - lastAnimationDraw >= 32) {
-    lastAnimationDraw = performance.now();
-    const needsBaseFrame = reveal.animating || avatarFades.size > 0 || avatarPulses.size > 0;
-    if (reveal.advance(performance.now())) applyVisibleGraph();
+  const now = performance.now();
+  if (now - lastAnimationDraw >= 32) {
+    lastAnimationDraw = now;
+    const needsBaseFrame = reveal.animating || avatarFades.size > 0 || avatarPulses.size > 0 ||
+      starHoverTransitions.size > 0;
+    for (const [id, transition] of starHoverTransitions) {
+      if (now - transition.startedAt >= starHoverDuration) starHoverTransitions.delete(id);
+    }
+    if (starHistory) {
+      reveal.prune(now);
+      const previousCount = starHistory.count;
+      if (starHistory.advance(now)) {
+        if (starHistory.count !== previousCount) showStarHistory(previousCount, now);
+        reportStarHistory();
+      }
+      if (needsBaseFrame) graph.nodeCanvasObject(drawNode);
+    } else if (reveal.advance(now)) applyVisibleGraph();
     else if (needsBaseFrame) graph.nodeCanvasObject(drawNode);
     drawFlowOverlay();
   }
@@ -772,6 +877,84 @@ function reportProgress() {
   }
 }
 
+/** 星标位置只装载一次。播放改变可见前缀，复用画布的命中、头像缓存和入场曲线。 */
+function updateStarHistory(payload) {
+  if (payload.nodes) {
+    const anchor = payload.nodes.find(node => node.id === root);
+    if (!anchor) return;
+    Object.assign(anchor, { x: 0, y: 0, fx: 0, fy: 0, radius: starHistoryRootRadius });
+    starHistory = new StarHistoryPlayback(payload.nodes.filter(node => node.id !== root));
+    for (const node of payload.nodes) nodes.set(node.id, node);
+    reveal.root = root;
+    reveal.visible.add(root);
+    avatar(anchor);
+    // 少量起始连线让早期入场围绕中心，后续由头像密度表达积累。
+    const spokes = starHistory.entries.slice(0, 24).map(node => ({ source: root, target: node.id }));
+    graph.cooldownTicks(0).enableNodeDrag(false)
+      .nodeVisibility(starNodeVisible)
+      .linkVisibility(link => reveal.visible.has(endpoint(link.target)))
+      .linkColor(() => dark ? '#ffffff12' : '#00000012')
+      .zoom(0.9, 0).centerAt(0, 0, 0)
+      .graphData({ nodes: payload.nodes, links: spokes });
+  }
+  if (!starHistory) return;
+  const seek = payload.starSeek;
+  if (seek) {
+    selectedStarID = null;
+    hoveredStarID = null;
+    starHoverTransitions.clear();
+    starRipple = null;
+    drawFlowOverlay();
+    starHistory.seek(seek.fraction, seek.revision);
+    showStarHistory(null, performance.now());
+    reportStarHistory();
+  } else if (reduceMotion && starHistory.playing) {
+    starHistory.seek(1);
+    showStarHistory(null, performance.now());
+    reportStarHistory();
+  } else if (payload.nodes) {
+    fitStarHistory(0);
+    reportStarHistory();
+  }
+  if ('reduceMotion' in payload && hoveredStarID !== null) graph.nodeCanvasObject(drawNode);
+  syncAnimation();
+}
+
+const starNodeVisible = node => reveal.visible.has(node.id);
+
+/** 精确跳转重建可见集合，顺播只追加本批并沿用现有的 ease-out-back 入场。 */
+function showStarHistory(previousCount, now) {
+  const { count, entries } = starHistory;
+  if (previousCount === null) {
+    reveal.visible = new Set([root, ...entries.slice(0, count).map(node => node.id)]);
+    reveal.births.clear();
+  } else {
+    reveal.show(entries.slice(previousCount, count).map(node => node.id), now);
+    reveal.takeAdded();
+    for (const node of entries.slice(count, count + 12)) avatar(node);
+    // 从上次起波时间判断间隔，光带消退后仍留出一段静止时间。
+    if (!reduceMotion && now - lastStarRippleAt >= starRippleInterval) {
+      lastStarRippleAt = now;
+      starRipple = { startedAt: now, extent: starHistory.extent };
+    }
+  }
+  graph.nodeVisibility(starNodeVisible).nodeCanvasObject(drawNode);
+  fitStarHistory(previousCount === null ? 0 : 220);
+}
+
+function fitStarHistory(duration) {
+  if (!starHistory || !automaticStarCamera) return;
+  const zoom = starHistory.zoom(innerWidth, innerHeight);
+  if (duration && Math.abs(zoom - starCameraZoom) < starCameraZoom * 0.05) return;
+  starCameraZoom = zoom;
+  graph.zoom(zoom, duration);
+}
+
+function reportStarHistory() {
+  const { fraction, count, seekRevision } = starHistory;
+  post('starHistory', { fraction, count, seekRevision });
+}
+
 /** Apply ordered native batches and retain node identities across expansion and metadata changes. */
 function update(payload) {
   if (destroyed || payload.sequence <= lastSequence) return;
@@ -793,8 +976,13 @@ function update(payload) {
   }
   if ('reduceMotion' in payload) {
     reduceMotion = payload.reduceMotion;
-    graph.cooldownTicks(reduceMotion ? 0 : 120);
+    graph.cooldownTicks(reduceMotion || isStarHistory() ? 0 : 120);
     if (reduceMotion) reveal.finish();
+  }
+  if (isStarHistory()) {
+    if ('active' in payload) active = payload.active;
+    updateStarHistory(payload);
+    return;
   }
   const oldSelection = selected;
   if ('selectionRevision' in payload) selectionRevision = payload.selectionRevision;
@@ -911,11 +1099,15 @@ function update(payload) {
 
 // A real gesture takes precedence over a viewport captured before that gesture.
 // Library zoom callbacks also fire for automatic transforms, so use DOM input here.
-const touchViewport = () => { pendingView = null; };
+const touchViewport = () => {
+  pendingView = null;
+  if (isStarHistory()) automaticStarCamera = false;
+};
 container.addEventListener('pointerdown', touchViewport);
 container.addEventListener('wheel', touchViewport, { passive: true });
 const resize = new ResizeObserver(() => {
   graph.width(innerWidth).height(innerHeight);
+  fitStarHistory(0);
 });
 resize.observe(container);
 document.addEventListener('visibilitychange', syncAnimation);
@@ -925,6 +1117,9 @@ window.followGraph = {
   update,
   destroy() {
     destroyed = true;
+    starHistory = null;
+    starRipple = null;
+    starHoverTransitions.clear();
     reveal.clear();
     placed.clear();
     tagCaptions.length = 0;

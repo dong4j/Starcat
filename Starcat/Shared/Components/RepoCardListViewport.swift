@@ -144,7 +144,8 @@ private final class RepoCardViewport: NSObject {
         }
 
         if !sameQuery {
-            revealQuery = saved == nil && !prioritizesExplicitScroll ? next.query : nil
+            // 回切仍由 pending 恢复行位置，入场只偏移卡片绘制，不影响锚点测量。
+            revealQuery = prioritizesExplicitScroll ? nil : next.query
             let alreadyVisible = lastAnchor?.candidates.map(\.id) ?? []
             eligibleRevealIDs = Set(next.ids.prefix(ListRowRevealMetrics.animatedRowLimit)).subtracting(alreadyVisible)
             lastAnchor = saved

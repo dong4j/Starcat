@@ -82,88 +82,95 @@ struct XProjectsAuthorizationSection: View {
 
     private var setupGuide: some View {
         DisclosureGroup(isExpanded: $showsSetup) {
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
                     setupStep(1, "settings.services.xPlatform.guideApp")
                     Text(verbatim: "User authentication settings › Read · Native app")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Link("settings.services.xPlatform.openConsole", destination: Self.developerConsole)
+                        .font(.body)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 Divider()
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     setupStep(2, "settings.services.xPlatform.guideAddresses")
-                    callbackRow
-                    LabeledContent {
-                        Link(destination: Self.website) {
-                            Text(verbatim: Self.website.absoluteString)
-                                .font(.caption.monospaced())
-                        }
-                    } label: {
-                        Text(verbatim: "Website URL")
-                    }
+                    addressRow(
+                        label: "Callback URI",
+                        value: XProjectsOfficialAPI.callback.absoluteString,
+                        tooltip: "settings.services.xPlatform.copyCallback"
+                    )
+                    addressRow(
+                        label: "Website URL",
+                        value: Self.website.absoluteString,
+                        tooltip: "settings.services.xPlatform.copyWebsite"
+                    )
                 }
                 Divider()
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     setupStep(3, "settings.services.xPlatform.guideClientID")
                     Text(verbatim: "Keys & Tokens › OAuth 2.0 Client ID")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
         } label: {
             Text("settings.services.xPlatform.setupTitle")
+                .font(.body)
+                .foregroundStyle(.primary)
         }
         .disclosureGroupStyle(SettingsDisclosureGroupStyle(accessibilityLabel: Text("settings.services.xPlatform.setupTitle")))
     }
 
-    private var callbackRow: some View {
-        let address = XProjectsOfficialAPI.callback.absoluteString
-        return LabeledContent {
-            HStack(spacing: 6) {
-                Text(verbatim: address)
-                    .font(.caption.monospaced())
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                    .help(Text(verbatim: address))
-                CopyFeedbackButton(providesContent: { address },
-                                   tooltip: "settings.services.xPlatform.copyCallback") { didCopy in
-                    Image(systemName: didCopy ? "checkmark.circle.fill" : "doc.on.doc")
-                        .font(SettingsIconMetrics.standardGlyph)
-                        .foregroundStyle(didCopy ? Color.green : Color.secondary)
-                        .frame(width: SettingsIconMetrics.actionFrameSize, height: SettingsIconMetrics.actionFrameSize)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(Text("settings.services.xPlatform.copyCallback"))
-            }
-        } label: {
-            Text(verbatim: "Callback URI")
-        }
-    }
-
+    /// 步骤标题与行 Label 同为 body；下面的路径说明才用 caption。
     private func setupStep(_ number: Int, _ key: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(verbatim: "\(number).")
             Text(key).fixedSize(horizontal: false, vertical: true)
         }
-        .fontWeight(.semibold)
+        .font(.body.weight(.semibold))
         .foregroundStyle(.primary)
     }
 
-    private var clientIDField: some View {
-        SettingsConnectionFieldRow(title: "settings.services.xPlatform.clientID") {
-            TextField("settings.services.xPlatform.clientID", text: $clientIDDraft)
-                .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-                .font(.caption.monospaced())
-                .onSubmit(connect)
-                .onChange(of: clientIDDraft) { authorization.clearConnectionError() }
-                .disabled(!authorization.canConnect)
-        } trailing: {
-            EmptyView()
+    private func addressRow(label: String, value: String, tooltip: LocalizedStringKey) -> some View {
+        LabeledContent {
+            HStack(spacing: 8) {
+                Text(verbatim: value)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .help(Text(verbatim: value))
+                copyButton(value, tooltip: tooltip)
+            }
+        } label: {
+            Text(verbatim: label)
+                .font(.body)
+                .foregroundStyle(.primary)
         }
+    }
+
+    /// 地址行是 12pt 技术值。15pt / 28pt 会把这一行撑得比步骤标题还高，
+    /// 所以跟分组图标同一档：13pt 字形、20pt 命中框（设置页规范 §3 / §9）。
+    private func copyButton(_ value: String, tooltip: LocalizedStringKey) -> some View {
+        CopyFeedbackButton(providesContent: { value }, tooltip: tooltip) { didCopy in
+            Image(systemName: didCopy ? "checkmark.circle.fill" : "doc.on.doc")
+                .font(SettingsIconMetrics.smallGlyph)
+                .foregroundStyle(didCopy ? Color.green : .secondary)
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(Text(tooltip))
+    }
+
+    private var clientIDField: some View {
+        SettingsAPIKeyField(title: "settings.services.xPlatform.clientID", text: $clientIDDraft)
+            .onSubmit(connect)
+            .onChange(of: clientIDDraft) { authorization.clearConnectionError() }
+            .disabled(!authorization.canConnect)
     }
 
     private var status: some View {

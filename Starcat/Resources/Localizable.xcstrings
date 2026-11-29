@@ -712075,6 +712075,28 @@
         "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "複製回呼位址" } }
       }
     },
+    "settings.services.xPlatform.copyWebsite" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Website-Adresse kopieren" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copy website address" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Copiar la dirección del sitio" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Copier l’adresse du site" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Salin alamat situs" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Copia l’indirizzo del sito" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Webサイトのアドレスをコピー" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "웹사이트 주소 복사" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Websiteadres kopiëren" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kopiuj adres witryny" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Copiar o endereço do site" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Скопировать адрес сайта" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Web sitesi adresini kopyala" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Копіювати адресу сайту" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Sao chép địa chỉ trang web" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "复制网站地址" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "複製網站位址" } }
+      }
+    },
     "settings.services.xPlatform.setupClientID" : {
       "extractionState" : "manual",
       "localizations" : {

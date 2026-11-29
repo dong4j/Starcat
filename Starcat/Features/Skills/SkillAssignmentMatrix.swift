@@ -48,7 +48,7 @@ struct SkillAssignmentMatrix: View {
                 }
             }
             Divider()
-            SkillWorkspaceBar {
+            SkillWorkspaceBar(status: true) {
                 Text("skills.batch.notice").font(interfaceScale.font(.caption))
                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
                 Spacer()

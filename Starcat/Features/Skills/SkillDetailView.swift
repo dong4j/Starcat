@@ -147,16 +147,17 @@ struct SkillDetailView: View {
                     .menuStyle(.borderlessButton).fixedSize()
                 }
             }
-            Menu {
-                Button(LocalizedStringKey(chrome.isPinned ? "workspace.chrome.unpin" : "workspace.chrome.pin")) {
-                    chrome.isPinned.toggle()
-                }
+            Button {
+                chrome.isPinned.toggle()
             } label: {
-                Label(LocalizedStringKey(chrome.isPinned ? "workspace.chrome.unpin" : "workspace.chrome.pin"),
-                      systemImage: chrome.isPinned ? "pin.fill" : "pin")
-                    .labelStyle(.iconOnly).frame(width: 20, height: 28)
+                Image(systemName: chrome.isPinned ? "pin.circle.fill" : "pin.circle")
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
             }
-            .menuStyle(.borderlessButton).fixedSize()
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .foregroundStyle(chrome.isPinned ? Color.accentColor : .secondary)
+            .help(LocalizedStringKey(chrome.isPinned ? "workspace.chrome.unpin" : "workspace.chrome.pin"))
             SkillBarButton(title: "workspace.chrome.hideRight", symbol: "sidebar.right") {
                 WorkspaceColumnVisibility.toggleRight(in: chrome, reduceMotion: reduceMotion)
             }
@@ -164,17 +165,13 @@ struct SkillDetailView: View {
     }
 
     private func footer(_ item: SkillLibraryItem) -> some View {
-        SkillWorkspaceBar {
+        SkillWorkspaceBar(status: true) {
             if selectedTab == .versions {
-                Text(LocalizedStringKey(item.updateState.titleKey))
-                    .font(interfaceScale.font(.caption)).foregroundStyle(.secondary).lineLimit(1)
+                footerStatus(Text(LocalizedStringKey(item.updateState.titleKey)))
             } else if selectedTab == .assignments {
-                Text("skills.detail.visibility.unverified")
-                    .font(interfaceScale.font(.caption)).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.tail)
+                footerStatus(Text("skills.detail.visibility.unverified"))
             } else if selectedTab == .files {
-                Text(verbatim: viewModel.selectedFiles[item.id] ?? "SKILL.md")
-                    .font(interfaceScale.font(.caption)).foregroundStyle(.secondary).lineLimit(1)
+                footerStatus(Text(verbatim: viewModel.selectedFiles[item.id] ?? "SKILL.md"))
             }
             Spacer(minLength: 8)
             if selectedTab != .versions, let dependencies, dependencies.distributionGate.isAvailable(.externalToolBridge) {
@@ -216,6 +213,15 @@ struct SkillDetailView: View {
         }
     }
 
+    /// 与左栏「本机扫描」同一套主要文案：单行，栏变窄时尾部截断。
+    private func footerStatus(_ text: Text) -> some View {
+        text
+            .font(interfaceScale.font(.bodyEmphasis))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .layoutPriority(-1)
+    }
+
     private var selectedTab: SkillDetailTab {
         if let chosenTab = viewModel.chosenTab { return chosenTab }
         if (viewModel.placementEntryID != nil && viewModel.selectedItem?.id == viewModel.placementEntryID)
@@ -254,7 +260,7 @@ struct SkillDetailView: View {
                 .padding(.horizontal, 26)
             }
             Divider()
-            SkillWorkspaceBar {
+            SkillWorkspaceBar(status: true) {
                 Spacer()
                 Button("skills.batch.title") {
                     viewModel.batch = .assignment(selected.map(\.id), viewModel.currentTargetIDs)

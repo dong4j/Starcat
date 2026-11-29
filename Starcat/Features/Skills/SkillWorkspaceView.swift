@@ -45,9 +45,13 @@ struct SkillWorkspaceView: View {
                             columnWidths.scheduleLeftWidthPersistence(width, isCollapsed: chromeState.isLeftColumnCollapsed)
                         }
                 }
-                .frame(minWidth: columnWidths.layout.left.minimum,
-                       idealWidth: columnWidths.leftColumnWidthForPresentation,
-                       maxWidth: columnWidths.layout.left.maximum)
+                .frame(
+                    minWidth: columnWidths.layout.left.minimum,
+                    idealWidth: columnWidths.leftColumnWidthForPresentation,
+                    maxWidth: columnWidths.layout.left.maximum,
+                    minHeight: 0,
+                    maxHeight: .infinity
+                )
                 .background(SkillColumnWidthRestorer(preferredWidth: columnWidths.leftColumnWidthForPresentation, isSidebar: true))
                 .ignoresSafeArea(.container, edges: .top)
             }
@@ -58,7 +62,15 @@ struct SkillWorkspaceView: View {
                         .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                         .clipped()
                 }
-                .frame(minWidth: 274, idealWidth: 364, maxWidth: .infinity, maxHeight: .infinity)
+                // 有限 maxWidth 会让目录把自己的内容高度报成窗口下限。
+                // 高度仍由窗口决定，避免把已声明的最小高度再垫上标题栏。
+                .frame(
+                    minWidth: SkillWorkspaceWindowMetrics.list.minimum,
+                    idealWidth: SkillWorkspaceWindowMetrics.list.ideal,
+                    maxWidth: SkillWorkspaceWindowMetrics.list.maximum,
+                    minHeight: 0,
+                    maxHeight: .infinity
+                )
                 .ignoresSafeArea(.container, edges: .top)
 
                 if chromeState.isRightColumnPresented || viewModel.batch != nil {
@@ -72,6 +84,7 @@ struct SkillWorkspaceView: View {
                         minWidth: columnWidths.layout.right.minimum,
                         idealWidth: columnWidths.rightColumnWidthForPresentation,
                         maxWidth: columnWidths.layout.right.maximum,
+                        minHeight: 0,
                         maxHeight: .infinity
                     )
                     .background {
@@ -298,24 +311,17 @@ private struct SkillLibrarySidebar: View {
             }
             Divider()
             Button { page = .scan } label: {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(spacing: 10) {
                     Image(systemName: "viewfinder").frame(width: 18).foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("skills.workspace.scan.title").font(interfaceScale.font(.bodyEmphasis))
-                        HStack(spacing: 4) {
-                            if viewModel.loadState.message != nil {
-                                Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
-                                Text("skills.workspace.filter.attention")
-                            } else {
-                                Text(viewModel.scanRoots.count, format: .number.locale(locale))
-                                Text("repo.files.tab.folders")
-                            }
-                        }
-                        .font(interfaceScale.font(.captionSmall)).foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                    Text("skills.workspace.scan.title")
+                        .font(interfaceScale.font(.bodyEmphasis))
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    Spacer(minLength: 8)
+                    scanStatus
                 }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 13)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, minHeight: SkillWorkspaceBarMetrics.statusHeight, alignment: .leading)
                 .contentShape(Rectangle())
                 .listRowSurface(isSelected: page == .scan, selectionNamespace: selectionSpace)
             }
@@ -324,6 +330,23 @@ private struct SkillLibrarySidebar: View {
             .disabled(viewModel.scanRoots.isEmpty)
         }
         .background(SkillWorkspaceSurface.sidebar)
+    }
+
+    /// 和「本机扫描」同一行，宽度让给标题；栏变窄时截断，不换到下一行。
+    private var scanStatus: some View {
+        HStack(spacing: 4) {
+            if viewModel.loadState.message != nil {
+                Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+                Text("skills.workspace.filter.attention")
+            } else {
+                Text(viewModel.scanRoots.count, format: .number.locale(locale))
+                Text("repo.files.tab.folders")
+            }
+        }
+        .font(interfaceScale.font(.bodyEmphasis))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .truncationMode(.tail)
     }
 
     private func sectionTitle(_ title: LocalizedStringKey) -> some View {
@@ -380,6 +403,7 @@ private struct SkillLibraryList: View {
     @State private var updateMessage: String?
     @State private var evaluationTask: SkillEvaluationPanelTaskLink?
     @State private var hasNarrowHeader = false
+    @State private var isCatalogSearchExpanded = false
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @Namespace private var selectionSpace
 
@@ -405,22 +429,33 @@ private struct SkillLibraryList: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 10) {
-                RepoWorkspaceSearchField(placeholder: "repo.skills.search", text: $viewModel.searchText)
-                if viewModel.currentAgent != nil {
-                    Picker("skills.assignment.title", selection: $viewModel.agentCoverage) {
-                        ForEach([SkillAgentCoverage.covered, .available, .attention]) { status in
-                            Text(LocalizedStringKey(status.titleKey)).tag(status)
+                // 与主窗口中栏相同：默认只留搜索图标，展开后本行其它控件让位。
+                QuickSearchToolbarContent(
+                    isExpanded: $isCatalogSearchExpanded,
+                    draft: $viewModel.searchText,
+                    committedQuery: viewModel.searchText,
+                    placeholder: "repo.skills.search",
+                    onSubmit: { _ in },
+                    onClear: { viewModel.searchText = "" }
+                ) {
+                    if viewModel.currentAgent != nil {
+                        Picker("skills.assignment.title", selection: $viewModel.agentCoverage) {
+                            ForEach([SkillAgentCoverage.covered, .available, .attention]) { status in
+                                Text(LocalizedStringKey(status.titleKey)).tag(status)
+                            }
                         }
-                    }
-                    .pickerStyle(.segmented).labelsHidden()
-                } else {
-                    HStack {
+                        .pickerStyle(.segmented).labelsHidden()
+                        .frame(maxWidth: .infinity)
+                    } else {
                         filters
-                        Spacer()
-                        Text("awesome.sort.name").font(interfaceScale.font(.caption)).foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Text("awesome.sort.name")
+                            .font(interfaceScale.font(.caption))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                 }
-                if viewModel.navigation == .library(.updates) {
+                if viewModel.navigation == .library(.updates), !isCatalogSearchExpanded {
                     HStack {
                         Button("skills.update.check") {
                             guard let service = viewModel.libraryEnvironment?.updates else { return }
@@ -494,7 +529,7 @@ private struct SkillLibraryList: View {
                 .stableDetailTransition(value: viewModel.navigation)
             }
             Divider()
-            SkillWorkspaceBar {
+            SkillWorkspaceBar(status: true) {
                 HStack(spacing: 4) {
                     Text(viewModel.visibleItems.count, format: .number.locale(locale))
                     Text(verbatim: "Skill")

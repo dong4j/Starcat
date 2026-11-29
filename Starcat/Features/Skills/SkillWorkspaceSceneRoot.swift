@@ -9,18 +9,26 @@
 import AppKit
 import SwiftUI
 
-/// 中栏是目录列表，右栏是主要阅读区，因此右栏预算大于其他 AI 工作台。
+/// 三栏都有独立拖动范围。中栏默认比旧目录更宽，右栏仍是主要阅读区。
 enum SkillWorkspaceWindowMetrics {
-    static let defaultContentSize = CGSize(width: 1440, height: 860)
+    /// 初次打开与主窗口同一内容尺寸。主窗口默认尺寸改了，这里跟着走。
+    static let defaultContentSize = MainWindowFrameDefaults.defaultSize
     static let minimumContentSize = CGSize(width: 1040, height: 640)
+    /// 目录宽度由左右分隔条共同决定，这里只约束它自己的可拖范围。
+    /// 不另存一份目录宽度，避免和右栏恢复值互相覆盖。
+    static let list = WorkspaceColumnLayout.Column(
+        minimum: 320, ideal: 520, maximum: 960,
+        defaultsKey: "skillWorkspace.catalogWidth"
+    )
     static let columnLayout = WorkspaceColumnLayout(
         left: .init(
-            minimum: 180, ideal: 210, maximum: 280,
+            minimum: 180, ideal: 240, maximum: 420,
             defaultsKey: "skillWorkspace.sidebarWidth"
         ),
         right: .init(
-            minimum: 480, ideal: 864, maximum: 1100,
-            defaultsKey: "skillWorkspace.detailWidth"
+            // 换键后不再沿用旧 ideal 864。已保存的窄目录会把新的默认中栏宽度盖掉。
+            minimum: 480, ideal: 678, maximum: 1100,
+            defaultsKey: "skillWorkspace.detailWidth.v2"
         )
     )
 }

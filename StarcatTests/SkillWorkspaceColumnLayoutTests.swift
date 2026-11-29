@@ -142,8 +142,13 @@ struct SkillWorkspaceColumnLayoutTests {
         if let prototype {
             let split = try #require(contentSplit(in: controller.view))
             let catalogWidth = split.arrangedSubviews[0].frame.width
-            let expectedWidth: CGFloat = prototype == .dark ? 274 : 364
-            #expect(abs(catalogWidth - expectedWidth) < 1, "目录实测 \(catalogWidth)，原型 \(expectedWidth)")
+            let sidebar = prototype == .dark ? CGFloat(0) : widths.initialLeftColumnWidth
+            let rawCatalog = canvas.width - sidebar - CGFloat(detailWidth) - 2
+            let expectedWidth = min(
+                max(rawCatalog, SkillWorkspaceWindowMetrics.list.minimum),
+                SkillWorkspaceWindowMetrics.list.maximum
+            )
+            #expect(abs(catalogWidth - expectedWidth) < 1, "目录实测 \(catalogWidth)，期望 \(expectedWidth)")
             let reading = try #require(readingContent(in: split))
             let topInset = window.frame.height - reading.convert(reading.bounds, to: nil).maxY
             #expect(abs(topInset) < 1, "阅读栏顶栏与窗口顶部间隔 \(topInset) 点")

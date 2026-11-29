@@ -27,15 +27,23 @@ enum SkillWorkspaceSurface {
     }
 }
 
+/// 标题栏需要给交通灯和栏标题留高度；底部状态栏只放一行说明，单独收窄。
+enum SkillWorkspaceBarMetrics {
+    static let titleHeight: CGFloat = 58
+    static let statusHeight: CGFloat = 40
+}
+
 /// 标题栏和底部操作栏不属于滚动正文，三栏各自保持与相邻分栏一致的基线。
 struct SkillWorkspaceBar<Content: View>: View {
     var compact = false
+    /// 底部状态栏。标题栏继续用较高的一行，避免和窗口按钮挤在一起。
+    var status = false
     @ViewBuilder let content: () -> Content
     var body: some View {
         HStack(spacing: compact ? 6 : 12, content: content)
-            .padding(.horizontal, compact ? 10 : 18)
+            .padding(.horizontal, compact ? 10 : (status ? 14 : 18))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: 58)
+            .frame(minHeight: status ? SkillWorkspaceBarMetrics.statusHeight : SkillWorkspaceBarMetrics.titleHeight)
             .background(SkillWorkspaceSurface.bar)
     }
 }

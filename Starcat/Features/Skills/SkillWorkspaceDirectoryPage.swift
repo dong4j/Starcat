@@ -67,7 +67,7 @@ struct SkillWorkspaceDirectoryPage: View {
                 }
             }
             Divider()
-            SkillWorkspaceBar {
+            SkillWorkspaceBar(status: true) {
                 Spacer()
                 Button("skills.evaluation.back", action: close)
             }

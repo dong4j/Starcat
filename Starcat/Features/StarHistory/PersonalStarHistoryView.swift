@@ -446,6 +446,7 @@ private struct PersonalStarHistoryRecentList: View {
     @Binding var hoveredRepoID: String?
     let onLocate: (String) -> Void
 
+    @Environment(\.locale) private var locale
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var scrollPosition = ScrollPosition(idType: String.self, edge: .top)
@@ -475,6 +476,7 @@ private struct PersonalStarHistoryRecentList: View {
                         }
                 }
             }
+            .frame(maxWidth: .infinity)
             .scrollTargetLayout()
         }
         .scrollIndicators(.never)
@@ -507,7 +509,7 @@ private struct PersonalStarHistoryRecentList: View {
         .onChange(of: seekRevision) { scrollPosition.scrollTo(edge: .top) }
         .onChange(of: hoveredID) { hoveredRepoID = hoveredID }
         .onDisappear { hoveredRepoID = nil }
-        .frame(width: 220, height: viewportHeight, alignment: .bottomLeading)
+        .frame(width: 260, height: viewportHeight, alignment: .bottomLeading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, 8)
     }
@@ -538,6 +540,14 @@ private struct PersonalStarHistoryRecentList: View {
                     .font(interfaceScale.font(.captionStrong))
                     .foregroundStyle(hovered ? .primary : .secondary)
                     .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: entry.compactStars(locale: locale))
+                    .font(interfaceScale.font(.captionSmall))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: true, vertical: false)
+                    .accessibilityLabel(Text("repo.stats.stars"))
+                    .accessibilityValue(Text(entry.repo.starsCount, format: .number.locale(locale)))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: Self.rowHeight)

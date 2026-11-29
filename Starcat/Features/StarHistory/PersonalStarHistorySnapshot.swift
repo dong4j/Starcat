@@ -8,6 +8,20 @@ struct PersonalStarHistorySnapshot: Sendable {
         let date: Date
         let position: Double
         var id: String { String(repo.id) }
+
+        /// 向下取整后用 + 表示还有余量，避免把 1,999 显示成已满 2K。
+        func compactStars(locale: Locale) -> String {
+            let count = repo.starsCount
+            let unit: (divisor: Int, suffix: String)
+            switch count {
+            case 1_000_000_000...: unit = (1_000_000_000, "B")
+            case 1_000_000...: unit = (1_000_000, "M")
+            case 1_000...: unit = (1_000, "K")
+            default: return count.formatted(.number.locale(locale))
+            }
+            let whole = (count / unit.divisor).formatted(.number.locale(locale))
+            return whole + unit.suffix + (count.isMultiple(of: unit.divisor) ? "" : "+")
+        }
     }
 
     let entries: [Entry]

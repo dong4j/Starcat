@@ -60,6 +60,19 @@ struct PersonalStarHistorySnapshotTests {
         #expect(snapshot.search("missing").isEmpty)
     }
 
+    @Test("紧凑星标数保留原值或向下缩写，余量用加号表示")
+    func displaysCompactStarCounts() {
+        let locale = Locale(identifier: "en_US")
+        let examples = [(0, "0"), (999, "999"), (1_000, "1K"), (1_120, "1K+"),
+                        (1_999, "1K+"), (2_438, "2K+"), (1_000_000, "1M"), (1_200_000, "1M+")]
+        for (count, expected) in examples {
+            var repository = repo(1, nil)
+            repository.starsCount = count
+            let entry = PersonalStarHistorySnapshot.Entry(repo: repository, date: .distantPast, position: 0)
+            #expect(entry.compactStars(locale: locale) == expected)
+        }
+    }
+
     private func repo(_ id: Int64, _ starredAt: String?, owner: String = "test", name: String? = nil) -> Repo {
         var value = Repo.makeMinimal(owner: owner, name: name ?? "repo-\(id)")
         value.id = id

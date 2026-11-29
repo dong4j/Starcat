@@ -91,6 +91,7 @@ enum ActivityCategory: String, CaseIterable, Identifiable, Sendable {
 
     /// 分类对应的业务图标条目；侧栏、MetaBadge 徽标与头像角标共用同一资产。
     /// 发新版复用 releases（火箭），时间线复用 ungrouped（inbox），建议复用 ai（sparkles）。
+    /// Gist 复用 codeContext（尖括号）：与同组活动分类同一套 Lucide 线框，并表达代码片段。
     var symbol: BusinessIcon.Symbol {
         switch self {
         case .all:          return .ungrouped
@@ -102,7 +103,7 @@ enum ActivityCategory: String, CaseIterable, Identifiable, Sendable {
         case .suggestion:   return .ai
         case .undoStar:     return .undoStar
         case .notification: return .notifications
-        case .gist:         return .notes
+        case .gist:         return .codeContext
         }
     }
 

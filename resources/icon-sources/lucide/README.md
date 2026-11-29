@@ -46,6 +46,7 @@ SVG 保留上游路径、24×24 设计网格与圆角描边，默认线宽 2px�
 | 提示词 / RAG 检索 | SF `text.quote` / `magnifyingglass` | 保留；与推理及 AI 索引区分 |
 | README / 笔记 / AI 摘要 / 仓库元数据 | SF `doc.richtext` / `note.text` / `doc.text` / `list.bullet.rectangle` | RAG 引用、命中列表、分片编辑器与详情内容语义同源；摘要不再使用翻译气泡，元数据不再冒充标签 |
 | 代码上下文 | SF `chevron.left.forwardslash.chevron.right` | 设置、RAG 引用和 XML 编辑窗口同源，不再混用大脑、包裹 |
+| 活动 Gist | Lucide `code` | 侧栏复用代码上下文的尖括号线框，表达代码片段；与同组活动分类同一套资产 |
 | 仓库健康 / OpenSSF | SF gauge / checkmark shield | 详情、列表与后台任务一致；我的洞察及仓库洞察健康度复用仪表盘，OpenSSF 状态图形保留 |
 | AI 标签 / 仓库分组 | SF tag / folder | 工作区标题和后台任务同源；状态用的暂停、失败、上传等图标保留 |
 | Agent 周报 / 分析 / 替代项目 / General / Research | SF newspaper / document search / branch / terminal / books | 保留；Agent 定义集中引用，rail 与执行区继续读取定义 |

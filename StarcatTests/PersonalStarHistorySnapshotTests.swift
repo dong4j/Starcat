@@ -42,8 +42,26 @@ struct PersonalStarHistorySnapshotTests {
         #expect(undated.date(at: 1) == nil)
     }
 
-    private func repo(_ id: Int64, _ starredAt: String?) -> Repo {
-        var value = Repo.makeMinimal(owner: "test", name: "repo-\(id)")
+    @Test("仓库搜索按完整、前缀及包含匹配排序，包含尚未入场的项目")
+    func searchRanksLocatableRepositories() {
+        let snapshot = PersonalStarHistorySnapshot(repos: [
+            repo(1, "2024-01-01T00:00:00Z", owner: "apple", name: "best-swift"),
+            repo(2, "2024-01-02T00:00:00Z", owner: "apple", name: "swift-format"),
+            repo(3, "2024-01-03T00:00:00Z", owner: "swiftlang", name: "swift"),
+            repo(4, nil, owner: "apple", name: "swift")
+        ], calendar: Calendar(identifier: .gregorian))
+
+        let matches = snapshot.search(" SWIFT \n")
+        #expect(matches.map(\.repo.id) == [3, 2, 1])
+        #expect(matches.first?.position == 1)
+        #expect(snapshot.search("SwiftLang/swift").map(\.repo.id) == [3])
+        #expect(snapshot.search("APPLE/sw").map(\.repo.id) == [2])
+        #expect(snapshot.search(" \n ").isEmpty)
+        #expect(snapshot.search("missing").isEmpty)
+    }
+
+    private func repo(_ id: Int64, _ starredAt: String?, owner: String = "test", name: String? = nil) -> Repo {
+        var value = Repo.makeMinimal(owner: owner, name: name ?? "repo-\(id)")
         value.id = id
         value.isStarred = true
         value.starredAt = starredAt

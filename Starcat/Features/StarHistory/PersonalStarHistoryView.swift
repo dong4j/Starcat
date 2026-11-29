@@ -5,11 +5,13 @@ import SwiftUI
 /// 每次打开读取当前账户一份星标快照，关窗时随共用 WebView 一起释放播放任务。
 struct PersonalStarHistoryView: View {
     private static let rootID = "account"
+    private static let searchControlHeight: CGFloat = 28
 
     let repository: any RepoRepositoryProtocol
     let user: GitHubUserDTO
     let isCurrent: () -> Bool
     let escape: Int
+    let find: Int
     let onClose: () -> Void
 
     @Environment(\.calendar) private var calendar
@@ -30,6 +32,7 @@ struct PersonalStarHistoryView: View {
     @State private var hoveredRecentRepoID: String?
     @State private var repoFocusID: String?
     @State private var repoFocusRevision = 0
+    @State private var searchOpen = false
     @State private var selectedRepo: Repo?
     @State private var detailRequests = PersonalStarHistoryDetailRequests()
     @FocusState private var timelineFocused: Bool
@@ -47,9 +50,14 @@ struct PersonalStarHistoryView: View {
         .onChange(of: escape) {
             if selectedRepo != nil {
                 dismissDetail()
+            } else if searchOpen {
+                searchOpen = false
             } else {
                 onClose()
             }
+        }
+        .onChange(of: find) {
+            if canSearch { searchOpen = true }
         }
         .onDisappear { detailRequests.cancel() }
     }
@@ -68,6 +76,7 @@ struct PersonalStarHistoryView: View {
             centerStatus
             VStack(spacing: 0) {
                 header
+                    .zIndex(1)
                 if let snapshot, rendererPresented {
                     summary(snapshot)
                         .padding(.top, 12)
@@ -78,10 +87,7 @@ struct PersonalStarHistoryView: View {
                         entries: snapshot.entries.prefix(recentCount),
                         seekRevision: seek?.revision ?? 0,
                         hoveredRepoID: $hoveredRecentRepoID,
-                        onLocate: { id in
-                            repoFocusID = id
-                            repoFocusRevision += 1
-                        }
+                        onLocate: locate
                     )
                     timeline(snapshot)
                 }
@@ -103,6 +109,7 @@ struct PersonalStarHistoryView: View {
             .font(interfaceScale.font(.panelTitle))
             .lineLimit(1)
             Spacer(minLength: 8)
+            searchControl
             Link(destination: GitHubURLs.userStarsTab(login: user.login)) {
                 Image("github")
                     .renderingMode(.template)
@@ -120,6 +127,43 @@ struct PersonalStarHistoryView: View {
             SheetCloseButton(action: onClose)
                 .accessibilityLabel(Text("common.close"))
         }
+    }
+
+    private var canSearch: Bool {
+        rendererPresented && !failed && snapshot?.entries.isEmpty == false
+    }
+
+    private var searchControl: some View {
+        HStack(spacing: 4) {
+            if searchOpen, let snapshot, canSearch {
+                PersonalStarHistorySearchView(
+                    snapshot: snapshot,
+                    focusRequest: selectedRepo == nil ? find : nil,
+                    controlHeight: Self.searchControlHeight,
+                    onLocate: locateSearchResult
+                )
+                .frame(width: 196, height: Self.searchControlHeight)
+                .transition(reduceMotion ? .opacity : .offset(x: 6).combined(with: .opacity))
+            }
+            Button {
+                searchOpen.toggle()
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(interfaceScale.font(.body))
+                    .foregroundStyle(searchOpen ? .primary : .secondary)
+                    .frame(width: Self.searchControlHeight, height: Self.searchControlHeight)
+                    .background(Color.accentColor.opacity(searchOpen ? 0.12 : 0),
+                                in: RoundedRectangle(cornerRadius: 7))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .toolbarIconHover()
+            .help(Text("list.quickSearch.open"))
+            .accessibilityLabel(Text("list.quickSearch.open"))
+            .disabled(!canSearch)
+        }
+        .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.2), value: searchOpen)
     }
 
     @ViewBuilder private var centerStatus: some View {
@@ -185,6 +229,7 @@ struct PersonalStarHistoryView: View {
                     guard rendererFailed else { return }
                     rendererPresented = false
                     failed = true
+                    searchOpen = false
                     selectedRepo = nil
                 },
                 onSelect: { id in
@@ -315,6 +360,23 @@ struct PersonalStarHistoryView: View {
         seek = .init(fraction: max(0, min(1, fraction)), revision: (seek?.revision ?? 0) + 1)
     }
 
+    private func locate(_ id: String) {
+        repoFocusID = id
+        repoFocusRevision += 1
+    }
+
+    private func locateSearchResult(_ entry: PersonalStarHistorySnapshot.Entry) {
+        guard searchOpen, canSearch, selectedRepo == nil else { return }
+        searchOpen = false
+        dismissDetail()
+        // 使用待生效的时间轴位置，避免手动拖动的旧进度判断把目标留在可见范围之外。
+        // 跳转和定位同批送给画布，先让目标入场，再移动镜头。
+        if entry.position > (seek?.fraction ?? position) || (seek == nil && visibleCount == 0) {
+            seekTo(entry.position)
+        }
+        locate(entry.id)
+    }
+
     /// 密集入场时合并名称列表的变化，给每批图标和文字足够的淡入淡出时间。
     private func updateProgress(_ fraction: Double, count: Int, snapshot: PersonalStarHistorySnapshot) {
         guard (0...snapshot.entries.count).contains(count) else { return }
@@ -353,6 +415,7 @@ struct PersonalStarHistoryView: View {
         hoveredRecentRepoID = nil
         repoFocusID = nil
         repoFocusRevision = 0
+        searchOpen = false
         reloadRevision += 1
     }
 

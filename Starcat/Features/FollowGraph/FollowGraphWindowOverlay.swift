@@ -14,6 +14,7 @@ import SwiftUI
 struct FollowGraphWindowOverlay<Content: View>: NSViewRepresentable {
     let isPresented: Bool
     let onEscape: () -> Void
+    var onFind: (() -> Void)? = nil
     @ViewBuilder var content: () -> Content
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -28,6 +29,7 @@ struct FollowGraphWindowOverlay<Content: View>: NSViewRepresentable {
     func updateNSView(_ view: Probe, context: Context) {
         let coordinator = context.coordinator
         coordinator.onEscape = onEscape
+        coordinator.onFind = onFind
         guard isPresented else { coordinator.detach(); return }
         let root = AnyView(content().environment(\.self, context.environment).appLocaleEnvironment())
         coordinator.update(root, from: view)
@@ -38,10 +40,11 @@ struct FollowGraphWindowOverlay<Content: View>: NSViewRepresentable {
         coordinator.detach()
     }
 
-    /// Escape monitor 仅消费所属窗口的 Escape，不拦截其他窗口的键盘操作。
+    /// 按键监听跟随覆盖层，只处理所属窗口并将关闭顺序交给内容。
     @MainActor final class Coordinator {
         private(set) var host: NSHostingView<AnyView>?
         var onEscape: (() -> Void)?
+        var onFind: (() -> Void)?
         private var pendingRoot: AnyView?
         private var attachScheduled = false
         private weak var window: NSWindow?
@@ -87,9 +90,21 @@ struct FollowGraphWindowOverlay<Content: View>: NSViewRepresentable {
                 self.window = window
                 previousResponder = window.firstResponder
                 monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                    guard let self, event.window === self.window, event.keyCode == 53 else { return event }
-                    self.onEscape?()
-                    return nil
+                    guard let self, event.window === self.window else { return event }
+                    if event.keyCode == 53 {
+                        // 含搜索框时，先让输入法用 Esc 取消未上屏的候选词。
+                        if self.onFind != nil,
+                           (event.window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return event }
+                        self.onEscape?()
+                        return nil
+                    }
+                    let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+                    if let onFind = self.onFind, modifiers == .command,
+                       event.charactersIgnoringModifiers?.lowercased() == "f" {
+                        if !event.isARepeat { onFind() }
+                        return nil
+                    }
+                    return event
                 }
             }
             container.addSubview(host, positioned: .above, relativeTo: nil)

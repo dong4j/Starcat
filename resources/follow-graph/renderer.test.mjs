@@ -315,6 +315,23 @@ test('star list focus centers an arrived node, keeps a closer zoom and disables 
   }
 });
 
+test('a star search can seek and locate a future repository in the same update', () => {
+  const replay = renderer({ reduced: false });
+  replay.update(1, starData());
+  paintStarRoot(replay);
+  const middle = replay.props.get('graphData').nodes[2];
+  assert.ok(!visibleStarIDs(replay).includes(middle.id));
+
+  replay.update(2, { starSeek: { fraction: middle.position, revision: 1 }, focus: middle.id });
+  assert.deepEqual(visibleStarIDs(replay), ['1', '40', '10']);
+  assert.deepEqual(replay.calls.findLast(([name]) => name === 'centerAt'),
+    ['centerAt', middle.x, middle.y, 300]);
+  replay.frame(2_000);
+  assert.deepEqual(visibleStarIDs(replay), ['1', '40', '10']);
+  assert.ok(!replay.messages.some(message => message.type === 'select'));
+  replay.window.followGraph.destroy();
+});
+
 test('the located star paints its full name and avatar above neighbors until cleared', () => {
   const replay = renderer({ reduced: true });
   replay.update(1, starData());

@@ -63,4 +63,23 @@ struct PersonalStarHistorySnapshot: Sendable {
     func count(on date: Date) -> Int {
         dayCounts[calendar.startOfDay(for: date), default: 0]
     }
+
+    /// 只检索能在图谱中定位的条目。回车默认命中最贴合输入的仓库。
+    func search(_ input: String) -> [Entry] {
+        let query = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !query.isEmpty else { return [] }
+        return entries.compactMap { entry -> (entry: Entry, rank: Int)? in
+            let name = entry.repo.name.lowercased()
+            let path = entry.repo.fullName.lowercased()
+            if name == query || path == query { return (entry, 0) }
+            if name.hasPrefix(query) || path.hasPrefix(query) { return (entry, 1) }
+            if path.contains(query) { return (entry, 2) }
+            return nil
+        }.sorted { lhs, rhs in
+            if lhs.rank != rhs.rank { return lhs.rank < rhs.rank }
+            let order = lhs.entry.repo.fullName.localizedStandardCompare(rhs.entry.repo.fullName)
+            if order == .orderedSame { return lhs.entry.repo.id < rhs.entry.repo.id }
+            return order == .orderedAscending
+        }.map(\.entry)
+    }
 }

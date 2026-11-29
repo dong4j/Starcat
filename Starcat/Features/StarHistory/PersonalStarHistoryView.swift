@@ -257,34 +257,35 @@ struct PersonalStarHistoryView: View {
     }
 
     private func summary(_ snapshot: PersonalStarHistorySnapshot) -> some View {
-        HStack(alignment: .top) {
+        VStack(alignment: .leading, spacing: 4) {
             if let date = snapshot.date(at: position) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(date, format: .dateTime.year().month(.abbreviated).day().locale(locale))
-                        .font(interfaceScale.font(.workspaceTitle))
-                        .monospacedDigit()
+                Text(date, format: .dateTime.year().month(.abbreviated).day().locale(locale))
+                    .font(interfaceScale.font(.workspaceTitle))
+                    .monospacedDigit()
+            }
+            HStack(spacing: 12) {
+                if let date = snapshot.date(at: position) {
                     HStack(spacing: 6) {
                         Text("starHistory.summary.added")
                         Text(snapshot.count(on: date), format: .number.locale(locale))
                             .monospacedDigit()
                     }
-                    .font(interfaceScale.font(.caption))
-                    .foregroundStyle(.secondary)
                 }
-                .accessibilityElement(children: .combine)
+                HStack(spacing: 4) {
+                    RollingCountText(count: visibleCount)
+                    Text(verbatim: "/")
+                    Text(snapshot.totalCount, format: .number.locale(locale))
+                        .monospacedDigit()
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("starHistory.summary.visible"))
+                .accessibilityValue(Text(verbatim: "\(formatted(visibleCount)) / \(formatted(snapshot.totalCount))"))
             }
-            Spacer(minLength: 12)
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(verbatim: "\(formatted(visibleCount)) / \(formatted(snapshot.totalCount))")
-                    .font(interfaceScale.font(.workspaceTitle))
-                    .monospacedDigit()
-                Text("starHistory.summary.visible")
-                    .font(interfaceScale.font(.caption))
-                    .foregroundStyle(.secondary)
-                undatedLabel(snapshot)
-            }
-            .accessibilityElement(children: .combine)
+            .font(interfaceScale.font(.caption))
+            .foregroundStyle(.secondary)
+            undatedLabel(snapshot)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .allowsHitTesting(false)
     }
 

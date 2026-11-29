@@ -39,7 +39,7 @@ import SwiftUI
 
 /// README 独立窗口的尺寸策略。
 private enum ReadmeWindowMetrics {
-    /// 800×700：与 RepoDetailWindow 一致的默认尺寸，适合长文阅读。
+    /// 800×700：只读 README 的阅读尺寸。详情工作台另有自己的默认尺寸。
     static let defaultContentSize = NSSize(width: 800, height: 700)
     /// 最小 500×400：再小正文排版会拥挤。
     static let minContentSize = NSSize(width: 500, height: 400)

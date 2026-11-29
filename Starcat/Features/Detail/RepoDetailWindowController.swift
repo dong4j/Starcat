@@ -48,10 +48,16 @@
 import AppKit
 import SwiftUI
 
-/// 默认窗口尺寸 800×700：主窗减 sidebar 后的 detail 区域比例。
-/// 最小尺寸 600×500：低于此值 hero 头像 + fullName + badge row 会拥挤。
+/// 知识画像等入口打开的详情窗尺寸。
+///
+/// 只写在 `NSWindow(contentRect:)` 里不够：挂上 `NSHostingController` 后 AppKit
+/// 会按内容视图的拟合尺寸重排，窗口实际落在 `contentMinSize`（600×500）。
+/// 500 高时 README 首屏 hero（logo、副标题、标语、badges）被裁出视口；
+/// 600 宽时 stats 行日期被 `lineLimit(1)` 截成省略号，贡献者 facepile 被 `.fixedSize()` 顶出窗口。
+/// 720 接近「首屏看完典型 README hero」；880 让 Stars…贡献者一整行在默认字号下落下。
+/// 下限仍是 600×500，小屏还能把窗口拖回去。
 private enum RepoDetailWindowMetrics {
-    static let defaultContentSize = NSSize(width: 800, height: 700)
+    static let defaultContentSize = NSSize(width: 880, height: 720)
     static let minContentSize = NSSize(width: 600, height: 500)
 }
 
@@ -128,7 +134,6 @@ final class RepoDetailWindowController: NSWindowController, NSWindowDelegate {
         self.repoId = repo.id
 
         // 标准有标题窗口：traffic light + close + miniaturize + resize。
-        // 在挂载详情树前确定初始尺寸和用户可拖动的下限，避免再设置内容尺寸时同步重排。
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: RepoDetailWindowMetrics.defaultContentSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -136,10 +141,7 @@ final class RepoDetailWindowController: NSWindowController, NSWindowDelegate {
             defer: false
         )
         window.title = repo.fullName
-        window.contentMinSize = RepoDetailWindowMetrics.minContentSize
-        window.minSize = RepoDetailWindowMetrics.minContentSize
         window.isReleasedWhenClosed = false
-        Self.cascadePosition(window)
 
         let content = RepoDetailHostedContent(
             repo: repo,
@@ -148,10 +150,17 @@ final class RepoDetailWindowController: NSWindowController, NSWindowDelegate {
         )
 
         let hostingController = NSHostingController(rootView: content)
-        // 详情的 GeometryReader 使用窗口给定的尺寸，避免 hosting controller 反向请求拟合大小。
+        // 不要打开 `.preferredContentSize`：SwiftUI 理想尺寸会把窗口拉回很小，
+        // 再被 contentMinSize 夹成 600×500。这里自己钉住打开尺寸。
         hostingController.sizingOptions = []
+        hostingController.preferredContentSize = RepoDetailWindowMetrics.defaultContentSize
         self.hostedContentController = hostingController
         window.contentViewController = hostingController
+        // 必须在宿主挂上之后再写一次。contentRect 会被这次赋值冲掉。
+        window.setContentSize(RepoDetailWindowMetrics.defaultContentSize)
+        window.contentMinSize = RepoDetailWindowMetrics.minContentSize
+        window.minSize = RepoDetailWindowMetrics.minContentSize
+        Self.cascadePosition(window)
 
         super.init(window: window)
         window.delegate = self

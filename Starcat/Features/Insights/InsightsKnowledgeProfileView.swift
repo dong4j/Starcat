@@ -634,6 +634,9 @@ private struct ProfileEvidenceSheet: View {
     let openRepository: (RepositoryDeepLink) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.starcatInterfaceScale) private var scale
+    @Environment(AppDependencies.self) private var dependencies: AppDependencies?
+    /// 画像明细只有名称和日期。主窗口卡片还要描述、语言和星标数，这些只在本地仓库缓存里。
+    @State private var repos: [Int64: Repo] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -657,18 +660,69 @@ private struct ProfileEvidenceSheet: View {
                 ContentUnavailableView("insights.repo.state.noData", systemImage: "folder")
             } else {
                 List(detail.rows.indices, id: \.self) { index in
-                    ProfileRepositoryRow(match: detail.rows[index], index: index,
-                                         showsDate: detail.metric.period != nil || detail.metric == .representatives,
-                                         showsReason: detail.metric == .representatives) { link in
-                        dismiss()
-                        openRepository(link)
-                    }
-                    .listRowSeparator(.hidden)
+                    evidenceRow(detail.rows[index], index: index)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                 }
                 .listStyle(.plain)
             }
         }
-        .frame(minWidth: 390, idealWidth: 520, minHeight: 300, idealHeight: 460)
+        .frame(minWidth: 420, idealWidth: 640, minHeight: 300, idealHeight: 520)
+        .task(id: detail.rows.map(\.repoID)) { await loadRepos() }
+    }
+
+    /// 缓存已删除的仓库没有卡片字段，继续用原来的名称行，避免造出 0 star 的空卡片。
+    @ViewBuilder
+    private func evidenceRow(_ match: Profile.Match, index: Int) -> some View {
+        if let repo = repos[match.repoID] {
+            profileCard(repo, link: match.repositoryLink)
+        } else {
+            ProfileRepositoryRow(
+                match: match, index: index,
+                showsDate: detail.metric.period != nil || detail.metric == .representatives,
+                showsReason: detail.metric == .representatives
+            ) { link in
+                dismiss()
+                openRepository(link)
+            }
+        }
+    }
+
+    /// 点卡片仍打开仓库详情。缓存里没有这条记录时由调用方退回名称行。
+    @ViewBuilder
+    private func profileCard(_ repo: Repo, link: RepositoryDeepLink?) -> some View {
+        let card = UnifiedRepoRow(
+            card: repo.asCardData(),
+            showLibraryBadge: false,
+            showReadStatusBadge: false
+        )
+        if let link {
+            Button {
+                dismiss()
+                openRepository(link)
+            } label: {
+                card
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+        } else {
+            card
+        }
+    }
+
+    private func loadRepos() async {
+        guard let repository = dependencies?.repoRepository else {
+            repos = [:]
+            return
+        }
+        var loaded: [Int64: Repo] = [:]
+        for id in Set(detail.rows.map(\.repoID)) {
+            if Task.isCancelled { return }
+            if let repo = try? await repository.findById(id) {
+                loaded[id] = repo
+            }
+        }
+        repos = loaded
     }
 }
 

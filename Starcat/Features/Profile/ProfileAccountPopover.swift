@@ -472,7 +472,9 @@ struct ProfileAccountPopoverHost: NSViewRepresentable {
                 context.duration = 0.12
                 host.animator().alphaValue = opacity
             } completionHandler: {
-                if opacity == 0 { host.removeFromSuperview() }
+                guard opacity == 0 else { return }
+                // AppKit 未给完成闭包声明 actor；移除 NSView 仍须回到 MainActor。
+                Task { @MainActor in host.removeFromSuperview() }
             }
         }
     }

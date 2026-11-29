@@ -29,7 +29,8 @@ extension View {
     }
 
     /// 长列表、时间线和含读取任务的宿主只做一次淡化，不为动画复制或重置内容身份。
-    func stableDetailTransition<Value: Equatable>(value: Value) -> some View {
+    /// SwiftUI 的帧闭包只需要泛型类型元数据可跨隔离，不传递触发值本身。
+    func stableDetailTransition<Value: Equatable & SendableMetatype>(value: Value) -> some View {
         modifier(StableDetailTransition(value: value))
     }
 }
@@ -101,7 +102,7 @@ private struct NativeDetailTransition<Value: Equatable & Hashable>: ViewModifier
 
 /// 直接动画现有绘制层，保留原生滚动容器与子视图状态。
 /// 大型可变内容不保留第二棵离场树，也不对整段 Markdown / Trace 施加模糊。
-private struct StableDetailTransition<Value: Equatable>: ViewModifier {
+private struct StableDetailTransition<Value: Equatable & SendableMetatype>: ViewModifier {
     let value: Value
     @Environment(\.starcatReduceMotion) private var reduceMotion
 

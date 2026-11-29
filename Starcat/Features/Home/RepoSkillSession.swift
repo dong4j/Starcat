@@ -268,7 +268,8 @@ final class RepoSkillSession {
             let scoped = destination.startAccessingSecurityScopedResource()
             defer { if scoped { destination.stopAccessingSecurityScopedResource() } }
             do {
-                let onProgress: @Sendable (Double) -> Void = { progress in
+                // 进度回调可能晚于导出任务；外层也必须弱引用，不能让回调延长会话寿命。
+                let onProgress: @Sendable (Double) -> Void = { [weak self] progress in
                     Task { @MainActor [weak self] in
                         guard let self, self.exportingID == exportID else { return }
                         self.exportProgress = progress

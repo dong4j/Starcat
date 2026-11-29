@@ -712,7 +712,13 @@ final class StarcatMCPPublicFacade {
     }
 
     private func page<T: Encodable>(_ rows: [T], limit: Int, offset: Int, cacheHit: Bool = true) throws -> Value {
-        var output = pageValues(try rows.map(StarcatMCPJSON.value), limit: limit, offset: offset).objectValue ?? [:]
+        // 逐行调用泛型编码器，避免把 T 的类型元数据捕获为隔离闭包。
+        var values: [Value] = []
+        values.reserveCapacity(rows.count)
+        for row in rows {
+            values.append(try StarcatMCPJSON.value(row))
+        }
+        var output = pageValues(values, limit: limit, offset: offset).objectValue ?? [:]
         output["cache_hit"] = .bool(cacheHit)
         return .object(output)
     }

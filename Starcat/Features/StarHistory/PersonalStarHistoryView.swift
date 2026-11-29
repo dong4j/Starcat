@@ -401,6 +401,7 @@ private struct StarHistoryDetailDrawer: View {
 
     var body: some View {
         let panelShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let inset = RepoDetailOverlayLayout.starHistoryDrawerTrailingInset
 
         ZStack(alignment: .trailing) {
             if let repo {
@@ -421,7 +422,7 @@ private struct StarHistoryDetailDrawer: View {
                         )
                     }
                 }
-                .frame(width: drawerWidth(drag: horizontalDrag ?? 0), height: windowSize.height)
+                .frame(width: drawerWidth(drag: horizontalDrag ?? 0), height: max(0, windowSize.height - 2 * inset))
                 .clipShape(panelShape)
                 .background {
                     panelShape.fill(StarcatSurface.panel(colorScheme: colorScheme))
@@ -433,7 +434,7 @@ private struct StarHistoryDetailDrawer: View {
                         .accessibilityHidden(true)
                 }
                 .contentShape(panelShape)
-                .padding(.trailing, RepoDetailOverlayLayout.starHistoryDrawerTrailingInset)
+                .padding([.vertical, .trailing], inset)
                 .transition(reduceMotion ? .opacity : .move(edge: .trailing))
             }
         }

@@ -116,12 +116,13 @@ struct XProjectsOfficialAPI: Sendable {
     func publicAccount(_ handle: String, token: String) async throws -> XProjectsAccount {
         guard XProjectsContract.isHandle(handle) else { throw XProjectsFollowingError.invalidHandle }
         let result: Envelope<User, EmptyMeta> = try await read(
-            AppEndpoints.XAPI.Paths.userByUsername(handle), query: ["user.fields": "protected"], token: token
+            AppEndpoints.XAPI.Paths.userByUsername(handle),
+            query: ["user.fields": "protected,profile_image_url"], token: token
         )
         guard let user = result.data, XProjectsContract.isID(user.id),
               user.username.lowercased() == handle.lowercased() else { throw XProjectsFollowingError.unavailable }
         guard !user.protected else { throw XProjectsFollowingError.protected }
-        return XProjectsAccount(id: user.id, handle: user.username)
+        return XProjectsAccount(id: user.id, handle: user.username, profileImageURL: user.profileImageUrl)
     }
 
     /// Exactly one page per explicit action. Latest and history each pass their own upstream cursor.
@@ -166,6 +167,8 @@ struct XProjectsOfficialAPI: Sendable {
         let id: String
         let username: String
         let protected: Bool
+        /// `convertFromSnakeCase` 会把 `profile_image_url` 收成 `profileImageUrl`，不是 `profileImageURL`。
+        let profileImageUrl: String?
     }
 
     private struct Post: Decodable {

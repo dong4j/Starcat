@@ -1516,6 +1516,9 @@ struct SidebarView: View {
                     xProjectsAccountRow(handle)
                 }
             }
+            .task(id: dependencies.xProjectsStore.followingHandles) {
+                await dependencies.xProjectsStore.loadMissingProfileImages()
+            }
         }
     }
 
@@ -1525,7 +1528,7 @@ struct SidebarView: View {
             store.summary?.accounts.first { $0.handle.caseInsensitiveCompare(handle) == .orderedSame }
         }
         return exploreSelectableRow(selection: .xProjectsAccount(handle), count: xProjectsAccountCount(handle, account: account)) {
-            exploreSidebarSystemIcon(handle == nil ? "person.2" : "person", color: handle == nil ? .blue : .teal)
+            xProjectsAccountIcon(handle: handle, account: account)
         } title: {
             HStack(spacing: 5) {
                 if let handle {
@@ -1542,6 +1545,31 @@ struct SidebarView: View {
                         .accessibilityLabel(Text("xProjects.following.unavailable"))
                 }
             }
+        }
+    }
+
+    /// 「全部」与语言子分类同一 14pt 槽位。`person.2` 的字形比旁边的图标大一圈，所以改用分类自己的 X 标记。
+    /// 头像可以来自还没有 GitHub 项目的资料查询，不要求目录里已经有这个账号。
+    @ViewBuilder
+    private func xProjectsAccountIcon(handle: String?, account: XProjectsAccount?) -> some View {
+        let side: CGFloat = 14
+        let imageURL = account?.profileImageURL ?? handle.flatMap { dependencies.xProjectsStore.profileImageURL(for: $0) }
+        if handle == nil {
+            XProjectsMark(pointSize: side)
+                .foregroundStyle(ExploreSidebarIconStyle(semanticColor: .primary))
+                .frame(width: side, height: side)
+                .accessibilityHidden(true)
+        } else if imageURL != nil {
+            RemoteAvatar(urlString: imageURL, size: side, fallbackSymbol: "person", showBorder: false)
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: "person")
+                .resizable()
+                .scaledToFit()
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(ExploreSidebarIconStyle(semanticColor: .secondary))
+                .frame(width: side, height: side)
+                .accessibilityHidden(true)
         }
     }
 

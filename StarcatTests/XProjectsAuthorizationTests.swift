@@ -240,8 +240,12 @@ struct XProjectsAuthorizationTests {
         let lookup = "/2/users/by/username/coder"
         await fixture.enqueue(lookup, .init(200, #"{"data":{"id":"42","username":"Coder","protected":true}}"#))
         await #expect(throws: XProjectsFollowingError.protected) { try await api.publicAccount("coder", token: "fixture") }
-        await fixture.enqueue(lookup, .init(200, #"{"data":{"id":"42","username":"Coder","protected":false}}"#))
+        await fixture.enqueue(lookup, .init(200, #"{"data":{"id":"42","username":"Coder","protected":false,"profile_image_url":"https://pbs.twimg.com/profile_images/9/face_normal.jpg"}}"#))
         let account = try await api.publicAccount("coder", token: "fixture")
+        #expect(account.profileImageURL == "https://pbs.twimg.com/profile_images/9/face_bigger.jpg")
+        let lookupRequest = try #require(await fixture.requests.last { $0.url?.path == "/2/users/by/username/coder" })
+        let lookupQuery = URLComponents(url: try #require(lookupRequest.url), resolvingAgainstBaseURL: false)?.queryItems
+        #expect(lookupQuery?.contains(URLQueryItem(name: "user.fields", value: "protected,profile_image_url")) == true)
         let route = "/2/users/42/tweets"
         await fixture.enqueue(route, .init(200, """
             {"data":[{"id":"104","author_id":"42","created_at":"2026-11-28T00:00:00Z","text":"https://t.co/abc",

@@ -51,6 +51,20 @@ actor XProjectsRepository {
         return Self.followingProviderID
     }
 
+    /// 只保存公开头像。没有仓库的关注账号不会进目录，侧栏仍要按 handle 找到这张图。
+    func saveProfileImage(handle: String, url: String) async throws {
+        guard case .following = origin,
+              let handle = XProjectsContract.followingHandle(handle),
+              let url = XProjectsAccount.acceptedProfileImageURL(url),
+              let cache = try database(create: true) else { return }
+        try cache.saveProfileImage(providerID: Self.followingProviderID, handle: handle, url: url)
+    }
+
+    func profileImages() async -> [String: String] {
+        guard case .following = origin, let cache = try? database() else { return [:] }
+        return (try? cache.profileImages(providerID: Self.followingProviderID)) ?? [:]
+    }
+
     func summary() async throws -> XProjectsSummary? {
         let providerID = await providerIdentity()
         return try database()?.summary(providerID: providerID)

@@ -16,6 +16,15 @@ struct XProjectsFollowingTests {
         #expect(XProjectsContract.followingHandle("https://x.com/geekbb/status/123") == nil)
         #expect(XProjectsContract.followingHandle("https://x.com.example/geekbb") == nil)
         #expect(XProjectsContract.followingHandle("@é") == nil)
+        #expect(XProjectsAccount.acceptedProfileImageURL(
+            "https://pbs.twimg.com/profile_images/9/face_normal.jpg"
+        ) == "https://pbs.twimg.com/profile_images/9/face_bigger.jpg")
+        #expect(XProjectsAccount.acceptedProfileImageURL(
+            "https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png"
+        ) == "https://abs.twimg.com/sticky/default_profile_images/default_profile_bigger.png")
+        #expect(XProjectsAccount.acceptedProfileImageURL("https://abs.twimg.com/other/a.png") == nil)
+        #expect(XProjectsAccount.acceptedProfileImageURL("https://evil.example/a.jpg") == nil)
+        #expect(XProjectsAccount.acceptedProfileImageURL("http://pbs.twimg.com/profile_images/9/face_normal.jpg") == nil)
         let post = XProjectsPost(id: "42", publishedAt: Date(), text: ["See https://github.com/maker/bytext."],
                                  expandedURLs: ["https://github.com/maker/long/blob/main/README.md",
                                                 "https://github.com/maker/short/releases/latest",
@@ -23,6 +32,24 @@ struct XProjectsFollowingTests {
                                                 "https://example.com/https://github.com/maker/no"])
         #expect(post.links.map(\.lookupKey) == ["maker/long", "maker/short", "maker/bytext"])
         #expect(post.links.map(\.kind) == [.readme, .release, .repository])
+    }
+
+    @Test func profileImageIsStoredForAnAccountWithoutRepositories() async throws {
+        let test = try FollowingSetup()
+        defer { test.cleanup() }
+        let repository = XProjectsRepository(
+            following: { _, _, _ in throw XProjectsFollowingError.unavailable }, file: test.file
+        )
+        try await repository.saveProfileImage(
+            handle: "@Quiet", url: "https://pbs.twimg.com/profile_images/9/face_normal.jpg"
+        )
+        try await repository.saveProfileImage(handle: "quiet", url: "https://evil.example/a.jpg")
+        #expect(await repository.profileImages() == ["quiet": "https://pbs.twimg.com/profile_images/9/face_bigger.jpg"])
+
+        let store = test.makeStore()
+        await store.restore()
+        #expect(store.profileImageURL(for: "quiet") == "https://pbs.twimg.com/profile_images/9/face_bigger.jpg")
+        #expect(store.summary == nil)
     }
 
     @Test func localActionsAndPublicPreviewsSpendNoXCredits() async throws {

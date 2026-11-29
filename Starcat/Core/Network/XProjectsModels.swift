@@ -27,6 +27,52 @@ enum XProjectsResource: Sendable {
 struct XProjectsAccount: Codable, Hashable, Identifiable, Sendable {
     let id: String
     let handle: String
+    /// 公开头像。发现目录没有这个字段；个人刷新沿用同一次用户查询写入。
+    let profileImageURL: String?
+
+    init(id: String, handle: String, profileImageURL: String? = nil) {
+        self.id = id
+        self.handle = handle
+        self.profileImageURL = Self.acceptedProfileImageURL(profileImageURL)
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(String.self, forKey: .id),
+            handle: try container.decode(String.self, forKey: .handle),
+            profileImageURL: try container.decodeIfPresent(String.self, forKey: .profileImageURL)
+        )
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(handle, forKey: .handle)
+        try container.encodeIfPresent(profileImageURL, forKey: .profileImageURL)
+    }
+
+    /// 自定义头像在 `pbs.twimg.com`。没有换过头像的账号返回 `abs.twimg.com` 上的默认图。
+    /// 只收这两类地址，并尽量换成 `_bigger`，侧栏小圆图才够清晰。
+    static func acceptedProfileImageURL(_ raw: String?) -> String? {
+        guard let raw, var components = URLComponents(string: raw),
+              components.scheme == "https",
+              components.user == nil, components.password == nil, components.port == nil,
+              !components.path.contains(".."),
+              let host = components.host?.lowercased() else { return nil }
+        let custom = host == "pbs.twimg.com" && components.path.hasPrefix("/profile_images/")
+        let fallback = host == "abs.twimg.com" && components.path.hasPrefix("/sticky/default_profile_images/")
+        guard custom || fallback else { return nil }
+        if let range = components.path.range(of: "_normal.", options: .backwards) {
+            components.path.replaceSubrange(range, with: "_bigger.")
+        }
+        return components.url?.absoluteString
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, handle
+        case profileImageURL = "profile_image_url"
+    }
 }
 
 /// IDs stay strings so X Snowflakes round-trip through JSON/SQLite/CLI without precision loss.

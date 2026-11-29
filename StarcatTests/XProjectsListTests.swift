@@ -30,10 +30,17 @@ struct XProjectsListTests {
             }
         }
         let catalog = XProjectsCatalog(revision: 1, generatedAt: stamp, complete: true, total: repoCount,
-                                       accounts: [XProjectsAccount(id: "801", handle: "northcode")], repositories: repos,
+                                       accounts: [XProjectsAccount(
+                                        id: "801", handle: "northcode",
+                                        profileImageURL: "https://pbs.twimg.com/profile_images/9/face_normal.jpg"
+                                       )], repositories: repos,
                                        evidenceIndex: evidence)
         let database = try XProjectsSQLiteCache(file: file)
         try database.replace(catalog, providerID: "fixture", etag: "v1", checkedAt: .now)
+        #expect(try database.summary(providerID: "fixture")?.accounts.first?.profileImageURL
+            == "https://pbs.twimg.com/profile_images/9/face_bigger.jpg")
+        #expect(try database.personalContents(providerID: "fixture").accounts.first?.profileImageURL
+            == "https://pbs.twimg.com/profile_images/9/face_bigger.jpg")
         let api = XProjectsFixtureAPI(fixture: fixture)
         let repo = XProjectsRepository(api: api, file: file)
         let request = XProjectsListRequest(key: XProjectsCatalogKey(providerID: "fixture", revision: 1), query: XProjectsQuery())

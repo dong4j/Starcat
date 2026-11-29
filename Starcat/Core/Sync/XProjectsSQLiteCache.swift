@@ -117,7 +117,38 @@ struct XProjectsSQLiteCache {
         migrator.registerMigration("v2-x-projects-timelines") { db in
             try db.execute(sql: "CREATE TABLE timelines (provider TEXT PRIMARY KEY, body BLOB NOT NULL)")
         }
+        // 头像不是发现目录契约。旧缓存补空列，下次显式刷新再写入。
+        migrator.registerMigration("v3-x-projects-avatars") { db in
+            try db.execute(sql: "ALTER TABLE accounts ADD COLUMN image_url TEXT")
+        }
+        // 头像按 handle 另存。没有 GitHub 项目的账号不会进入目录，但侧栏仍然要显示头像。
+        migrator.registerMigration("v4-x-projects-profile-images") { db in
+            try db.execute(sql: """
+                CREATE TABLE profile_images (
+                    provider TEXT NOT NULL, handle TEXT NOT NULL, image_url TEXT NOT NULL,
+                    PRIMARY KEY (provider, handle)
+                )
+                """)
+        }
         try migrator.migrate(reader)
+    }
+
+    func saveProfileImage(providerID: String, handle: String, url: String) throws {
+        try reader.write { db in
+            try db.execute(
+                sql: "INSERT OR REPLACE INTO profile_images (provider, handle, image_url) VALUES (?, ?, ?)",
+                arguments: [providerID, handle, url]
+            )
+        }
+    }
+
+    func profileImages(providerID: String) throws -> [String: String] {
+        try reader.read { db in
+            let rows = try Row.fetchAll(
+                db, sql: "SELECT handle, image_url FROM profile_images WHERE provider = ?", arguments: [providerID]
+            )
+            return Dictionary(uniqueKeysWithValues: rows.map { ($0["handle"] as String, $0["image_url"] as String) })
+        }
     }
 
     func metadata(providerID: String) throws -> XProjectsCatalogMetadata? {
@@ -128,8 +159,8 @@ struct XProjectsSQLiteCache {
         try reader.read { db in
             guard let metadata = try Self.metadata(db, providerID: providerID) else { return nil }
             let accounts = try Row.fetchAll(db, sql: """
-                SELECT author_id, handle FROM accounts WHERE provider = ? ORDER BY handle COLLATE NOCASE, author_id
-                """, arguments: [providerID]).map { XProjectsAccount(id: $0["author_id"], handle: $0["handle"]) }
+                SELECT author_id, handle, image_url FROM accounts WHERE provider = ? ORDER BY handle COLLATE NOCASE, author_id
+                """, arguments: [providerID]).map(Self.account(from:))
             let languages = try String.fetchAll(db, sql: """
                 SELECT DISTINCT language FROM repos WHERE provider = ? AND language IS NOT NULL
                 ORDER BY language COLLATE NOCASE, language
@@ -234,7 +265,8 @@ struct XProjectsSQLiteCache {
                 try db.execute(sql: sql, arguments: [providerID])
             }
             for account in catalog.accounts {
-                try db.execute(sql: "INSERT INTO accounts VALUES (?, ?, ?)", arguments: [providerID, account.id, account.handle])
+                try db.execute(sql: "INSERT INTO accounts (provider, author_id, handle, image_url) VALUES (?, ?, ?, ?)",
+                               arguments: [providerID, account.id, account.handle, account.profileImageURL])
             }
             for repo in catalog.repositories {
                 let search = [repo.name, repo.fullName, repo.description ?? "", repo.language ?? ""] + repo.topics
@@ -267,9 +299,8 @@ struct XProjectsSQLiteCache {
     /// Called only on a user-initiated personal refresh or removal, never when restoring or paging the list.
     func personalContents(providerID: String) throws -> XProjectsPersonalContents {
         try reader.read { db in
-            let accounts = try Row.fetchAll(db, sql: "SELECT author_id, handle FROM accounts WHERE provider = ?",
-                                            arguments: [providerID])
-                .map { XProjectsAccount(id: $0["author_id"], handle: $0["handle"]) }
+            let accounts = try Row.fetchAll(db, sql: "SELECT author_id, handle, image_url FROM accounts WHERE provider = ?",
+                                            arguments: [providerID]).map(Self.account(from:))
             let decoder = JSONDecoder()
             let repositories = try Data.fetchAll(db, sql: "SELECT body FROM repos WHERE provider = ?", arguments: [providerID])
                 .map { try decoder.decode(DiscoveryRepoDTO.self, from: $0) }
@@ -317,6 +348,10 @@ struct XProjectsSQLiteCache {
             try db.execute(sql: "INSERT OR REPLACE INTO source_lists VALUES (?, ?, ?, ?)",
                            arguments: [key.providerID, repoID, etag, try JSONEncoder().encode(payload.sources)])
         }
+    }
+
+    private static func account(from row: Row) -> XProjectsAccount {
+        XProjectsAccount(id: row["author_id"], handle: row["handle"], profileImageURL: row["image_url"])
     }
 
     private static func checkedMetadata(_ db: Database, key: XProjectsCatalogKey?, providerID: String) throws -> XProjectsCatalogMetadata? {

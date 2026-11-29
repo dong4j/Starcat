@@ -31,6 +31,8 @@ final class XProjectsStore {
     private(set) var restored = false
     private(set) var providerGeneration = UUID()
     private(set) var followingHandles: [String]
+    /// 按已添加的 handle 记住头像。没有 GitHub 项目的账号不在目录里，侧栏仍用这里的地址。
+    private(set) var profileImageURLs: [String: String] = [:]
     private(set) var followingFailures: [String: XProjectsFollowingError] = [:]
     private(set) var followingFetching: Set<String> = []
     private(set) var followingBusy = false
@@ -66,9 +68,41 @@ final class XProjectsStore {
             summary = nil
         }
         let cached = try? await repository.summary()
+        let images = await repository.profileImages()
         guard !Task.isCancelled, providerGeneration == generation else { return }
         restored = true
+        profileImageURLs.merge(images) { current, _ in current }
         if let cached, cached.metadata.key.providerID == provider { apply(cached) }
+    }
+
+    /// 侧栏上的关注账号可能还没有任何 GitHub 项目。头像只查公开资料，不读时间线。
+    func loadMissingProfileImages() async {
+        guard !TestEnvironment.isRunning, canReadFollowing, let authorization, let followingRepository else { return }
+        for handle in followingHandles where profileImageURL(for: handle) == nil {
+            if Task.isCancelled { return }
+            do {
+                let account = try await authorization.withAccess { api, token in
+                    try await api.publicAccount(handle, token: token)
+                }
+                guard !Task.isCancelled, let url = account.profileImageURL else { continue }
+                try await followingRepository.saveProfileImage(handle: handle, url: url)
+                profileImageURLs[handle] = url
+            } catch is CancellationError {
+                return
+            } catch {
+                continue
+            }
+        }
+    }
+
+    /// 目录里的头像优先。还没读到项目的账号使用单独保存的资料头像。
+    func profileImageURL(for handle: String) -> String? {
+        if let account = summary?.accounts.first(where: { $0.handle.caseInsensitiveCompare(handle) == .orderedSame }),
+           let url = account.profileImageURL {
+            return url
+        }
+        let key = XProjectsContract.followingHandle(handle) ?? handle
+        return profileImageURLs[key]
     }
 
     /// App and public writer share the active directory. Only explicit personal refresh reads X.
@@ -216,6 +250,11 @@ final class XProjectsStore {
            summary.metadata.key.revision > candidate.metadata.key.revision ||
            (summary.metadata.key == candidate.metadata.key && summary.metadata.checkedAt >= candidate.metadata.checkedAt) { return }
         summary = candidate
+        for account in candidate.accounts {
+            if let url = account.profileImageURL {
+                profileImageURLs[account.handle.lowercased()] = url
+            }
+        }
     }
 }
 

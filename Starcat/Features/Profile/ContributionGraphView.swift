@@ -167,17 +167,21 @@ struct ContributionGraphView: View {
                         guard allowsStyleCycling, isGridVisible else { return }
                         switch phase {
                         case .active(let point):
-                            isInspecting = geometry.gridRect.contains(point)
                             let position = geometry.inspectionPosition(
                                 at: point, in: grid, previous: hoveredPosition
                             )
                             if position != hoveredPosition {
                                 hoveredPosition = position
                             }
-                            // 描边用 hoveredPosition，立刻跟上。面板只看「还在不在这一次查看里」。
+                            // 描边立刻跟上。面板和「停下贪吃蛇、露出完整草坪」共用第一次进入的等待。
                             let isInside = position != nil
                             if isInside != tooltipReveal.isTracking {
                                 tooltipReveal.pointer(isInside: isInside)
+                            }
+                            if !isInside {
+                                isInspecting = false
+                            } else if tooltipReveal.isReady {
+                                isInspecting = true
                             }
                         case .ended:
                             stopInspection()
@@ -232,6 +236,10 @@ struct ContributionGraphView: View {
             try? await Task.sleep(for: ContributionTooltipReveal.initialDelay)
             guard !Task.isCancelled else { return }
             tooltipReveal.delayElapsed(generation: generation)
+            // 和面板同一时刻停下贪吃蛇。等待期间蛇继续走，路过不会整片闪成完整草坪。
+            if tooltipReveal.isReady {
+                isInspecting = true
+            }
         }
         // v4 HOM-SNAKE-MODES：根据玩法 / 数据变化重建 animator
         .onAppear { rebuildAnimator() }
@@ -258,8 +266,9 @@ struct ContributionGraphView: View {
         // payload 从 nil → 有数据时也要重建，让 greedy / foodChase / multiSnake 拿到真实 weeks
         .onChange(of: payload) { _, _ in
             hoveredPosition = nil
-            // 数据换了，当前格子的面板不能留着；蛇是否暂停仍由光标是否还在网格上决定。
+            // 数据换了就结束这一次查看。下一次进入重新等待，蛇也先恢复。
             tooltipReveal.pointer(isInside: false)
+            isInspecting = false
             rebuildAnimator()
         }
         .onChange(of: login) { _, _ in
@@ -314,7 +323,8 @@ struct ContributionGraphView: View {
         // 数据或主题在淡出期间到达时，也等旧画面退完再使用最新输入重建。
         guard !isStyleFadingOut else { return }
         renderedRange = selectedRange
-        // 查日数据时显示真实底图。格子间移动不重建动画，离开整个网格后恢复当前玩法。
+        // 查日数据时显示真实底图，时机和信息面板相同：第一次进入先等，格子之间不再等。
+        // 离开整个网格后恢复当前玩法。
         let shouldAnimate = !reduceMotion && !continuousAnimationsPaused && !isInspecting
         let animator = shouldAnimate ? SnakeAnimatorFactory.make(
             style: settings.snakeStyle, payload: payload, range: displayedRange
@@ -602,8 +612,8 @@ struct ContributionTooltipCard: View {
 /// 贡献草坪信息面板的第一次出现时机。
 ///
 /// 光标从草坪外进入时先等 `initialDelay`，过滤从菜单移到头像这种路过。
-/// 等待期间换格不重新计时，到点显示光标当时所在的格子。
-/// 面板出现之后，格子之间马上更新。离开整片草坪立刻收起，下次进入再等一次。
+/// 等待期间换格不重新计时，到点同时打开信息面板并停下贪吃蛇，露出被吃掉的绿色格子。
+/// 面板出现之后，格子之间马上更新，蛇保持停下。离开整片草坪立刻收起并恢复蛇，下次进入再等一次。
 ///
 /// `pendingGeneration` 只增不减，并交给 SwiftUI `.task(id:)`。离开时归零会取消未到期的等待；
 /// 更早那次等待即使晚到，代数对不上也不能把面板打开。

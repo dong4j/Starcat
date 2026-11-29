@@ -87,6 +87,17 @@ struct GistCache: Sendable {
         }
     }
 
+    /// 侧栏数量只反映当前账号库里已落下的成员，不要求这次同步已经完整结束。
+    func count(_ collection: GistCollection) async throws -> Int {
+        try await writer.read { db in
+            try Int.fetchOne(
+                db,
+                sql: "SELECT COUNT(*) FROM gist_memberships WHERE collection = ?",
+                arguments: [collection.rawValue]
+            ) ?? 0
+        }
+    }
+
     func isStarred(_ id: GistID) async throws -> Bool {
         try await writer.read { db in
             try Bool.fetchOne(db, sql: """

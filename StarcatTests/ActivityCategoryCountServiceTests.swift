@@ -91,6 +91,35 @@ struct ActivityCategoryCountServiceTests {
         }
     }
 
+    @Test("Gist 数量写入账号缓存，跳过的读取不覆盖已有值")
+    func gistCountRestoresFromAccountCache() async throws {
+        let name = "ActivityCategoryCountServiceTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let service = ActivityCategoryCountService(defaults: defaults, accountID: 101)
+        service.configureGistCount { 0 }
+        await service.refreshGistCount()
+        #expect(service.count(for: .gist) == 0)
+
+        let restored = ActivityCategoryCountService(defaults: defaults, accountID: 101)
+        #expect(restored.count(for: .gist) == 0)
+        #expect(restored.count(for: .following) == nil)
+
+        service.configureGistCount { 34 }
+        await service.refreshGistCount()
+        #expect(service.count(for: .gist) == 34)
+
+        service.configureGistCount { nil }
+        await service.refreshGistCount()
+        #expect(service.count(for: .gist) == 34)
+
+        service.prepareForAccountChange()
+        service.configureGistCount { 999 }
+        await service.refreshGistCount()
+        #expect(service.count(for: .gist) == nil)
+    }
+
     @Test("数据库切换失败后恢复旧缓存，原页面仍可发布计数")
     func failedAccountChangeKeepsOriginalScope() throws {
         try withDefaults { defaults in

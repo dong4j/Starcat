@@ -1690,11 +1690,25 @@ final class AppDependencies {
 
         // MUL-176 followup：UI 共享状态总线，sidebar 与 HomeView 通过它读 total / 选中项目。
         self.weeklySelectionService = WeeklySelectionService()
-        self.activityCategoryCountService = ActivityCategoryCountService(
+        let activityCategoryCountService = ActivityCategoryCountService(
             defaults: .standard,
             accountID: db.currentUserId
         )
-        self.activityCategoryCountService.configure(undoStarRepository: self.undoStarHistoryRepository)
+        self.activityCategoryCountService = activityCategoryCountService
+        activityCategoryCountService.configure(undoStarRepository: self.undoStarHistoryRepository)
+        activityCategoryCountService.configureGistCount { [gistService] in
+            do {
+                return try await gistService.cachedCount(.mine)
+            } catch is CancellationError {
+                return nil
+            } catch let error as GistError where error == .notSignedIn || error == .missingScope {
+                return 0
+            } catch {
+                return nil
+            }
+        }
+        // 不捕获 self：init 尚未结束。启动时先读当前账号库，打开活动前侧栏就能显示数量。
+        Task { await activityCategoryCountService.refreshGistCount() }
         self.sidebarAnimationCoordinator = SidebarAnimationCoordinator()
         self.weeklyLanguageStore = WeeklyLanguageStore(api: weeklyAPIInstance)
 
@@ -2138,6 +2152,10 @@ final class AppDependencies {
             mcpFacade.publicCapabilities?.finishAccountChange(succeeded: didSwitchDatabase)
             self.skillEvaluation.finishAccountChange(succeeded: didSwitchDatabase)
             self.gistService.finishAccountChange(succeeded: didSwitchDatabase)
+            // Gist 本地读取要等切号屏障结束。activate 里那次可能仍被挡下，这里再读当前账号库。
+            if didSwitchDatabase {
+                await self.activityCategoryCountService.refreshGistCount()
+            }
         }
 
         // 启动期 reload：异步 Task，不阻塞 init。测试 host 跳过避免触发 DB 启动期成本。

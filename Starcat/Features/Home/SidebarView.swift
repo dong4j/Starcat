@@ -1135,6 +1135,10 @@ struct SidebarView: View {
                 activitySidebarContent
             }
             .listStyle(.sidebar)
+            // 切入活动时读本地 Gist 成员数。缓存代次变化后重读，避免只在打开 Gist 页时才出现数字。
+            .task(id: "\(dependencies.gistService.scopeRevision):\(dependencies.gistService.cacheRevision)") {
+                await dependencies.activityCategoryCountService.refreshGistCount()
+            }
         case .insights:
             List(selection: $selectedInsightsTopic) {
                 insightsSidebarContent
@@ -1884,8 +1888,11 @@ struct SidebarView: View {
     }
 
     /// Activity 行右侧数量。nil 表示对应数据源尚未加载，sidebar 保持空白。
+    /// Gist 没有授权、库里没有成员或还没读到缓存时显示 0；已有数据则用账号库里的数量。
     private func activityCategoryCount(for category: ActivityCategory) -> Int? {
-        if category == .gist { return dependencies.gistWorkspace.ownedCount }
+        if category == .gist {
+            return dependencies.activityCategoryCountService.count(for: .gist) ?? 0
+        }
         return dependencies.activityCategoryCountService.count(for: category)
     }
 

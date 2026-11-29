@@ -70,6 +70,26 @@ struct GistServiceTests {
         #expect(try await service.cachedFile("demo.swift", in: detail) == " fixture\n")
     }
 
+    @Test("侧栏数量读取本地成员，空库和未完成同步都给出整数")
+    func cachedCountReadsMemberships() async throws {
+        let db = try InMemoryDatabaseManager(userId: 7)
+        let api = GistFixtureProtocol.api { _ in (404, [:], Data()) }
+        let service = GistService(database: db, api: api) { GistAPITests.credential }
+        #expect(try await service.cachedCount(.mine) == 0)
+
+        let cache = GistCache(writer: db.writer)
+        try await cache.acceptPage(
+            [Self.document(id: Self.firstID), Self.document(id: Self.otherID)],
+            collection: .mine, syncID: UUID()
+        )
+        #expect(try await service.cachedCount(.mine) == 2)
+        let page = try await service.cachedPage(.mine)
+        #expect(page.total == nil && page.items.count == 2)
+
+        let signedOut = GistService(database: db, api: api) { nil }
+        await #expect(throws: GistError.notSignedIn) { try await signedOut.cachedCount(.mine) }
+    }
+
     @Test("中栏从缓存分批读取卡片，换查询后从首批开始", arguments: GistCollection.allCases, [36, 56])
     func middleListPagination(collection: GistCollection, count: Int) async throws {
         let db = try InMemoryDatabaseManager(userId: 7)

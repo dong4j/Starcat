@@ -31,6 +31,8 @@ final class ActivityCategoryCountService {
     private var undoStarRepository: (any UndoStarHistoryRepositoryProtocol)?
     private var notificationRepository: (any GitHubNotificationThreadRepositoryProtocol)?
     private var activityRepository: (any UserRepoActivityRepositoryProtocol)?
+    /// 返回本地 Gist 成员数。`nil` 表示这次读取不能当作结果，保留上次缓存。
+    private var gistCountReader: (() async -> Int?)?
     private var countTask: Task<Void, Never>?
     private var notificationCountTask: Task<Void, Never>?
     private var activityCountTask: Task<Void, Never>?
@@ -81,6 +83,7 @@ final class ActivityCategoryCountService {
         Task {
             await refreshUndoStarCount()
             await refreshNotificationCounts()
+            await refreshGistCount()
         }
     }
 
@@ -91,6 +94,7 @@ final class ActivityCategoryCountService {
         Task {
             await refreshUndoStarCount()
             await refreshNotificationCounts()
+            await refreshGistCount()
         }
     }
 
@@ -122,6 +126,19 @@ final class ActivityCategoryCountService {
         cached[ActivityCategory.notification.rawValue] = notificationUnreadCount
         cached["notificationTotal"] = notificationTotalCount
         defaults?.set(cached, forKey: cacheKey)
+    }
+
+    /// 侧栏 Gist 数量与其它活动分类共用同一份账号缓存；读数由 Gist 本地库提供。
+    func configureGistCount(_ reader: @escaping () async -> Int?) {
+        gistCountReader = reader
+    }
+
+    /// 打开活动或 Gist 缓存变化时校准。未登录或没有成员时写入 0，读失败则保留上次结果。
+    func refreshGistCount() async {
+        guard !isChangingAccount, let reader = gistCountReader else { return }
+        let revision = scopeRevision
+        guard let count = await reader() else { return }
+        applyLocalCounts([.gist: count], scopeRevision: revision)
     }
 
     func configure(undoStarRepository: any UndoStarHistoryRepositoryProtocol) {

@@ -67,6 +67,11 @@ final class GistService {
         }
     }
 
+    /// 只读本地成员数。未登录由调用方显示 0；不发网络请求，也不因同步未完成而留空。
+    func cachedCount(_ collection: GistCollection) async throws -> Int {
+        try await local { context in try await context.cache.count(collection) }
+    }
+
     func cachedPage(_ collection: GistCollection, query: String = "", offset: Int = 0, limit: Int = 50,
                     publicOnly: Bool = false, newestFirst: Bool = true) async throws -> GistCachePage {
         try await local { context in

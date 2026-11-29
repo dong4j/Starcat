@@ -445,6 +445,49 @@ struct ContributionGridTests {
         }
     }
 
+    @Test("信息面板只在进入草坪时等待，换格不重置，离开后的旧等待不能打开")
+    func tooltipRevealWaitsOnlyOnEntry() {
+        var reveal = ContributionTooltipReveal()
+        #expect(ContributionTooltipReveal.initialDelay == .milliseconds(300))
+        #expect(reveal.isReady == false)
+        #expect(reveal.isTracking == false)
+
+        reveal.pointer(isInside: true)
+        let first = reveal.pendingGeneration
+        #expect(first != 0)
+        #expect(reveal.isReady == false)
+        #expect(reveal.isTracking)
+
+        // 等待期间一直停在草坪里，代数保持不变，到点才显示当前格。
+        reveal.pointer(isInside: true)
+        #expect(reveal.pendingGeneration == first)
+        reveal.delayElapsed(generation: 0)
+        #expect(reveal.isReady == false)
+        reveal.delayElapsed(generation: first)
+        #expect(reveal.isReady)
+        #expect(reveal.pendingGeneration == 0)
+
+        // 面板出现后仍在草坪内，不再安排下一次等待。
+        reveal.pointer(isInside: true)
+        #expect(reveal.pendingGeneration == 0)
+        #expect(reveal.isReady)
+
+        reveal.pointer(isInside: false)
+        #expect(reveal.isReady == false)
+        #expect(reveal.isTracking == false)
+        reveal.delayElapsed(generation: first)
+        #expect(reveal.isReady == false)
+
+        reveal.pointer(isInside: true)
+        let second = reveal.pendingGeneration
+        #expect(second != 0)
+        #expect(second != first)
+        // 上一次的到期回调不能打开这一次。
+        reveal.delayElapsed(generation: first)
+        #expect(reveal.isReady == false)
+        #expect(reveal.pendingGeneration == second)
+    }
+
     private func fixturePayload(_ weeks: [ContributionWeek]) -> ContributionCalendarPayload {
         let total = weeks.lazy.flatMap(\.contributionDays).reduce(0) { $0 + $1.contributionCount }
         return ContributionCalendarPayload(totalContributions: total, weeks: weeks)

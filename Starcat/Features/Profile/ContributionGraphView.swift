@@ -114,6 +114,8 @@ struct ContributionGraphView: View {
     @State private var hoveredPosition: GridPosition?
     @State private var isInspecting = false
     @State private var isRangeHovered = false
+    /// 信息面板的第一次出现时机。方格描边不走这里，仍然跟手。
+    @State private var tooltipReveal = ContributionTooltipReveal()
 
     /// 资料卡的汇总仍为年度数据，网格和动画必须使用同一年度范围。
     private var displayedRange: ContributionGraphRange {
@@ -172,9 +174,13 @@ struct ContributionGraphView: View {
                             if position != hoveredPosition {
                                 hoveredPosition = position
                             }
+                            // 描边用 hoveredPosition，立刻跟上。面板只看「还在不在这一次查看里」。
+                            let isInside = position != nil
+                            if isInside != tooltipReveal.isTracking {
+                                tooltipReveal.pointer(isInside: isInside)
+                            }
                         case .ended:
-                            hoveredPosition = nil
-                            isInspecting = false
+                            stopInspection()
                         }
                     }
                     .overlay(alignment: .topLeading) {
@@ -190,7 +196,8 @@ struct ContributionGraphView: View {
                     }
                     .background {
                         ContributionTooltipPresenter(
-                            cell: isGridVisible && day != nil ? hoveredPosition.map(geometry.rect(at:)) : nil
+                            cell: isGridVisible && tooltipReveal.isReady && day != nil
+                                ? hoveredPosition.map(geometry.rect(at:)) : nil
                         ) {
                             if let day {
                                 let palette = ContributionPalette.palette(for: colorScheme, style: style)
@@ -218,6 +225,14 @@ struct ContributionGraphView: View {
         .task(id: login) {
             if let login { detailService?.load(login: login, activityRange: selectedRange) }
         }
+        // pendingGeneration 就是这一次等待的身份。离开草坪会把它归零，从而取消还没到期的等待。
+        .task(id: tooltipReveal.pendingGeneration) {
+            let generation = tooltipReveal.pendingGeneration
+            guard generation != 0 else { return }
+            try? await Task.sleep(for: ContributionTooltipReveal.initialDelay)
+            guard !Task.isCancelled else { return }
+            tooltipReveal.delayElapsed(generation: generation)
+        }
         // v4 HOM-SNAKE-MODES：根据玩法 / 数据变化重建 animator
         .onAppear { rebuildAnimator() }
         .onChange(of: settings.snakeStyle) { _, _ in transitionToSelectedStyle() }
@@ -243,11 +258,12 @@ struct ContributionGraphView: View {
         // payload 从 nil → 有数据时也要重建，让 greedy / foodChase / multiSnake 拿到真实 weeks
         .onChange(of: payload) { _, _ in
             hoveredPosition = nil
+            // 数据换了，当前格子的面板不能留着；蛇是否暂停仍由光标是否还在网格上决定。
+            tooltipReveal.pointer(isInside: false)
             rebuildAnimator()
         }
         .onChange(of: login) { _, _ in
-            hoveredPosition = nil
-            isInspecting = false
+            stopInspection()
             selectedRange = .recent90
             rebuildAnimator()
         }
@@ -260,16 +276,21 @@ struct ContributionGraphView: View {
             isStyleFadingOut = false
             isAwaitingStyleFrame = false
             isGridVisible = true
-            hoveredPosition = nil
-            isInspecting = false
+            stopInspection()
             renderService.stop()
         }
     }
 
-    /// 淡出完成后才读取最新设置，连续点击不会排队播放已经过时的玩法。
-    private func transitionToSelectedStyle() {
+    /// 结束这一次查看。下一次从草坪外进来会重新等待，不会接着上一次的面板。
+    private func stopInspection() {
         hoveredPosition = nil
         isInspecting = false
+        tooltipReveal.pointer(isInside: false)
+    }
+
+    /// 淡出完成后才读取最新设置，连续点击不会排队播放已经过时的玩法。
+    private func transitionToSelectedStyle() {
+        stopInspection()
         guard !reduceMotion else {
             rebuildAnimator()
             return
@@ -575,6 +596,46 @@ struct ContributionTooltipCard: View {
 
     private func formatted(_ key: String, _ values: CVarArg...) -> String {
         String(format: String.l10n(key), locale: locale, arguments: values)
+    }
+}
+
+/// 贡献草坪信息面板的第一次出现时机。
+///
+/// 光标从草坪外进入时先等 `initialDelay`，过滤从菜单移到头像这种路过。
+/// 等待期间换格不重新计时，到点显示光标当时所在的格子。
+/// 面板出现之后，格子之间马上更新。离开整片草坪立刻收起，下次进入再等一次。
+///
+/// `pendingGeneration` 只增不减，并交给 SwiftUI `.task(id:)`。离开时归零会取消未到期的等待；
+/// 更早那次等待即使晚到，代数对不上也不能把面板打开。
+/// 这段等待是误触过滤，不是装饰动画，减少动态效果时仍然保留。
+struct ContributionTooltipReveal: Equatable, Sendable {
+    static let initialDelay: Duration = .milliseconds(300)
+
+    private(set) var isReady = false
+    /// 非 0 表示正在等第一次展示。
+    private(set) var pendingGeneration: UInt = 0
+    private var nextGeneration: UInt = 0
+
+    /// 这一次查看还没结束：面板已经显示，或第一次延迟还没到。
+    var isTracking: Bool { isReady || pendingGeneration != 0 }
+
+    mutating func pointer(isInside: Bool) {
+        guard isInside else {
+            guard isTracking else { return }
+            isReady = false
+            pendingGeneration = 0
+            return
+        }
+        guard !isTracking else { return }
+        nextGeneration &+= 1
+        pendingGeneration = nextGeneration
+    }
+
+    /// 只有代数仍是当前这一次等待时才展示。离开或已经展示过的代数直接丢掉。
+    mutating func delayElapsed(generation: UInt) {
+        guard generation != 0, generation == pendingGeneration else { return }
+        pendingGeneration = 0
+        isReady = true
     }
 }
 

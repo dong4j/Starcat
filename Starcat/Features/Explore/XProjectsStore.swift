@@ -230,6 +230,13 @@ struct XProjectsDetailContext: Hashable {
     let sourceCount: Int
 }
 
+/// 侧栏里 X 项目当前对应的一行。多个账号同时被筛选时，没有单独的子分类可高亮。
+enum XProjectsSidebarScope: Equatable {
+    case all
+    case handle(String)
+    case multiple
+}
+
 /// A generation distinguishes A → B → A and prevents an old completion clearing new loading state.
 @MainActor @Observable
 final class XProjectsListModel {
@@ -250,8 +257,74 @@ final class XProjectsListModel {
 
     /// 工具栏摘要和面包屑共用顺序，取消一项后仍能按目录顺序读出其他选择。
     func filterTitles(accounts: [XProjectsAccount]) -> [String] {
-        let handles = accounts.filter { query.authorIDs.contains($0.id) }.map { "@\($0.handle)" }
+        let handles: [String]
+        if let pendingHandle = query.pendingHandle {
+            handles = ["@\(pendingHandle)"]
+        } else {
+            handles = accounts.filter { query.authorIDs.contains($0.id) }.map { "@\($0.handle)" }
+        }
         return handles + query.languages.sorted()
+    }
+
+    /// 侧栏子分类是单选。`nil` 表示全部关注账号，并保留语言和搜索。
+    func selectSidebarAccount(_ handle: String?, accounts: [XProjectsAccount]) {
+        var next = query
+        next.pendingHandle = nil
+        next.authorIDs = []
+        if let handle {
+            if let account = accounts.first(where: { $0.handle.caseInsensitiveCompare(handle) == .orderedSame }) {
+                next.authorIDs = [account.id]
+            } else {
+                next.pendingHandle = handle
+            }
+        }
+        guard next != query else { return }
+        query = next
+    }
+
+    /// 关注列表使用用户保存的 handle，目录账号使用 X 返回的大小写。高亮必须对上侧栏那一行。
+    func sidebarScope(accounts: [XProjectsAccount], following: [String]) -> XProjectsSidebarScope {
+        if let pendingHandle = query.pendingHandle {
+            guard let handle = following.first(where: { $0.caseInsensitiveCompare(pendingHandle) == .orderedSame }) else {
+                return .multiple
+            }
+            return .handle(handle)
+        }
+        if query.authorIDs.isEmpty { return .all }
+        guard query.authorIDs.count == 1, let authorID = query.authorIDs.first,
+              let account = accounts.first(where: { $0.id == authorID }),
+              let handle = following.first(where: { $0.caseInsensitiveCompare(account.handle) == .orderedSame })
+        else { return .multiple }
+        return .handle(handle)
+    }
+
+    /// 目录里出现了原先还没有记录的账号时，把侧栏选择换成真实作者，避免继续停在空结果。
+    func adoptAccounts(_ accounts: [XProjectsAccount]) {
+        var next = query
+        if let pendingHandle = next.pendingHandle,
+           let account = accounts.first(where: { $0.handle.caseInsensitiveCompare(pendingHandle) == .orderedSame }) {
+            next.pendingHandle = nil
+            next.authorIDs = [account.id]
+        }
+        next.authorIDs.formIntersection(Set(accounts.map(\.id)))
+        guard next != query else { return }
+        query = next
+    }
+
+    /// 移除关注账号后，不能继续用它的空结果挡住其他账号。
+    func reconcileFollowing(_ handles: [String], accounts: [XProjectsAccount]) {
+        var next = query
+        if let pendingHandle = next.pendingHandle,
+           !handles.contains(where: { $0.caseInsensitiveCompare(pendingHandle) == .orderedSame }) {
+            next.pendingHandle = nil
+        }
+        if next.authorIDs.count == 1, let authorID = next.authorIDs.first,
+           let account = accounts.first(where: { $0.id == authorID }),
+           !handles.contains(where: { $0.caseInsensitiveCompare(account.handle) == .orderedSame }) {
+            next.authorIDs = []
+        }
+        guard next != query else { return }
+        query = next
     }
 
     var detailContext: XProjectsDetailContext? {

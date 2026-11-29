@@ -58,7 +58,10 @@ struct XProjectsView: View {
         }
         .onChange(of: dependencies.databaseScopeRevision) { library.removeAll() }
         .onChange(of: store.summary?.accounts) {
-            model.query.authorIDs.formIntersection(store.summary?.accounts.map(\.id) ?? [])
+            model.adoptAccounts(store.summary?.accounts ?? [])
+        }
+        .onChange(of: store.followingHandles) {
+            model.reconcileFollowing(store.followingHandles, accounts: store.summary?.accounts ?? [])
         }
         .onChange(of: store.summary?.languages) {
             model.query.languages.formIntersection(store.summary?.languages ?? [])
@@ -160,8 +163,8 @@ struct XProjectsView: View {
                     filterSection("xProjects.filter.account", symbol: "person.2") {
                         RepoLanguageFilterChip(
                             title: String.l10n("general.all"),
-                            isSelected: model.query.authorIDs.isEmpty,
-                            action: { model.query.authorIDs.removeAll() }
+                            isSelected: model.query.authorIDs.isEmpty && model.query.pendingHandle == nil,
+                            action: { model.selectSidebarAccount(nil, accounts: store.summary?.accounts ?? []) }
                         ) {
                             Image(systemName: "person.2")
                         }

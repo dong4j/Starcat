@@ -1550,6 +1550,7 @@ struct HomeView: View {
             dailyRadarPreviewPresentation: dailyRadarPreviewPresentation,
             dailyRadarModel: dailyRadarModel,
             recommendationHistoryModel: recommendationHistoryModel,
+            xProjectsListModel: xProjectsListModel,
             newFeatureBadgeStore: newFeatureBadgeStore,
             onOpenTagGraph: {
                 showsDailyRadarPreview = false

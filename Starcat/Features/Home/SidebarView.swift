@@ -42,6 +42,8 @@ private enum ExploreSidebarSelection: Hashable {
     case trendingLanguage(TrendingLanguage)
     case weeklyLanguage(String?)
     case awesomeSource(String?)
+    /// nil 表示全部关注账号，字符串是用户添加的 handle。
+    case xProjectsAccount(String?)
     case linuxDo
     case linuxDoLanguage(String?)
     case dailyRadarCategory(String?)
@@ -142,6 +144,8 @@ struct SidebarView: View {
     /// 与右侧覆盖层共享的每日热点目录/分类状态；左栏不创建第二套请求。
     @Bindable var dailyRadarModel: DailyRadarWorkspaceViewModel
     let recommendationHistoryModel: RecommendationHistoryListModel
+    /// 本窗口的 X 项目列表。子分类直接改它的查询，不另建一套筛选状态。
+    let xProjectsListModel: XProjectsListModel
     /// 新功能标识状态由主窗口持有；侧栏只读展示，并在系统 List 选中时写入首次点击记录。
     var newFeatureBadgeStore: NewFeatureBadgeStore
     var onOpenTagGraph: () -> Void = {}
@@ -960,7 +964,15 @@ struct SidebarView: View {
         case .trending:
             return .trendingLanguage(selectedTrendingLanguage)
         case .xProjects:
-            return .mode(.xProjects)
+            guard !dependencies.xProjectsStore.followingHandles.isEmpty else { return .mode(.xProjects) }
+            switch xProjectsListModel.sidebarScope(
+                accounts: dependencies.xProjectsStore.summary?.accounts ?? [],
+                following: dependencies.xProjectsStore.followingHandles
+            ) {
+            case .all: return .xProjectsAccount(nil)
+            case .handle(let handle): return .xProjectsAccount(handle)
+            case .multiple: return .mode(.xProjects)
+            }
         case .weekly:
             return .weeklyLanguage(selectedWeeklyLanguage)
         case .awesome:
@@ -996,6 +1008,16 @@ struct SidebarView: View {
         case .awesomeSource(let sourceID):
             return selectedExploreMode == .awesome
                 && dependencies.awesomeStore.selectedSourceID == sourceID
+        case .xProjectsAccount(let handle):
+            guard selectedExploreMode == .xProjects else { return false }
+            switch xProjectsListModel.sidebarScope(
+                accounts: dependencies.xProjectsStore.summary?.accounts ?? [],
+                following: dependencies.xProjectsStore.followingHandles
+            ) {
+            case .all: return handle == nil
+            case .handle(let current): return handle?.caseInsensitiveCompare(current) == .orderedSame
+            case .multiple: return false
+            }
         case .linuxDo:
             return selectedExploreMode == .discover && dependencies.linuxDoStore.selectedSource == .linuxDo
         case .linuxDoLanguage(let key):
@@ -1037,6 +1059,10 @@ struct SidebarView: View {
                 }
                 Task { await dependencies.awesomeStore.enterAwesomeFromUserSelection() }
             }
+            // 点「X 项目」本身回到全部账号。语言和搜索留在中栏筛选里。
+            if mode == .xProjects {
+                xProjectsListModel.selectSidebarAccount(nil, accounts: dependencies.xProjectsStore.summary?.accounts ?? [])
+            }
         case .topic(let code):
             selectedExploreMode = .discover
             selectedDiscoveryTopic = code
@@ -1057,6 +1083,9 @@ struct SidebarView: View {
         case .awesomeSource(let sourceID):
             selectedExploreMode = .awesome
             dependencies.awesomeStore.selectSource(sourceID)
+        case .xProjectsAccount(let handle):
+            selectedExploreMode = .xProjects
+            xProjectsListModel.selectSidebarAccount(handle, accounts: dependencies.xProjectsStore.summary?.accounts ?? [])
         case .linuxDo:
             newFeatureBadgeStore.markVisited(.linuxDo)
             // Linux.do 是 Discover 下的独立来源；先切来源再切模式，保证 Sidebar、
@@ -1420,7 +1449,7 @@ struct SidebarView: View {
             case .trending:
                 trendingSidebarContent
             case .xProjects:
-                EmptyView()
+                xProjectsAccountSidebarContent
             case .weekly:
                 weeklyLanguageSidebarContent
             case .awesome:
@@ -1471,6 +1500,53 @@ struct SidebarView: View {
         } title: {
             Text(verbatim: scope.title(locale: locale))
         }
+    }
+
+    /// 与 Awesome 来源相同：全部常驻，下面是用户自己添加的关注账号。没有添加时不占一段空分组。
+    @ViewBuilder
+    private var xProjectsAccountSidebarContent: some View {
+        if !dependencies.xProjectsStore.followingHandles.isEmpty {
+            Section("xProjects.following.title") {
+                xProjectsAccountRow(nil)
+                ForEach(dependencies.xProjectsStore.followingHandles, id: \.self) { handle in
+                    xProjectsAccountRow(handle)
+                }
+            }
+        }
+    }
+
+    private func xProjectsAccountRow(_ handle: String?) -> some View {
+        let store = dependencies.xProjectsStore
+        let account = handle.flatMap { handle in
+            store.summary?.accounts.first { $0.handle.caseInsensitiveCompare(handle) == .orderedSame }
+        }
+        return exploreSelectableRow(selection: .xProjectsAccount(handle), count: xProjectsAccountCount(handle, account: account)) {
+            exploreSidebarSystemIcon(handle == nil ? "person.2" : "person", color: handle == nil ? .blue : .teal)
+        } title: {
+            HStack(spacing: 5) {
+                if let handle {
+                    Text(verbatim: "@\(account?.handle ?? handle)")
+                        .lineLimit(1)
+                } else {
+                    Text("general.all")
+                        .lineLimit(1)
+                }
+                if let handle, store.followingFailures[handle] != nil {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(interfaceScale.font(.captionSmall))
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(Text("xProjects.following.unavailable"))
+                }
+            }
+        }
+    }
+
+    /// 目录还没读到时不显示 0。读到之后，尚未收录的账号就是 0，全部用目录总数而不是各账号相加。
+    private func xProjectsAccountCount(_ handle: String?, account: XProjectsAccount?) -> Int? {
+        guard let summary = dependencies.xProjectsStore.summary else { return nil }
+        guard handle != nil else { return summary.metadata.total }
+        guard let account else { return 0 }
+        return summary.repoCountByAuthorID[account.id] ?? 0
     }
 
     @ViewBuilder

@@ -24,6 +24,8 @@ struct XProjectsSummary: Equatable, Sendable {
     let accounts: [XProjectsAccount]
     let languages: [String]
     let timelines: [String: XProjectsTimelineProgress]
+    /// 每个账号名下的仓库数。同一仓库可以被多个账号提到，所以各项之和可以大于目录总数。
+    let repoCountByAuthorID: [String: Int]
 }
 
 struct XProjectsQuery: Hashable, Sendable {
@@ -31,10 +33,13 @@ struct XProjectsQuery: Hashable, Sendable {
     var authorIDs: Set<String> = []
     var languages: Set<String> = []
     var search = ""
+    /// 侧栏点了还没有目录记录的关注账号。空 `authorIDs` 仍表示全部，不能用空集合表示「这个账号没有项目」。
+    var pendingHandle: String? = nil
 
-    var hasFilters: Bool { !authorIDs.isEmpty || !languages.isEmpty }
+    var hasFilters: Bool { !authorIDs.isEmpty || !languages.isEmpty || pendingHandle != nil }
 
     mutating func toggleAuthor(_ authorID: String) {
+        pendingHandle = nil
         authorIDs.formSymmetricDifference([authorID])
     }
 
@@ -131,7 +136,19 @@ struct XProjectsSQLiteCache {
                 """, arguments: [providerID])
             let timelines = try Data.fetchOne(db, sql: "SELECT body FROM timelines WHERE provider = ?", arguments: [providerID])
             let progress = try timelines.map { try JSONDecoder().decode([String: XProjectsTimelineProgress].self, from: $0) } ?? [:]
-            return XProjectsSummary(metadata: metadata, accounts: accounts, languages: languages, timelines: progress)
+            let countRows = try Row.fetchAll(db, sql: """
+                SELECT author_id, COUNT(DISTINCT repo_id) AS repo_count
+                FROM evidence WHERE provider = ? GROUP BY author_id
+                """, arguments: [providerID])
+            let repoCountByAuthorID = Dictionary(uniqueKeysWithValues: countRows.map { row -> (String, Int) in
+                let authorID: String = row["author_id"]
+                let count: Int64 = row["repo_count"]
+                return (authorID, Int(count))
+            })
+            return XProjectsSummary(
+                metadata: metadata, accounts: accounts, languages: languages, timelines: progress,
+                repoCountByAuthorID: repoCountByAuthorID
+            )
         }
     }
 
@@ -139,6 +156,10 @@ struct XProjectsSQLiteCache {
     func page(key: XProjectsCatalogKey?, providerID: String, query: XProjectsQuery, limit: Int, offset: Int, repoID: Int64?) throws -> XProjectsPage? {
         try reader.read { db in
             guard let metadata = try Self.checkedMetadata(db, key: key, providerID: providerID) else { return nil }
+            // 账号还没进目录时必须给出空页。若退回「全部」，侧栏选中一个新账号会突然铺开其他账号的仓库。
+            if query.pendingHandle != nil {
+                return XProjectsPage(metadata: metadata, matchedTotal: 0, rows: [], limit: limit, offset: offset)
+            }
             var repoWhere = "r.provider = ?"
             var repoArgs: StatementArguments = [providerID]
             if let repoID {

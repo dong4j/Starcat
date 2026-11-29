@@ -57,6 +57,44 @@ struct XProjectsListTests {
         #expect(await api.catalogCalls == 0)
     }
 
+    @Test func sidebarAccountSelectsOneFollowedAccountAndKeepsLanguage() {
+        let accounts = [
+            XProjectsAccount(id: "801", handle: "northcode"),
+            XProjectsAccount(id: "803", handle: "devstrand")
+        ]
+        let following = ["northcode", "devstrand", "newcomer"]
+        let model = XProjectsListModel()
+        model.query.languages = ["Swift"]
+
+        model.selectSidebarAccount("Northcode", accounts: accounts)
+        #expect(model.query.authorIDs == ["801"])
+        #expect(model.query.pendingHandle == nil)
+        #expect(model.query.languages == ["Swift"])
+        #expect(model.sidebarScope(accounts: accounts, following: following) == .handle("northcode"))
+
+        model.selectSidebarAccount("newcomer", accounts: accounts)
+        #expect(model.query.authorIDs.isEmpty)
+        #expect(model.query.pendingHandle == "newcomer")
+        #expect(model.sidebarScope(accounts: accounts, following: following) == .handle("newcomer"))
+
+        model.adoptAccounts(accounts + [XProjectsAccount(id: "804", handle: "newcomer")])
+        #expect(model.query.pendingHandle == nil)
+        #expect(model.query.authorIDs == ["804"])
+
+        model.query.authorIDs = ["801", "803"]
+        #expect(model.sidebarScope(accounts: accounts, following: following) == .multiple)
+
+        model.selectSidebarAccount(nil, accounts: accounts)
+        #expect(model.query.authorIDs.isEmpty)
+        #expect(model.query.pendingHandle == nil)
+        #expect(model.query.languages == ["Swift"])
+
+        model.selectSidebarAccount("newcomer", accounts: accounts)
+        model.reconcileFollowing(["northcode"], accounts: accounts)
+        #expect(model.query.pendingHandle == nil)
+        #expect(model.sidebarScope(accounts: accounts, following: ["northcode"]) == .all)
+    }
+
     @Test func returningToARejectsLatePageAndPreservesLatestSelection() async throws {
         let fixture = try XProjectsFixtures()
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("starcat-x-race-\(UUID())/cache.sqlite")

@@ -104,7 +104,7 @@ struct PersonalStarHistoryView: View {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 20, height: 20)
+                    .frame(width: 28, height: 28)
             }
             .font(interfaceScale.font(.panelTitle))
             .lineLimit(1)
@@ -122,9 +122,11 @@ struct PersonalStarHistoryView: View {
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()
+            .toolbarIconHover()
             .help("sidebar.openGithubStarred")
             .accessibilityLabel(Text("sidebar.openGithubStarred"))
-            SheetCloseButton(action: onClose)
+            SheetCloseButton(action: onClose, frameSize: Self.searchControlHeight)
+                .toolbarIconHover()
                 .accessibilityLabel(Text("common.close"))
         }
     }

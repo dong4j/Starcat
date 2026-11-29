@@ -46,30 +46,82 @@ struct DatabaseMigrationsV1Tests {
         return mgr.writer
     }
 
-    @Test("旧库升级保留外键和 FTS，并允许多个身份保留同一路径")
-    func repositoryPathReuseMigration() throws {
+    enum Release198Boundary: CaseIterable {
+        case fresh, stableV24, publicBetaV28, developmentV29, developmentV30
+    }
+
+    @Test("1.9.8 从新库、稳定版、公开 Beta 和开发库收口，保留用户数据", arguments: Release198Boundary.allCases)
+    func release198Migration(boundary: Release198Boundary) throws {
         let queue = try DatabaseQueue()
         var migrator = DatabaseMigrator()
         DatabaseMigrations.registerAll(into: &migrator)
-        try migrator.migrate(queue, upTo: "v28-release-1.9.7")
-        try queue.write { db in
-            try db.execute(sql: """
-                INSERT INTO repos (id, owner, name, full_name, html_url, description, access_state)
-                VALUES (1, 'cat', 'repo', 'cat/repo', 'https://github.com/cat/repo', 'Old content', 'unavailable')
-                """)
-            try db.execute(sql: "INSERT INTO repo_notes (repo_id, content) VALUES (1, 'Offline note')")
+        if boundary != .fresh {
+            let previous = boundary == .stableV24 ? "v24-github-star-list-local-overrides" : "v28-release-1.9.7"
+            try migrator.migrate(queue, upTo: previous)
+            try queue.write { db in
+                try db.execute(sql: """
+                    INSERT INTO repos (id, owner, name, full_name, html_url, description, access_state, access_checked_at)
+                    VALUES (1, 'cat', 'repo', 'cat/repo', 'https://github.com/cat/repo', 'Old content', 'unavailable', '2026-11-28')
+                    """)
+                try db.execute(sql: "INSERT INTO repo_notes (repo_id, content) VALUES (1, 'Offline note')")
+                try db.execute(sql: """
+                    INSERT INTO tags (id, name, color, created_at, updated_at)
+                    VALUES ('saved-tag', 'Saved Tag', '#112233', '2026-11-28', '2026-11-28');
+                    INSERT INTO repo_tags (repo_id, tag_id, created_at) VALUES (1, 'saved-tag', '2026-11-28');
+                    """)
+            }
         }
+
+        let wasPathMigrated = boundary == .developmentV29 || boundary == .developmentV30
+        if wasPathMigrated {
+            // 用原开发迁移实际建表并写账本，避免只伪造 identifier 却未复刻数据库状态。
+            var development = DatabaseMigrator()
+            DatabaseMigrations.registerRelease198DevelopmentMigrationsForTesting(into: &development)
+            let lastStep = boundary == .developmentV30 ? "v30-gist-cache" : "v29-repository-path-reuse"
+            try development.migrate(queue, upTo: lastStep)
+            try queue.write { db in
+                try db.execute(sql: "UPDATE repos SET local_storage_path = 'original/repo' WHERE id = 1")
+                if boundary == .developmentV30 {
+                    try db.execute(sql: """
+                        INSERT INTO gist_documents (id, is_public, updated_at, search_text, summary)
+                        VALUES ('fixture', 0, '2026-11-28', 'saved gist', CAST('{}' AS BLOB));
+                        INSERT INTO gist_memberships (collection, gist_id) VALUES ('mine', 'fixture');
+                        INSERT INTO gist_file_texts (gist_id, name, content, search_text)
+                        VALUES ('fixture', 'note.md', 'Saved body', 'Saved body');
+                        INSERT INTO gist_collection_state (collection, complete) VALUES ('mine', 1);
+                        """)
+                }
+            }
+        }
+
         try migrator.migrate(queue)
+        try migrator.migrate(queue) // 模拟重开，已发布及收口后的步骤均不得重做。
         try queue.write { db in
+            let identifiers = try migrator.appliedIdentifiers(db)
+            #expect(identifiers.intersection(["v29-release-1.9.8", "v29-repository-path-reuse", "v30-gist-cache"]) == ["v29-release-1.9.8"])
+            #expect(identifiers.contains("v24-github-star-list-local-overrides"))
+            #expect(identifiers.contains("v28-release-1.9.7"))
+            for table in ["gist_documents", "gist_memberships", "gist_file_texts", "gist_collection_state"] {
+                #expect(try db.tableExists(table))
+            }
             try db.checkForeignKeys()
-            try db.execute(sql: """
-                INSERT INTO repos (id, owner, name, full_name, html_url, description)
-                VALUES (2, 'cat', 'repo', 'cat/repo', 'https://github.com/cat/repo', 'New content')
-                """)
-            #expect(try String.fetchOne(db, sql: "SELECT content FROM repo_notes WHERE repo_id = 1") == "Offline note")
-            #expect(try Int64.fetchAll(db, sql: "SELECT rowid FROM repos_fts WHERE repos_fts MATCH 'content' ORDER BY rowid") == [1, 2])
-            #expect(try Repo.fetchOne(db, key: 1)?.accessCheckedAt == nil)
-            #expect(try Repo.fetchOne(db, key: 1)?.accessState == .unavailable)
+            if boundary != .fresh {
+                try db.execute(sql: """
+                    INSERT INTO repos (id, owner, name, full_name, html_url, description)
+                    VALUES (2, 'cat', 'repo', 'cat/repo', 'https://github.com/cat/repo', 'New content')
+                    """)
+                #expect(try String.fetchOne(db, sql: "SELECT content FROM repo_notes WHERE repo_id = 1") == "Offline note")
+                #expect(try String.fetchOne(db, sql: "SELECT tag_id FROM repo_tags WHERE repo_id = 1") == "saved-tag")
+                #expect(try String.fetchOne(db, sql: "SELECT local_storage_path FROM repos WHERE id = 1") == (wasPathMigrated ? "original/repo" : "cat/repo"))
+                #expect(try Int64.fetchAll(db, sql: "SELECT rowid FROM repos_fts WHERE repos_fts MATCH 'content' ORDER BY rowid") == [1, 2])
+                #expect(try Repo.fetchOne(db, key: 1)?.accessCheckedAt == nil)
+                #expect(try Repo.fetchOne(db, key: 1)?.accessState == .unavailable)
+            }
+            if boundary == .developmentV30 {
+                #expect(try String.fetchOne(db, sql: "SELECT content FROM gist_file_texts WHERE gist_id = 'fixture'") == "Saved body")
+                #expect(try String.fetchOne(db, sql: "SELECT gist_id FROM gist_memberships WHERE collection = 'mine'") == "fixture")
+                #expect(try Int.fetchOne(db, sql: "SELECT complete FROM gist_collection_state WHERE collection = 'mine'") == 1)
+            }
         }
     }
 

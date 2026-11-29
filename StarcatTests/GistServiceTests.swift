@@ -601,7 +601,10 @@ struct GistServiceTests {
         let queue = try DatabaseQueue()
         var migrator = DatabaseMigrator()
         DatabaseMigrations.registerAll(into: &migrator)
-        try migrator.migrate(queue, upTo: "v29-repository-path-reuse")
+        try migrator.migrate(queue, upTo: "v28-release-1.9.7")
+        var developmentMigrator = DatabaseMigrator()
+        DatabaseMigrations.registerRelease198DevelopmentMigrationsForTesting(into: &developmentMigrator)
+        try developmentMigrator.migrate(queue, upTo: "v29-repository-path-reuse")
         try queue.write { database in
             #expect(try !database.tableExists("gist_documents"))
             try database.execute(sql: """

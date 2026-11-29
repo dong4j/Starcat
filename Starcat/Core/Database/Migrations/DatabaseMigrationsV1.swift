@@ -142,97 +142,108 @@ enum DatabaseMigrations {
         registerV27(into: &migrator)
         registerV28(into: &migrator)
         registerV29(into: &migrator)
-        registerV30(into: &migrator)
+    }
+
+    /// v28 已随 Direct 1.9.7 Beta 1 分发；只收口此后两步开发迁移。
+    /// 已应用的步骤不能重跑：仓库已允许重用路径，Gist 缓存也可能已有数据。
+    private static func registerV29(into migrator: inout DatabaseMigrator) {
+        migrator.registerMigration(
+            "v29-release-1.9.8", foreignKeyChecks: .deferred,
+            merging: ["v29-repository-path-reuse", "v30-gist-cache"]
+        ) { db, appliedIdentifiers in
+            if !appliedIdentifiers.contains("v29-repository-path-reuse") {
+                try applyRepositoryPathReuse(db)
+            }
+            if !appliedIdentifiers.contains("v30-gist-cache") {
+                try applyGistCache(db)
+            }
+        }
     }
 
     /// 集合、详情元数据和可读取正文各自存放。多个集合可引用同一个 Gist，
     /// 并在确认远端删除时与正文一起从当前账号数据库清理。
-    private static func registerV30(into migrator: inout DatabaseMigrator) {
-        migrator.registerMigration("v30-gist-cache") { db in
-            try db.execute(sql: """
-                CREATE TABLE gist_documents (
-                    id TEXT PRIMARY KEY NOT NULL,
-                    is_public INTEGER NOT NULL,
-                    updated_at TEXT NOT NULL,
-                    search_text TEXT NOT NULL,
-                    summary BLOB NOT NULL,
-                    detail BLOB,
-                    fetched_at REAL
-                );
-                CREATE TABLE gist_memberships (
-                    collection TEXT NOT NULL,
-                    gist_id TEXT NOT NULL REFERENCES gist_documents(id) ON DELETE CASCADE,
-                    sync_id TEXT,
-                    PRIMARY KEY (collection, gist_id)
-                );
-                CREATE TABLE gist_file_texts (
-                    gist_id TEXT NOT NULL REFERENCES gist_documents(id) ON DELETE CASCADE,
-                    name TEXT NOT NULL,
-                    content TEXT NOT NULL,
-                    search_text TEXT NOT NULL,
-                    PRIMARY KEY (gist_id, name)
-                );
-                CREATE TABLE gist_collection_state (
-                    collection TEXT PRIMARY KEY NOT NULL,
-                    refreshed_at REAL,
-                    complete INTEGER NOT NULL
-                );
-                """)
-        }
+    private static func applyGistCache(_ db: Database) throws {
+        try db.execute(sql: """
+            CREATE TABLE gist_documents (
+                id TEXT PRIMARY KEY NOT NULL,
+                is_public INTEGER NOT NULL,
+                updated_at TEXT NOT NULL,
+                search_text TEXT NOT NULL,
+                summary BLOB NOT NULL,
+                detail BLOB,
+                fetched_at REAL
+            );
+            CREATE TABLE gist_memberships (
+                collection TEXT NOT NULL,
+                gist_id TEXT NOT NULL REFERENCES gist_documents(id) ON DELETE CASCADE,
+                sync_id TEXT,
+                PRIMARY KEY (collection, gist_id)
+            );
+            CREATE TABLE gist_file_texts (
+                gist_id TEXT NOT NULL REFERENCES gist_documents(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                content TEXT NOT NULL,
+                search_text TEXT NOT NULL,
+                PRIMARY KEY (gist_id, name)
+            );
+            CREATE TABLE gist_collection_state (
+                collection TEXT PRIMARY KEY NOT NULL,
+                refreshed_at REAL,
+                complete INTEGER NOT NULL
+            );
+            """)
     }
 
     /// GitHub can assign an old path to a different ID. Keep both records and all
     /// ID-keyed child data. GRDB suspends foreign keys during the table swap and
     /// checks them before committing. Recreate the FTS triggers with the same row IDs.
-    private static func registerV29(into migrator: inout DatabaseMigrator) {
-        migrator.registerMigration("v29-repository-path-reuse", foreignKeyChecks: .deferred) { db in
-            guard let definition = try String.fetchOne(db, sql: """
-                SELECT sql FROM sqlite_schema WHERE name = 'repos' AND type = 'table'
-                """),
-                  let uniquePath = definition.range(
-                    of: #"(?i)"full_name"\s+TEXT\s+NOT NULL\s+UNIQUE"#,
-                    options: .regularExpression
-                  ),
-                  let tableName = definition.range(
-                    of: #"(?i)^CREATE TABLE\s+"?repos"?"#,
-                    options: .regularExpression
-                  )
-            else {
-                throw GRDB.DatabaseError(message: "Unable to migrate the repository path constraint")
-            }
-            let objects = try String.fetchAll(db, sql: """
-                SELECT sql FROM sqlite_schema
-                WHERE tbl_name = 'repos' AND type IN ('index', 'trigger') AND sql IS NOT NULL
-                ORDER BY type, name
-                """)
-            let withoutUnique = definition.replacingCharacters(in: uniquePath, with: #""full_name" TEXT NOT NULL"#)
-            let tableDefinition = "CREATE TABLE repos_path_migration" + withoutUnique.dropFirst(
-                definition.distance(from: definition.startIndex, to: tableName.upperBound)
-            )
-            try db.execute(sql: tableDefinition)
-            try db.execute(sql: "INSERT INTO repos_path_migration SELECT * FROM repos")
-            let legacyAlterTable = try Int.fetchOne(db, sql: "PRAGMA legacy_alter_table") ?? 0
-            try db.execute(sql: "PRAGMA legacy_alter_table = ON")
-            defer { try? db.execute(sql: "PRAGMA legacy_alter_table = \(legacyAlterTable)") }
-            try db.execute(sql: "DROP TABLE repos")
-            try db.execute(sql: "ALTER TABLE repos_path_migration RENAME TO repos")
-            for object in objects {
-                try db.execute(sql: object)
-            }
-            try db.execute(sql: "CREATE INDEX idx_repos_full_name_nocase ON repos(full_name COLLATE NOCASE)")
-            // 旧问答和用户编辑过的代码上下文按路径落盘。为现有仓库保留旧目录，改名无需迁移文件。
-            try db.execute(sql: "ALTER TABLE repos ADD COLUMN local_storage_path TEXT")
-            try db.execute(sql: "UPDATE repos SET local_storage_path = full_name")
-            try db.execute(sql: "CREATE INDEX idx_repos_local_storage_path ON repos(local_storage_path COLLATE NOCASE)")
-            try db.execute(sql: "ALTER TABLE sync_state ADD COLUMN last_reconciled_at TEXT")
-            try db.execute(sql: "UPDATE sync_state SET last_reconciled_at = COALESCE(last_sync_at, CURRENT_TIMESTAMP)")
-            // 旧版本也会把 401/403 记作失联。立即进入复查队列，等当前账号确认可读后再恢复后台任务。
-            try db.execute(sql: """
-                UPDATE repos SET access_checked_at = NULL
-                WHERE access_state = 'unavailable'
-                """)
-            try db.checkForeignKeys()
+    private static func applyRepositoryPathReuse(_ db: Database) throws {
+        guard let definition = try String.fetchOne(db, sql: """
+            SELECT sql FROM sqlite_schema WHERE name = 'repos' AND type = 'table'
+            """),
+              let uniquePath = definition.range(
+                of: #"(?i)"full_name"\s+TEXT\s+NOT NULL\s+UNIQUE"#,
+                options: .regularExpression
+              ),
+              let tableName = definition.range(
+                of: #"(?i)^CREATE TABLE\s+"?repos"?"#,
+                options: .regularExpression
+              )
+        else {
+            throw GRDB.DatabaseError(message: "Unable to migrate the repository path constraint")
         }
+        let objects = try String.fetchAll(db, sql: """
+            SELECT sql FROM sqlite_schema
+            WHERE tbl_name = 'repos' AND type IN ('index', 'trigger') AND sql IS NOT NULL
+            ORDER BY type, name
+            """)
+        let withoutUnique = definition.replacingCharacters(in: uniquePath, with: #""full_name" TEXT NOT NULL"#)
+        let tableDefinition = "CREATE TABLE repos_path_migration" + withoutUnique.dropFirst(
+            definition.distance(from: definition.startIndex, to: tableName.upperBound)
+        )
+        try db.execute(sql: tableDefinition)
+        try db.execute(sql: "INSERT INTO repos_path_migration SELECT * FROM repos")
+        let legacyAlterTable = try Int.fetchOne(db, sql: "PRAGMA legacy_alter_table") ?? 0
+        try db.execute(sql: "PRAGMA legacy_alter_table = ON")
+        defer { try? db.execute(sql: "PRAGMA legacy_alter_table = \(legacyAlterTable)") }
+        try db.execute(sql: "DROP TABLE repos")
+        try db.execute(sql: "ALTER TABLE repos_path_migration RENAME TO repos")
+        for object in objects {
+            try db.execute(sql: object)
+        }
+        try db.execute(sql: "CREATE INDEX idx_repos_full_name_nocase ON repos(full_name COLLATE NOCASE)")
+        // 旧问答和用户编辑过的代码上下文按路径落盘。为现有仓库保留旧目录，改名无需迁移文件。
+        try db.execute(sql: "ALTER TABLE repos ADD COLUMN local_storage_path TEXT")
+        try db.execute(sql: "UPDATE repos SET local_storage_path = full_name")
+        try db.execute(sql: "CREATE INDEX idx_repos_local_storage_path ON repos(local_storage_path COLLATE NOCASE)")
+        try db.execute(sql: "ALTER TABLE sync_state ADD COLUMN last_reconciled_at TEXT")
+        try db.execute(sql: "UPDATE sync_state SET last_reconciled_at = COALESCE(last_sync_at, CURRENT_TIMESTAMP)")
+        // 旧版本也会把 401/403 记作失联。立即进入复查队列，等当前账号确认可读后再恢复后台任务。
+        try db.execute(sql: """
+            UPDATE repos SET access_checked_at = NULL
+            WHERE access_state = 'unavailable'
+            """)
+        try db.checkForeignKeys()
     }
 
     // MARK: - v28-release-1.9.7：1.9.7 正式版 schema 收口（2026-11-23）
@@ -580,6 +591,12 @@ enum DatabaseMigrations {
     }
 
 #if DEBUG
+    /// 测试按原注册顺序复刻 1.9.8 的开发期账本；不借助手工插入迁移标识。
+    static func registerRelease198DevelopmentMigrationsForTesting(into migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("v29-repository-path-reuse", migrate: applyRepositoryPathReuse)
+        migrator.registerMigration("v30-gist-cache", migrate: applyGistCache)
+    }
+
     /// 只供迁移测试重建 1.5.0 开发期数据库状态，生产启动路径始终只注册正式 v20。
     static func registerRelease150DevelopmentMigrationsForTesting(
         into migrator: inout DatabaseMigrator

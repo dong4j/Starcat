@@ -138,8 +138,16 @@ struct SkillWorkspaceColumnLayoutTests {
         // 必须推进真实约束及主线程事务；仅检查栏宽常量无法发现首次打开时的循环。
         try await expectStableFrame(expectedFrame, window: window, content: controller.view)
         #expect(reference.window === window)
-        #expect(window.contentMinSize == SkillWorkspaceWindowMetrics.minimumContentSize)
+        let minimumContentSize = SkillWorkspaceWindowMetrics.minimumContentSize
         if let prototype {
+            // 全尺寸内容视图下，默认 HostingController 尺寸协商把系统标题栏安全区计入窗口下限。
+            // 从原生布局区域量出这段保留高度，核对最小可用内容区，不硬编码标题栏高度。
+            let titlebarHeight = window.frame.height - window.contentLayoutRect.height
+            let minimumFrameSize = CGSize(
+                width: minimumContentSize.width, height: minimumContentSize.height + titlebarHeight
+            )
+            #expect(window.contentMinSize == minimumFrameSize)
+            #expect(window.minSize == minimumFrameSize)
             let split = try #require(contentSplit(in: controller.view))
             let catalogWidth = split.arrangedSubviews[0].frame.width
             let sidebar = prototype == .dark ? CGFloat(0) : widths.initialLeftColumnWidth
@@ -158,6 +166,15 @@ struct SkillWorkspaceColumnLayoutTests {
             content.cacheDisplay(in: content.bounds, to: bitmap)
             let image = try #require(bitmap.representation(using: .png, properties: [:]))
             Attachment.record(image, named: prototype == .dark ? "R18-native-dark.png" : "R01-native-light.png")
+
+            // 截取原型后再缩到精确下限，确认未遮挡的内容区域仍满足设计尺寸且窗口不会回弹。
+            var minimumFrame = expectedFrame
+            minimumFrame.size = minimumFrameSize
+            window.setFrame(minimumFrame, display: false)
+            try await expectStableFrame(minimumFrame, window: window, content: controller.view)
+            #expect(window.contentLayoutRect.size == minimumContentSize)
+        } else {
+            #expect(window.contentMinSize == minimumContentSize)
         }
         if inspectorPresented, detailWidth <= 820 {
             let split = try #require(contentSplit(in: controller.view))

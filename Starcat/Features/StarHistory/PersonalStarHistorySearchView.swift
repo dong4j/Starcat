@@ -83,7 +83,7 @@ struct PersonalStarHistorySearchView: View {
             }
         }
         .padding(6)
-        .frame(width: 248)
+        .frame(maxWidth: .infinity)
         .background(.regularMaterial, in: shape)
         .overlay {
             shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5).allowsHitTesting(false)

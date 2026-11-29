@@ -94,9 +94,8 @@ struct GitHubStarListSidebarRow: View {
 
     /// 实心底盾牌，规格和绿色对齐「我的项目」的 `checkmark.circle.fill`。
     ///
-    /// 走 `SidebarSemanticIconStyle`：明亮主题选中蓝底时反成白色，不能手写
-    /// `selection == item`（按下高亮与 binding 不同步）。黑暗主题选中时保留绿色，
-    /// 和主导航授权勾同一套对比度策略。
+    /// 走 `SidebarSemanticIconStyle`：选中蓝底时反成白色，不能手写
+    /// `selection == item`（按下高亮与 binding 不同步）。明暗主题的选中条都是强调色蓝底。
     private var privateShieldBadge: some View {
         Image(systemName: "checkmark.shield.fill")
             .font(interfaceScale.font(.captionSmall))

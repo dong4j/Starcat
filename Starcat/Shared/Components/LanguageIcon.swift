@@ -1101,7 +1101,7 @@ struct AllLanguagesIcon: View {
     var body: some View {
         Image(systemName: "globe")
             .font(.system(size: size, weight: .medium))
-            // 明亮 List 选中蓝底上反白，避免青色 globe 与系统选中条撞色看不清。
+            // 选中蓝底上反白，避免青色 globe 与系统选中条撞色看不清。
             .foregroundStyle(SidebarSemanticIconStyle(semanticColor: .cyan))
             .frame(width: size, height: size)
             .accessibilityLabel(Text("trending.allLanguages"))
@@ -1119,7 +1119,7 @@ struct UncategorizedLanguageIcon: View {
     var body: some View {
         Image(systemName: "questionmark.circle")
             .font(.system(size: size, weight: .medium))
-            // 与 AllLanguagesIcon 同口径：明亮选中反白。
+            // 与 AllLanguagesIcon 同口径：选中蓝底反白。
             .foregroundStyle(SidebarSemanticIconStyle(semanticColor: .yellow))
             .frame(width: size, height: size)
             .accessibilityLabel(Text("trending.language.uncategorized"))

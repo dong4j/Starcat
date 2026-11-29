@@ -58,7 +58,7 @@ private enum ExploreSidebarContext: Equatable {
     case dailyRadar
 }
 
-/// 探索侧栏图标色：未选中用语义色；明亮主题选中时跟系统蓝底反成白色。
+/// 探索侧栏图标色：未选中用语义色；选中蓝底时明暗主题都反成白色。
 ///
 /// 实现已收口到共享 `SidebarSemanticIconStyle`（星标 / 活动等 SF Symbol 行共用）。
 /// 语言 Devicon 不走反白，见 `LanguageIconView` 选中白底托盘。
@@ -1848,7 +1848,7 @@ struct SidebarView: View {
             activityCategoryLabel(category)
         } icon: {
             // Activity 分类统一走 Lucide 业务资产，不复用 LanguageIconView，避免渲染出语言 logo。
-            // 明亮选中态反白：与探索「发现 / 趋势 / …」同一套 SidebarSemanticIconStyle。
+            // 选中蓝底反白：明暗主题都走 SidebarSemanticIconStyle，和探索分类同一套。
             BusinessIcon(
                 source: category.iconSource,
                 pointSize: 16 * interfaceScale.multiplier,
@@ -2504,7 +2504,7 @@ struct SidebarView: View {
             .frame(width: 14, height: 14)
     }
 
-    /// 探索侧栏 SF Symbol：语义色 + 明亮主题选中反白（见 `ExploreSidebarIconStyle`）。
+    /// 探索侧栏 SF Symbol：语义色 + 选中蓝底反白（见 `ExploreSidebarIconStyle`）。
     @ViewBuilder
     private func exploreSidebarSystemIcon(_ name: String, color: Color) -> some View {
         Image(systemName: name)
@@ -2771,7 +2771,7 @@ struct SidebarView: View {
                     Image(systemName: projectAccessSystemImage)
                         .font(interfaceScale.font(.captionSmall))
                         // 授权成功用绿色勾表达「已可用」；其它状态沿用 statusTone（灰 / 橙 / 红）。
-                        // 必须走 SidebarSemanticIconStyle：明亮主题选中蓝底会把系统绿几乎吃掉，
+                        // 必须走 SidebarSemanticIconStyle：选中蓝底会把状态色吃掉，
                         // 不能手写 selection == .myProjects（按下高亮与 binding 不同步）。
                         .foregroundStyle(
                             SidebarSemanticIconStyle(semanticColor: projectAccessIconColor)

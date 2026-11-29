@@ -11,7 +11,7 @@
 //  1. `ReadmeMetrics` 本身的 actor 计数器语义(并发安全 / 快照 / reset)。
 //  2. `ReadmeAPI` 各 SWR 终态的 record 调用是否落到正确计数器:
 //      - cachedReadme manage 命中 → cachedHit +1
-//      - cachedReadme trending → manage promote → cachedHit +1
+//      - 同名 Trending 缓存不计入命中，按仓库 ID 刷新后再读 → cachedHit +1
 //      - refreshReadme 200 → refresh200 +1
 //      - refreshReadme 304 → refresh304 +1
 //      - refreshReadme 404 → refresh404 +1
@@ -198,23 +198,39 @@ struct ReadmeAPIMetricsIntegrationTests {
         #expect(snap.cachedHit == 0)
     }
 
-    @Test("cachedReadme trending → manage promote → cachedHit +1")
-    func cachedReadmePromoteRecordsCachedHit() async throws {
-        let (api, _, repo, _, trendingRepo, metrics, _) = try await makeAPI()
-        // 只在 trending 表埋点缓存,manage 表是空
+    @Test("同名 Trending 缓存不计入命中，按仓库 ID 刷新后才计入命中")
+    func cachedReadmeRecordsHitOnlyAfterRepositoryRefresh() async throws {
+        let (api, mock, repo, readmeRepo, trendingRepo, metrics, _) = try await makeAPI()
+        // Trending 只有路径，旧路径被另一仓库复用时，不能把旧 README 转给新 ID。
+        let trendingHTML = "<h1>trending</h1>"
         try await trendingRepo.upsert(TrendingReadme(
             fullName: repo.fullName,
-            renderedHtml: "<h1>trending</h1>",
+            renderedHtml: trendingHTML,
             etag: nil,
             lastModified: nil,
             cachedAt: "2026-05-29T00:00:00Z",
-            size: 100
+            size: trendingHTML.utf8.count
         ))
 
+        #expect(try await api.cachedReadme(for: repo) == nil)
+        #expect(try await readmeRepo.find(repoId: repo.id) == nil)
+        let miss = await metrics.snapshot()
+        #expect(miss.cachedHit == 0)
+        #expect(miss.totalRefresh == 0)
+
+        let manageHTML = "<h1>manage</h1>"
+        mock.readmeHTMLHandler = { _, _, _, _ in
+            BytesResponse.ok(data: Data(manageHTML.utf8), etag: "\"manage\"")
+        }
+        _ = await api.refreshReadme(for: repo)
+        let refreshed = await metrics.snapshot()
+        #expect(refreshed.refresh200 == 1)
+        #expect(refreshed.cachedHit == 0)
+
         let hit = try await api.cachedReadme(for: repo)
-        #expect(hit != nil)
-        let snap = await metrics.snapshot()
-        #expect(snap.cachedHit == 1)
+        #expect(hit?.repoId == repo.id)
+        #expect(hit?.renderedHtml == manageHTML)
+        #expect((await metrics.snapshot()).cachedHit == 1)
     }
 
     // MARK: - refreshReadme manage 路径

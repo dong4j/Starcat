@@ -106,6 +106,8 @@ make test TEST_ARGS="-only-testing:StarcatTests/XProjectsAuthorizationTests \
 
 2026-11-28 界面收尾验证通过 88 项定向测试、10 个套件，以及 Direct 和 App Store 的 Debug 构建和产物校验。本机 HTTP 回环验证了无效 `state`、保存凭据后返回成功、拒绝授权和兑换失败。9 条新文案的 17 种语言已逐项核对两套构建产物，译文人工审核和新版界面实机验收待完成。
 
+2026-11-29，dong4j 确认 Direct 1.9.8 Beta 1 交付范围内的本机授权、读帖、新版界面及译文已通过验收。本机采集走个人授权的 X 客户端及 GitHub 仓库核验，结果留在本机，不依赖 Starcat Discovery API；中心目录不在本次交付或生产验收范围。
+
 CLI 与 MCP 暴露评估为不适用。设置指引、时间和原帖浮层属于界面调整，浏览器回调结果属于用户交互式授权。
 
 ### 三轮自审

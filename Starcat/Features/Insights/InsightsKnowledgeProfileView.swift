@@ -2,7 +2,7 @@
 //  InsightsKnowledgeProfileView.swift
 //  Starcat
 //
-//  我的洞察中的个人知识画像。卡片、趋势和明细均读取同一次查询的证据。
+//  我的洞察中的知识画像。卡片、趋势和明细均读取同一次查询的证据。
 //
 
 import SwiftUI
@@ -696,11 +696,14 @@ private struct ProfileRepositoryRow: View {
 
     private var row: some View {
         HStack(spacing: 10) {
-            Image(systemName: "book.closed")
-                .font(scale.font(.iconMedium))
-                .foregroundStyle(.secondary)
-                .frame(width: scale.scaled(20))
-                .accessibilityHidden(true)
+            // 明细只存 owner/repo，没有单独头像字段。公开 owner 头像即可；
+            // 缓存已清理、只剩仓库 ID 时没有合法 owner，退回书本占位。
+            RemoteAvatar(
+                urlString: avatarURL,
+                size: scale.scaled(28),
+                fallbackSymbol: "book.closed"
+            )
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: match.fullName ?? "#\(match.repoID)")
                     .font(scale.font(.rowTitle))
@@ -722,6 +725,10 @@ private struct ProfileRepositoryRow: View {
         }
         .padding(8).contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    private var avatarURL: String? {
+        match.repositoryLink.map { RepoAvatarURL.from(owner: $0.owner) }
     }
 }
 

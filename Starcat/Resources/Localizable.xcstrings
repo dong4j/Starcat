@@ -246360,13 +246360,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Persönliches Wissensprofil"
+            "value" : "Wissensprofil"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Personal knowledge profile"
+            "value" : "Knowledge profile"
           }
         },
         "es" : {
@@ -246384,7 +246384,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Profil pengetahuan pribadi"
+            "value" : "Profil pengetahuan"
           }
         },
         "it" : {
@@ -246396,19 +246396,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "自分の知識プロフィール"
+            "value" : "知識プロフィール"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "내 지식 프로필"
+            "value" : "지식 프로필"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Persoonlijk kennisprofiel"
+            "value" : "Kennisprofiel"
           }
         },
         "pl" : {
@@ -246432,7 +246432,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Kişisel bilgi profili"
+            "value" : "Bilgi profili"
           }
         },
         "uk" : {
@@ -246444,19 +246444,19 @@
         "vi" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Hồ sơ kiến thức cá nhân"
+            "value" : "Hồ sơ kiến thức"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "个人知识画像"
+            "value" : "知识画像"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "個人知識輪廓"
+            "value" : "知識輪廓"
           }
         }
       }

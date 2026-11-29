@@ -11,7 +11,7 @@ import SwiftUI
 import Testing
 @testable import Starcat
 
-@Suite("我的洞察 · 个人知识画像")
+@Suite("我的洞察 · 知识画像")
 struct InsightsKnowledgeProfileTests {
     private func date(_ text: String) throws -> Date {
         try #require(ISO8601DateFormatter().date(from: text))

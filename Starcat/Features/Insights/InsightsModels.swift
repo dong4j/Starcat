@@ -46,7 +46,7 @@ enum InsightsTopic: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// 洞察分类统一使用业务图标，个人画像用单人轮廓表达。
+    /// 洞察分类统一使用业务图标，知识画像用单人轮廓表达。
     var iconSource: BusinessIcon.Source {
         switch self {
         case .overview:     return .business(.dashboard)

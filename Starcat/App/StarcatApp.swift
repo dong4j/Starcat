@@ -521,6 +521,10 @@ struct StarcatApp: App {
 
         AppLog.general.info("Starcat starting (bundle=\(AppConstants.bundleIdentifier, privacy: .public))")
 
+        // 旧 MCP TLS identity 会持续往登录钥匙串堆积证书；v1.9.7 起不再生成，
+        // 但升级用户机器上的存量没有其它入口能回收。调度器内部会在测试 host no-op。
+        StarcatMCPTLSLegacyCleanup.schedule()
+
         // 2026-06-12 多账号 DB 隔离：DatabaseManager 不再是单例，由 AppDependencies init
         // 内部 `try DatabaseManager(userId: nil)` 打开 `users/_anonymous` 占位 DB。
         // 这里不再单独 bootstrap DB。AuthSession 在 restoreSession / signIn 成功后通过

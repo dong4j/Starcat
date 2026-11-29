@@ -32,7 +32,8 @@ struct FollowGraphWebView: NSViewRepresentable {
         var focusID: String? = nil
         var avatarUpdate: (revision: Int, id: String, source: String)? = nil
         var starSeek: StarSeek? = nil
-        // 只在图版本改变时编码节点和边。搜索、主题或计数变化不应遍历整图。
+        var starListHoverID: String? = nil
+        // 只在图版本改变时编码节点和边。搜索、主题、计数或悬停变化不应遍历整图。
         let graph: () -> (nodes: [[String: Any]], links: [[String: String]])
     }
 
@@ -120,6 +121,7 @@ struct FollowGraphWebView: NSViewRepresentable {
         private var sentAvatarRevision = 0
         private var sentViewportRevision = -1
         private var sentStarSeekRevision = 0
+        private var sentStarListHoverID: String?
         private var sentAppearance = ""
         private var initialNavigationAllowed = false
         private var sequence = 0
@@ -209,6 +211,10 @@ struct FollowGraphWebView: NSViewRepresentable {
             if let seek = input.starSeek, seek.revision != sentStarSeekRevision {
                 payload["starSeek"] = ["fraction": seek.fraction, "revision": seek.revision] as [String: Any]
                 sentStarSeekRevision = seek.revision
+            }
+            if input.kind == .stars, sentStarListHoverID != input.starListHoverID {
+                payload["starListHover"] = input.starListHoverID as Any? ?? NSNull()
+                sentStarListHoverID = input.starListHoverID
             }
             // 标签图的归属更新不覆盖 Canvas 刚发生的点击。只在选择版本变化时发送标签选中态。
             if sentSelection != input.selectedID || sentSelectionRevision != input.selectionRevision ||

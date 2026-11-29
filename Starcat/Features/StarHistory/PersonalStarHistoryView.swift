@@ -5,7 +5,6 @@ import SwiftUI
 /// 每次打开读取当前账户一份星标快照，关窗时随共用 WebView 一起释放播放任务。
 struct PersonalStarHistoryView: View {
     private static let rootID = "account"
-    private static let recentRepositoryLimit = 5
 
     let repository: any RepoRepositoryProtocol
     let user: GitHubUserDTO
@@ -26,9 +25,11 @@ struct PersonalStarHistoryView: View {
     @State private var position = 0.0
     @State private var visibleCount = 0
     @State private var seek: FollowGraphWebView.StarSeek?
-    @State private var recent: [PersonalStarHistorySnapshot.Entry] = []
     @State private var recentCount = 0
     @State private var recentUpdatedAt: ContinuousClock.Instant?
+    @State private var hoveredRecentRepoID: String?
+    @State private var repoFocusID: String?
+    @State private var repoFocusRevision = 0
     @State private var selectedRepo: Repo?
     @State private var detailRequests = PersonalStarHistoryDetailRequests()
     @FocusState private var timelineFocused: Bool
@@ -73,7 +74,15 @@ struct PersonalStarHistoryView: View {
                 }
                 Spacer(minLength: 0)
                 if let snapshot, rendererPresented {
-                    recentRepositories
+                    PersonalStarHistoryRecentList(
+                        entries: snapshot.entries.prefix(recentCount),
+                        seekRevision: seek?.revision ?? 0,
+                        hoveredRepoID: $hoveredRecentRepoID,
+                        onLocate: { id in
+                            repoFocusID = id
+                            repoFocusRevision += 1
+                        }
+                    )
                     timeline(snapshot)
                 }
             }
@@ -138,7 +147,7 @@ struct PersonalStarHistoryView: View {
         }
     }
 
-    /// WebKit 按图版本收一次节点，后续只接收跳转指令。回报以实际入场数为准。
+    /// WebKit 按图版本收一次节点，后续只发送变化的交互状态。进度以实际入场数为准。
     private func canvas(_ snapshot: PersonalStarHistorySnapshot) -> some View {
         let revision = reloadRevision
         return FollowGraphWebView(
@@ -147,7 +156,10 @@ struct PersonalStarHistoryView: View {
                 kind: .stars,
                 revision: revision,
                 selectedID: selectedRepo.map { String($0.id) },
-                starSeek: seek
+                viewportRevision: repoFocusRevision,
+                focusID: repoFocusID,
+                starSeek: seek,
+                starListHoverID: hoveredRecentRepoID
             ) {
                 let account: [String: Any] = [
                     "id": Self.rootID,
@@ -241,34 +253,6 @@ struct PersonalStarHistoryView: View {
         }
     }
 
-    private var recentRepositories: some View {
-        let avatarSize: CGFloat = 20
-        let spacing: CGFloat = 5
-        let height = CGFloat(Self.recentRepositoryLimit) * (avatarSize + spacing) - spacing
-        return VStack(alignment: .leading, spacing: spacing) {
-            ForEach(recent) { entry in
-                HStack(spacing: 8) {
-                    RemoteAvatar(
-                        urlString: entry.repo.ownerAvatar,
-                        size: avatarSize,
-                        fallbackSymbol: "book.closed",
-                        showBorder: false
-                    )
-                    .accessibilityHidden(true)
-                    Text(verbatim: entry.repo.fullName)
-                        .font(interfaceScale.font(.captionStrong))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .transition(.opacity)
-            }
-        }
-        .frame(width: 220, height: height, alignment: .bottomLeading)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, 8)
-        .allowsHitTesting(false)
-    }
-
     /// 拖动和键盘共用日期定位。手动停住后时间轴保留当前日期，重开才重新播放。
     private func timeline(_ snapshot: PersonalStarHistorySnapshot) -> some View {
         VStack(spacing: 4) {
@@ -341,9 +325,8 @@ struct PersonalStarHistoryView: View {
         if seek == nil, fraction < 1, count < snapshot.entries.count,
            let recentUpdatedAt, recentUpdatedAt.duration(to: now) < .milliseconds(240) { return }
         recentUpdatedAt = now
-        recentCount = count
         withAnimation(.easeInOut(duration: reduceMotion ? 0.08 : 0.22)) {
-            recent = Array(snapshot.entries.prefix(count).suffix(Self.recentRepositoryLimit).reversed())
+            recentCount = count
         }
     }
 
@@ -365,9 +348,11 @@ struct PersonalStarHistoryView: View {
         seek = nil
         position = 0
         visibleCount = 0
-        recent = []
         recentCount = 0
         recentUpdatedAt = nil
+        hoveredRecentRepoID = nil
+        repoFocusID = nil
+        repoFocusRevision = 0
         reloadRevision += 1
     }
 
@@ -383,6 +368,123 @@ struct PersonalStarHistoryView: View {
             guard isCurrent(), !Task.isCancelled, reloadRevision == revision else { return }
             failed = true
         }
+    }
+}
+
+/// 五行视口随播放扩展历史。局部跟踪滚动位置，只将光标下变化的仓库 ID 送给画布。
+private struct PersonalStarHistoryRecentList: View {
+    private static let visibleRows = 5
+    private static let rowHeight: CGFloat = 20
+    private static let rowSpacing: CGFloat = 5
+    private static let rowStride = rowHeight + rowSpacing
+
+    let entries: ArraySlice<PersonalStarHistorySnapshot.Entry>
+    let seekRevision: Int
+    @Binding var hoveredRepoID: String?
+    let onLocate: (String) -> Void
+
+    @Environment(\.starcatInterfaceScale) private var interfaceScale
+    @Environment(\.starcatReduceMotion) private var reduceMotion
+    @State private var scrollPosition = ScrollPosition(idType: String.self, edge: .top)
+    @State private var scrollOffset: CGFloat = 0
+    @State private var pointerY: CGFloat?
+
+    var body: some View {
+        let viewportHeight = CGFloat(Self.visibleRows) * Self.rowStride - Self.rowSpacing
+        let contentHeight = CGFloat(entries.count) * Self.rowStride - Self.rowSpacing
+        let scrollHeight = max(0, min(viewportHeight, contentHeight))
+        let hoveredID = repoUnderPointer
+        let topOverflow = scrollOffset > 0.5
+        let bottomOverflow = scrollOffset + scrollHeight < contentHeight - 0.5
+        let edgeFraction = min(0.25, 12 / max(1, scrollHeight))
+        let edgeBlur: CGFloat = reduceMotion ? 0 : 1.5
+
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Self.rowSpacing) {
+                ForEach(entries.reversed()) { entry in
+                    row(entry, hovered: entry.id == hoveredID)
+                        .scrollTransition(
+                            topLeading: topOverflow ? .interactive : .identity,
+                            bottomTrailing: bottomOverflow ? .interactive : .identity,
+                            axis: .vertical
+                        ) { content, phase in
+                            content.blur(radius: edgeBlur * abs(phase.value))
+                        }
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollIndicators(.never)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollPosition($scrollPosition, anchor: .top)
+        .frame(height: scrollHeight)
+        .mask {
+            LinearGradient(stops: [
+                .init(color: topOverflow ? .clear : .black, location: 0),
+                .init(color: .black, location: edgeFraction),
+                .init(color: .black, location: 1 - edgeFraction),
+                .init(color: bottomOverflow ? .clear : .black, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+        }
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            switch phase {
+            case let .active(point): pointerY = point.y
+            case .ended: pointerY = nil
+            }
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.visibleRect.minY
+        } action: { _, offset in
+            scrollOffset = offset
+        }
+        .onChange(of: entries.count) {
+            if scrollOffset <= 0.5 { scrollPosition.scrollTo(edge: .top) }
+        }
+        .onChange(of: seekRevision) { scrollPosition.scrollTo(edge: .top) }
+        .onChange(of: hoveredID) { hoveredRepoID = hoveredID }
+        .onDisappear { hoveredRepoID = nil }
+        .frame(width: 220, height: viewportHeight, alignment: .bottomLeading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, 8)
+    }
+
+    /// 滚轮及惯性滚动期间光标可能没有移动，使用视口内坐标与内容偏移重新命中。
+    private var repoUnderPointer: String? {
+        guard let pointerY else { return nil }
+        let contentY = pointerY + scrollOffset
+        guard contentY >= 0, contentY < CGFloat(entries.count) * Self.rowStride,
+              contentY.truncatingRemainder(dividingBy: Self.rowStride) < Self.rowHeight else { return nil }
+        let row = Int(contentY / Self.rowStride)
+        return entries[entries.endIndex - row - 1].id
+    }
+
+    private func row(_ entry: PersonalStarHistorySnapshot.Entry, hovered: Bool) -> some View {
+        Button {
+            onLocate(entry.id)
+        } label: {
+            HStack(spacing: 8) {
+                RemoteAvatar(
+                    urlString: entry.repo.ownerAvatar,
+                    size: Self.rowHeight,
+                    fallbackSymbol: "book.closed",
+                    showBorder: false
+                )
+                .accessibilityHidden(true)
+                Text(verbatim: entry.repo.fullName)
+                    .font(interfaceScale.font(.captionStrong))
+                    .foregroundStyle(hovered ? .primary : .secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: Self.rowHeight)
+            .contentShape(Rectangle())
+            .background(Color.accentColor.opacity(hovered ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 5))
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
+        .transition(.opacity)
     }
 }
 

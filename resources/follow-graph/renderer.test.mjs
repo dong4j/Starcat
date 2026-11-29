@@ -248,6 +248,184 @@ test('star hover eases in and out, reverses from the current size and leaves pic
   replay.window.followGraph.destroy();
 });
 
+test('star list hover switches and clears the node without selecting it or moving the camera', () => {
+  for (const reduced of [false, true]) {
+    const replay = renderer({ reduced });
+    replay.update(1, starData());
+    paintStarRoot(replay);
+    replay.update(2, { starSeek: { fraction: 1, revision: 1 } });
+    const [, first, second, third] = replay.props.get('graphData').nodes;
+    const hover = replay.props.get('onNodeHover');
+    const paintedWidth = (node, scale = 1) => {
+      const start = replay.calls.length;
+      replay.props.get('nodeCanvasObject')(node, replay.canvasContext, scale);
+      return replay.calls.slice(start).findLast(([name]) => name === 'drawImage')?.[4];
+    };
+
+    replay.calls.length = 0;
+    replay.update(3, { starListHover: first.id });
+    hover(second);
+    hover(null);
+    replay.frame(150);
+    assert.ok(paintedWidth(first, 0.1), 'list hover draws the emphasized avatar while zoomed out');
+    assert.equal(paintedWidth(first), 2 * first.radius * (reduced ? 1 : 1.15));
+    assert.equal(paintedWidth(second, 0.1), undefined);
+
+    replay.update(4, { starListHover: second.id });
+    replay.frame(150);
+    assert.equal(paintedWidth(first, 0.1), undefined);
+    assert.ok(paintedWidth(second, 0.1));
+    replay.update(5, { starListHover: null });
+    replay.frame(150);
+    assert.equal(paintedWidth(second, 0.1), undefined);
+    assert.ok(!replay.calls.some(([name]) => ['graphData', 'zoom', 'centerAt'].includes(name)));
+    assert.ok(!replay.messages.some(message => message.type === 'select'));
+
+    replay.update(6, { starSeek: { fraction: 0.5, revision: 2 }, starListHover: third.id });
+    replay.frame(150);
+    assert.equal(paintedWidth(third, 0.1), undefined);
+    replay.window.followGraph.destroy();
+  }
+});
+
+test('star list focus centers an arrived node, keeps a closer zoom and disables auto fit', () => {
+  for (const reduced of [false, true]) {
+    const replay = renderer({ reduced });
+    replay.update(1, starData());
+    paintStarRoot(replay);
+    replay.frame();
+    const first = replay.props.get('graphData').nodes[1];
+    const focusZoom = Math.max(16 / first.radius, replay.props.get('zoom'));
+
+    replay.calls.length = 0;
+    replay.update(2, { focus: first.id });
+    assert.deepEqual(replay.calls.findLast(([name]) => name === 'centerAt'),
+      ['centerAt', first.x, first.y, reduced ? 0 : 300]);
+    assert.deepEqual(replay.calls.findLast(([name]) => name === 'zoom'),
+      ['zoom', focusZoom, reduced ? 0 : 300]);
+
+    replay.frame(1_000);
+    assert.equal(replay.calls.findLast(([name]) => name === 'zoom')?.[1], focusZoom);
+
+    replay.update(3, { focus: replay.props.get('graphData').nodes.at(-1).id });
+    const focusedX = replay.calls.findLast(([name]) => name === 'centerAt').at(1);
+    replay.update(4, { focus: 'hidden' });
+    assert.equal(replay.calls.findLast(([name]) => name === 'centerAt').at(1), focusedX);
+    replay.window.followGraph.destroy();
+  }
+});
+
+test('the located star paints its full name and avatar above neighbors until cleared', () => {
+  const replay = renderer({ reduced: true });
+  replay.update(1, starData());
+  const [account, first, second, third] = replay.props.get('graphData').nodes;
+  const paint = () => {
+    const scale = replay.graph.zoom();
+    replay.calls.length = 0;
+    replay.props.get('onRenderFramePre')(replay.canvasContext, scale);
+    const drawNode = replay.props.get('nodeCanvasObject');
+    for (const node of [account, first, second, third].filter(replay.props.get('nodeVisibility'))) {
+      drawNode(node, replay.canvasContext, scale);
+    }
+    const overlayStart = replay.calls.length;
+    replay.props.get('onRenderFramePost')(replay.canvasContext, scale);
+    return replay.calls.slice(overlayStart);
+  };
+  const repoNames = calls => calls.filter(([call, label]) => call === 'fillText' && label.includes('/'))
+    .map(([, label]) => label);
+
+  replay.update(2, { focus: first.id, starListHover: first.id });
+  replay.update(3, { starListHover: null });
+  replay.props.get('onNodeHover')(second);
+  const overlay = paint();
+  assert.deepEqual(repoNames(overlay), [first.name]);
+  assert.equal(overlay.filter(([call]) => call === 'drawImage').length, 1);
+  const avatars = replay.calls.filter(([call]) => call === 'drawImage');
+  assert.equal(avatars.length, 4);
+  assert.deepEqual(overlay.findLast(([call]) => call === 'arc').slice(1, 3), [first.x, first.y]);
+  assert.ok(!replay.messages.some(message => message.type === 'select'));
+
+  replay.update(4, { focus: third.id });
+  assert.deepEqual(repoNames(paint()), [third.name]);
+  replay.props.get('onBackgroundClick')();
+  assert.deepEqual(repoNames(paint()), []);
+  replay.update(5, { focus: third.id });
+  assert.deepEqual(repoNames(paint()), [third.name]);
+  replay.update(6, { starSeek: { fraction: 0.75, revision: 1 } });
+  assert.deepEqual(repoNames(paint()), []);
+  replay.window.followGraph.destroy();
+});
+
+test('star nodes keep dragged positions, the center stays fixed and dragging does not select', () => {
+  const replay = renderer({ reduced: true });
+  replay.update(1, starData());
+  paintStarRoot(replay);
+  replay.update(2, { starSeek: { fraction: 1, revision: 1 } });
+  const [account, first] = replay.props.get('graphData').nodes;
+  const drag = replay.props.get('onNodeDrag');
+  const dragEnd = replay.props.get('onNodeDragEnd');
+
+  assert.equal(replay.props.get('enableNodeDrag'), true);
+  drag(first);
+  first.x += 7;
+  first.y -= 4;
+  dragEnd(first);
+  assert.equal(first.fx, first.x);
+  assert.equal(first.fy, first.y);
+
+  drag(account);
+  account.x += 3;
+  account.y -= 2;
+  dragEnd(account);
+  assert.equal(account.fx, 0);
+  assert.equal(account.fy, 0);
+  assert.equal(account.x, 0);
+  assert.equal(account.y, 0);
+
+  replay.frame(60);
+  replay.props.get('onNodeClick')(first);
+  assert.equal(replay.messages.some(message => message.type === 'select'), false);
+  replay.window.followGraph.destroy();
+});
+
+test('star dragging pushes nearby arrived nodes and leaves the account and other nodes in place', () => {
+  for (const reduced of [false, true]) {
+    const replay = renderer({ reduced });
+    replay.update(1, starDataWithCount(5));
+    paintStarRoot(replay);
+    replay.update(2, { starSeek: { fraction: 0.75, revision: 1 } });
+    const [account, dragged, neighbor, next, distant, hidden] = replay.props.get('graphData').nodes;
+    const position = (node, x, y = 100) => Object.assign(node, { x, y, fx: x, fy: y });
+    position(dragged, 150);
+    position(neighbor, 200);
+    position(next, neighbor.x + neighbor.radius + next.radius + 4.25);
+    position(distant, 600);
+    position(hidden, 199);
+    const nextStart = next.x;
+
+    position(dragged, 195);
+    replay.props.get('onNodeDrag')(dragged);
+    assert.ok(neighbor.x > 200, 'the closest node yields during the gesture');
+    replay.props.get('onNodeDragEnd')(dragged);
+    const releaseX = neighbor.x;
+    for (let frame = 0; frame < 24; frame++) replay.frame();
+    assert.ok(reduced || neighbor.x > releaseX, 'overlap continues settling after release');
+    assert.ok(next.x > nextStart, 'a second neighbor yields in the dense cluster');
+    assert.ok(Math.hypot(dragged.x - neighbor.x, dragged.y - neighbor.y) >
+      dragged.radius + neighbor.radius, 'the avatars separate');
+    assert.equal(neighbor.fx, neighbor.x);
+    assert.equal(next.fx, next.x);
+    assert.equal(dragged.x, 195);
+    assert.equal(dragged.fx, 195);
+    assert.equal(distant.x, 600);
+    assert.equal(hidden.x, 199);
+    assert.equal(account.x, 0);
+    assert.equal(account.y, 0);
+    assert.equal(replay.frames.size, 0);
+    replay.window.followGraph.destroy();
+  }
+});
+
 test('star ripples clear when the window deactivates or Reduce Motion is enabled', () => {
   for (const change of [{ active: false }, { reduceMotion: true }]) {
     const replay = renderer({ reduced: false });
@@ -344,6 +522,7 @@ function renderer({ reduced = true, width = 1200, height = 800 } = {}) {
   });
   const canvasContext = new Proxy({}, { get: (_, key) => (...args) => {
     calls.push([key, ...args]);
+    if (key === 'measureText') return { width: args[0].length * 8 };
     if (key === 'createRadialGradient') {
       return { addColorStop: (...stops) => calls.push(['addColorStop', ...stops]) };
     }
@@ -351,7 +530,10 @@ function renderer({ reduced = true, width = 1200, height = 800 } = {}) {
   const container = target(), document = { ...target(), hidden: false,
     getElementById: () => container,
     createElement: () => {
-      const canvas = { style: {}, getContext: () => canvasContext, remove() {} };
+      const canvas = {
+        style: {}, getContext: () => canvasContext, remove() {},
+        getBoundingClientRect: () => ({ left: 0, top: 0 })
+      };
       canvases.push(canvas);
       return canvas;
     }
@@ -366,6 +548,9 @@ function renderer({ reduced = true, width = 1200, height = 800 } = {}) {
         if (name === 'zoom' && !args.length) return zoom;
         if (name === 'graph2ScreenCoords') return {
           x: width / 2 + (args[0] - center.x) * zoom, y: height / 2 + (args[1] - center.y) * zoom
+        };
+        if (name === 'screen2GraphCoords') return {
+          x: (args[0] - width / 2) / zoom + center.x, y: (args[1] - height / 2) / zoom + center.y
         };
         if (!args.length && ['nodeCanvasObject', 'nodePointerAreaPaint', 'linkColor',
           'linkWidth', 'linkDirectionalArrowLength'].includes(name)) return props.get(name);

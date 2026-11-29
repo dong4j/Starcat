@@ -1,4 +1,6 @@
 // 星标回放按压缩后的真实日期推进，顺序由当前账户的本地快照确定。
+import { forceCollide } from 'd3-force-3d';
+
 export const starHistoryAspect = 1.7;
 export const starHistoryRootRadius = 34;
 const spacing = 14;
@@ -70,7 +72,7 @@ function packStarNodes(entries) {
   return extents;
 }
 
-/** 同一仓库在拖动、重播和缩放前后使用同一位置。只有镜头随头像群扩张。 */
+/** 入场位置固定生成，拖拽后的坐标只保留在当前会话。 */
 export class StarHistoryPlayback {
   fraction = 0;
   count = 0;
@@ -115,6 +117,46 @@ export class StarHistoryPlayback {
   zoom(width, height) {
     const extent = this.extent;
     return Math.min(1, width * 0.82 / (2 * starHistoryAspect * extent), height * 0.67 / (2 * extent));
+  }
+
+  /** 只松动拖拽附近的已入场仓库。外围仓库和中心头像作为碰撞边界，
+   * 拖动节点跟随手势，独立计算的速度不会启动画布的全图力模拟。 */
+  pushNeighbors(dragged, anchor, passes = 1) {
+    const reach = 4 * (dragged.radius + maxNodeRadius + gap);
+    const points = [{ node: dragged, fixed: true }];
+    for (let index = 0; index < this.count; index++) {
+      const node = this.entries[index];
+      if (node === dragged) continue;
+      const distanceSquared = (node.x - dragged.x) ** 2 + (node.y - dragged.y) ** 2;
+      if (distanceSquared <= (reach + cellSize) ** 2) {
+        points.push({ node, fixed: distanceSquared > reach ** 2 });
+      }
+    }
+    if (points.length === 1) return false;
+    points.push({ node: anchor, fixed: true });
+    points.forEach((point, index) => Object.assign(point, {
+      index, x: point.node.x, y: point.node.y, vx: 0, vy: 0
+    }));
+    const collision = forceCollide(point => point.node.radius + gap / 2);
+    collision.initialize(points, 2);
+    let changed = false;
+    for (let pass = 0; pass < passes; pass++) {
+      collision();
+      let moved = false;
+      for (const point of points) {
+        if (!point.fixed && Math.hypot(point.vx, point.vy) > 0.02) {
+          point.x += point.vx;
+          point.y += point.vy;
+          point.node.fx = point.node.x = point.x;
+          point.node.fy = point.node.y = point.y;
+          moved = true;
+        }
+        point.vx = point.vy = 0;
+      }
+      if (!moved) break;
+      changed = true;
+    }
+    return changed;
   }
 
   #setFraction(fraction) {

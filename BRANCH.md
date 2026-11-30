@@ -51,9 +51,9 @@ Search Center 内容过滤、误杀控制、来源胶囊筛选、主题适配与
 的 `dev/main` 曾分别包含训练改进和模型历史，保留双方提交合并至 `0afba5b` 后已
 推送两个分支，完整检查通过。
 
-Sharing API 的本地 `dev/main` 已对齐 `fdf70c1`，远端 `main` 仍为 `a09d8d9`；推送
-`main` 会触发 GHCR 镜像发布，待确认后执行。Atlas 只有 `main`，本地比远端多 19
-笔独立工作提交，继续保留，不纳入此次分支同步。
+Sharing API 的本地与远端 `dev/main` 已对齐 `fdf70c1`；经 dong4j 确认，推送
+`main` 触发 Go 检查及后续 GHCR 镜像流程。Atlas 的 19 笔本地提交已推送，其本地与
+远端 `main` 均为 `612b933`；该仓库只使用 `main`。
 
 ## 当前分支
 

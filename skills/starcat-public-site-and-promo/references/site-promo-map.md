@@ -148,7 +148,6 @@ marker：
 
 - `supports/.github`：组织主页使用信息密度更高的专属双语介绍，不插入通用区块。
 - `supports/starcat-site`：推广图片（`assets/`）与两渠道 Changelog 的单一来源，自身也是生成目标，避免生成自引用区块。
-- `supports/ai-file-wall`：仅供本地多 AI 协作，不属于 `starcat-app` 公开生态。
 
 公开图片统一引用：
 

@@ -11,7 +11,7 @@ Starcat 介绍后逐渐漂移。运行后会：
 
     supports/scripts/sync-starcat-readme-promo.py
 
-公开图片统一引用 `starcat-pro`，不要复制到各仓库：
+公开图片统一引用 `starcat-site` 的 `assets/`，不要复制到各仓库：
   - https://raw.githubusercontent.com/starcat-app/starcat-site/main/assets/banner.webp
   - https://raw.githubusercontent.com/starcat-app/starcat-site/main/assets/main.webp
 """

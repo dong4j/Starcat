@@ -8,9 +8,9 @@
 
 ---
 
-## 📦 项目清单（共 28 个）
+## 📦 项目清单
 
-### Go 后端项目（10 个）
+### Go 后端项目
 
 | 子目录 | GitHub | 端口 | 角色 |
 |--------|--------|:----:|------|
@@ -25,11 +25,10 @@
 | [`starcat-api-kit/`](./starcat-api-kit/) | [`starcat-app/starcat-api-kit`](https://github.com/starcat-app/starcat-api-kit) | — | 六个业务 API 共用的 auth / envelope / GitHub / env 等基础包 |
 | [`starcat-api/`](./starcat-api/) | [`starcat-app/starcat-api`](https://github.com/starcat-app/starcat-api) 🔒 | 8080 | 私有聚合部署单元；以 `X-SC-Svc` 分流六个业务 API，不含 license |
 
-### 其他支撑项目（17 个）
+### 其他支撑项目
 
 | 子目录 | GitHub | 说明 |
 |--------|--------|------|
-| [`starcat-pro/`](./starcat-pro/) | [`starcat-app/starcat-pro`](https://github.com/starcat-app/starcat-pro) | 已归档：Changelog 迁至 starcat-site，公开 Issue 迁至主仓库 |
 | [`.github/`](./.github/) | [`starcat-app/.github`](https://github.com/starcat-app/.github) | 组织主页与共享社区健康文件 |
 | [`starcat-docs/`](./starcat-docs/) | [`starcat-app/starcat-docs`](https://github.com/starcat-app/starcat-docs) | Starcat 官方用户文档 |
 | [`starcat-site/`](./starcat-site/) | [`starcat-app/starcat-site`](https://github.com/starcat-app/starcat-site) | Direct、App Store 官网、博客与公开法律页面源码 |
@@ -43,7 +42,6 @@
 | [`starcat-utools-plugin/`](./starcat-utools-plugin/) | [`starcat-app/starcat-utools-plugin`](https://github.com/starcat-app/starcat-utools-plugin) | 在 uTools 中搜索 Starcat 本地仓库与 GitHub |
 | [`starcat-raycast-extension/`](./starcat-raycast-extension/) | [`starcat-app/starcat-raycast-extension`](https://github.com/starcat-app/starcat-raycast-extension) | 在 Raycast 中搜索 Starcat 本地仓库与 GitHub |
 | [`homebrew-starcat-cli/`](./homebrew-starcat-cli/) | [`starcat-app/homebrew-starcat-cli`](https://github.com/starcat-app/homebrew-starcat-cli) | Starcat CLI Homebrew Formula tap |
-| [`ai-file-wall/`](./ai-file-wall/) | —（本地独立项目） | 多 AI 并行开发时的 Git 变更与文件冲突预警面板 |
 | [`extensions/starcat-chrome-plugin/`](./extensions/starcat-chrome-plugin/) | [`starcat-app/starcat-chrome-plugin`](https://github.com/starcat-app/starcat-chrome-plugin) | Chrome 浏览器插件 |
 | [`extensions/starcat-safari-plugin/`](./extensions/starcat-safari-plugin/) | [`starcat-app/starcat-safari-plugin`](https://github.com/starcat-app/starcat-safari-plugin) | Safari 浏览器插件 |
 
@@ -116,7 +114,7 @@ Starcat App
 ```bash
 cd supports
 
-# 首次 clone 全部 28 个远端目标
+# 首次 clone 全部远端目标
 ./clone-all.sh
 
 # 后续批量更新
@@ -181,7 +179,7 @@ secrets 需要单独确认。
 
 ### 独立 git 仓库（各自管理）
 
-- 上表除 `ai-file-wall` 外的 28 个独立仓库目录
+- 批量拉取的独立仓库以 `clone-all.sh` 登记的远端目标为准。
 
 ### 跨机器同步（`sync-untracked.sh`）
 

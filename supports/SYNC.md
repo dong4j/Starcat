@@ -41,47 +41,46 @@ git 不管的 → sync-untracked.sh 同步（按 sync-manifest.list 清单）
 
 ---
 
-## 独立仓库目录（28 个）
+## 批量拉取的独立仓库
 
-以下目录各自是**独立的 git 仓库**，有自己的 GitHub remote、CI/CD 和版本号：
+以下目录各自是**独立的 git 仓库**，有自己的 GitHub remote、CI/CD 和版本号。批量拉取目标以 `clone-all.sh` 为准：
 
-| # | 目录 | GitHub |
-|---|------|--------|
-| 1 | `starcat-sharing-api/` | `starcat-app/starcat-sharing-api` |
-| 2 | `starcat-trending-api/` | `starcat-app/starcat-trending-api` |
-| 3 | `starcat-weekly-api/` | `starcat-app/starcat-weekly-api` |
-| 4 | `starcat-wiki-api/` | `starcat-app/starcat-wiki-api` |
-| 5 | `starcat-recommend-api/` | `starcat-app/starcat-recommend-api` |
-| 6 | `starcat-discovery-api/` | `starcat-app/starcat-discovery-api` |
-| 7 | `starcat-api-kit/` | `starcat-app/starcat-api-kit`（公开） |
-| 8 | `starcat-api/` | `starcat-app/starcat-api` 🔒 私有 |
-| 9 | `starcat-pro/` | `starcat-app/starcat-pro`（已归档，只读保留） |
-| 10 | `.github/` | `starcat-app/.github` |
-| 11 | `starcat-docs/` | `starcat-app/starcat-docs` |
-| 12 | `starcat-site/` | `starcat-app/starcat-site` |
-| 13 | `starcat-license-api/` | `starcat-app/starcat-license-api` 🔒 私有 |
-| 14 | `starcat-localization/` | `starcat-app/starcat-localization` |
-| 15 | `homebrew-starcat/` | `starcat-app/homebrew-starcat` |
-| 16 | `starcat-skill/` | `starcat-app/starcat-skill` |
-| 17 | `starcat-cli/` | `starcat-app/starcat-cli` |
-| 18 | `starcat-alfred-workflow/` | `starcat-app/starcat-alfred-workflow` |
-| 19 | `starcat-utools-plugin/` | `starcat-app/starcat-utools-plugin` |
-| 20 | `starcat-raycast-extension/` | `starcat-app/starcat-raycast-extension` |
-| 21 | `homebrew-starcat-cli/` | `starcat-app/homebrew-starcat-cli` |
-| 22 | `extensions/starcat-chrome-plugin/` | `starcat-app/starcat-chrome-plugin` |
-| 23 | `extensions/starcat-safari-plugin/` | `starcat-app/starcat-safari-plugin` |
-| 24 | `starcat-recsys-trainer/` | `starcat-app/starcat-recsys-trainer` 🔒 私有 |
-| 25 | `starcat-collection-api/` | `starcat-app/starcat-collection-api` 🔒 私有 |
-| 26 | `starcat-admin-console/` | `starcat-app/starcat-admin-console` |
-| 27 | `starcat-ai-events/` | `starcat-app/starcat-ai-events` 🔒 私有 |
-| 28 | `starcat-ai-events-api/` | `starcat-app/starcat-ai-events-api` 🔒 私有，聚合部署 |
+| 目录 | GitHub |
+|------|--------|
+| `starcat-sharing-api/` | `starcat-app/starcat-sharing-api` |
+| `starcat-trending-api/` | `starcat-app/starcat-trending-api` |
+| `starcat-weekly-api/` | `starcat-app/starcat-weekly-api` |
+| `starcat-wiki-api/` | `starcat-app/starcat-wiki-api` |
+| `starcat-recommend-api/` | `starcat-app/starcat-recommend-api` |
+| `starcat-discovery-api/` | `starcat-app/starcat-discovery-api` |
+| `starcat-api-kit/` | `starcat-app/starcat-api-kit`（公开） |
+| `starcat-api/` | `starcat-app/starcat-api` 🔒 私有 |
+| `.github/` | `starcat-app/.github` |
+| `starcat-docs/` | `starcat-app/starcat-docs` |
+| `starcat-site/` | `starcat-app/starcat-site` |
+| `starcat-license-api/` | `starcat-app/starcat-license-api` 🔒 私有 |
+| `starcat-localization/` | `starcat-app/starcat-localization` |
+| `homebrew-starcat/` | `starcat-app/homebrew-starcat` |
+| `starcat-skill/` | `starcat-app/starcat-skill` |
+| `starcat-cli/` | `starcat-app/starcat-cli` |
+| `starcat-alfred-workflow/` | `starcat-app/starcat-alfred-workflow` |
+| `starcat-utools-plugin/` | `starcat-app/starcat-utools-plugin` |
+| `starcat-raycast-extension/` | `starcat-app/starcat-raycast-extension` |
+| `homebrew-starcat-cli/` | `starcat-app/homebrew-starcat-cli` |
+| `extensions/starcat-chrome-plugin/` | `starcat-app/starcat-chrome-plugin` |
+| `extensions/starcat-safari-plugin/` | `starcat-app/starcat-safari-plugin` |
+| `starcat-recsys-trainer/` | `starcat-app/starcat-recsys-trainer` 🔒 私有 |
+| `starcat-collection-api/` | `starcat-app/starcat-collection-api` 🔒 私有 |
+| `starcat-admin-console/` | `starcat-app/starcat-admin-console` |
+| `starcat-ai-events/` | `starcat-app/starcat-ai-events` 🔒 私有 |
+| `starcat-ai-events-api/` | `starcat-app/starcat-ai-events-api` 🔒 私有，聚合部署 |
 
 ### 一键拉取所有独立仓库
 
 ```bash
 cd supports
 
-# 首次 clone 全部 28 个远端目标
+# 首次 clone 全部远端目标
 ./clone-all.sh
 
 # 后续更新全部

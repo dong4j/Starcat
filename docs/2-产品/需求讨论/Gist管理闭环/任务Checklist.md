@@ -15,6 +15,13 @@
 | G-T7 | [x] | 公共目录、Schema、执行器和 CLI／MCP 文档。 | 登记 `CAP-141` 至 `CAP-148`。Fixture 覆盖只读检索、显式 Secret 详情、写门控、刷新任务及 CRUD／Star。CLI 通用路径和 Skill 命令契约核验通过（G-A6）。 |
 | G-T8 | [x] | 双渠道构建、全语言配置和本次交付验收。 | App Store／Direct build-only 通过。两组 Swift 验证分别通过 84 和 13 项；两个产物均核对 52 个 Gist 键的 17 种语言。2026-11-29 dong4j 确认 Direct 1.9.8 Beta 1 的交付范围通过人工验收。 |
 
+## 2026-11-30 详情与编辑器调整
+
+- [x] 验收去掉用户名的 Hero、统一尺寸的文件图标和移除格式化后的编辑器。切换 Gist 时 Hero 和透明工具栏渐变原位换数据，文件栏及正文在下方交接，骨架仅出现在 Hero 下方。2026-11-30 dong4j 确认界面效果。
+- [ ] 核对明暗主题、窄栏布局、快速切换及同一 Gist 内的多文件切换。
+- Gist API、授权、服务和工作区共 34 项测试通过，使用临时 ad-hoc 签名。公共能力登记校验通过。Direct 标准构建在 Aptabase 签名阶段报 `errSecInternalComponent`。
+- Hero 切换修订后，`GistServiceTests` 和 `ReadmeDocumentReadyWebKitTests` 共 29 个用例通过。覆盖选中行立即供给 Hero、搜索丢失该行后仍保持元数据、详情补齐和旧 WebKit 就绪信号隔离。Direct 标准构建仍停在 Aptabase 签名。
+
 ## 本地验证
 
 ```sh

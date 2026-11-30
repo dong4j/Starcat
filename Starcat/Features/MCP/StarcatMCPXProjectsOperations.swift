@@ -34,12 +34,14 @@ struct StarcatMCPXProjectsOperations {
             case "refresh_x_projects_catalog":
                 if arguments["dry_run"]?.boolValue != false {
                     let usesX = store.mode == .following
+                    let reader = usesX ? followingReader(.latest) : nil
                     return .object([
                         "operation": .string(name), "dry_run": .bool(true), "applied": .bool(false),
                         "source": .string(store.mode.rawValue),
                         "accounts": .array(usesX ? store.followingHandles.map(Value.string) : []),
                         "requires_allow_x_api": .bool(usesX), "network_used": .bool(false),
-                        "x_api_quota": usesX ? .string("starcat") : .null,
+                        "x_read_source": reader.map { .string($0.rawValue) } ?? .null,
+                        "x_api_quota": reader == .officialAPI ? .string("starcat") : .null,
                         "target": cached(try await repository.summary().map(summaryValue))
                     ])
                 }
@@ -55,11 +57,13 @@ struct StarcatMCPXProjectsOperations {
             case "list_x_projects_following":
                 store.authorization?.restore()
                 let progress = try await repository.summary()?.timelines ?? [:]
+                let history = store.canReadOlderFollowing ? store.followingHandles.filter { progress[$0]?.historyCursor != nil } : []
                 return .object([
                     "source": .string(store.mode.rawValue), "network_used": .bool(false),
                     "authorization_status": store.authorization.map { .string($0.status.rawValue) } ?? .null,
+                    "x_read_source": store.followingSource(for: .latest).map { .string($0.rawValue) } ?? .null,
                     "accounts": .array(store.followingHandles.map(Value.string)),
-                    "history_available": .array(store.followingHandles.filter { progress[$0]?.historyCursor != nil }.map(Value.string)),
+                    "history_available": .array(history.map(Value.string)),
                     "failed_accounts": failureValue(store.followingFailures), "retry_at": retryValue(store.followingFailures)
                 ])
             case "update_x_projects_following":
@@ -106,24 +110,31 @@ struct StarcatMCPXProjectsOperations {
         }
         let target = try store.followingTarget(action, input: input)
         if arguments["dry_run"]?.boolValue != false {
+            let reader = action.readsX ? followingReader(action == .older ? .older : .latest) : nil
             return .object(["dry_run": .bool(true), "applied": .bool(false), "account": .string(target),
                             "action": .string(action.rawValue), "network_used": .bool(false),
-                            "requires_allow_x_api": .bool(action.usesXAPI),
-                            "x_api_quota": action.usesXAPI ? .string("starcat") : .null])
+                            "requires_allow_x_api": .bool(action.readsX),
+                            "x_read_source": reader.map { .string($0.rawValue) } ?? .null,
+                            "x_api_quota": reader == .officialAPI ? .string("starcat") : .null])
         }
-        try requireXAPIConsent(action.usesXAPI, arguments: arguments)
+        try requireXAPIConsent(action.readsX, arguments: arguments)
         let update = try await store.changeFollowing(action, input: target)
         return .object([
             "dry_run": .bool(false), "applied": .bool(true), "action": .string(action.rawValue), "account": .string(target),
-            "network_used": .bool(action.usesXAPI), "failed_accounts": failureValue(update.failures),
+            "network_used": .bool(action.readsX), "failed_accounts": failureValue(update.failures),
             "retry_at": retryValue(update.failures),
             "catalog": try update.summary.map(summaryValue) ?? .null
         ])
     }
 
+    private func followingReader(_ direction: XProjectsTimelineDirection) -> XProjectsFollowingSource? {
+        store.authorization?.restore()
+        return store.followingSource(for: direction)
+    }
+
     private func requireXAPIConsent(_ required: Bool, arguments: [String: Value]) throws {
         guard !required || arguments["allow_x_api"]?.boolValue == true else {
-            throw StarcatMCPError.invalidArguments("arguments.allow_x_api: must be true for billed X reads")
+            throw StarcatMCPError.invalidArguments("arguments.allow_x_api: must be true for explicit X reads")
         }
     }
 

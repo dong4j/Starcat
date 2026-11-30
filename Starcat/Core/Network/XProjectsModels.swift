@@ -263,6 +263,12 @@ enum XProjectsTimelineDirection: Equatable, Sendable {
     case latest, older
 }
 
+/// The source is chosen once per batch so a connection change cannot mix readers or cursors.
+enum XProjectsFollowingSource: String, Sendable {
+    case officialAPI = "official_api"
+    case publicProfile = "public_profile"
+}
+
 /// The first page splits into history and latest. A new high-water mark is only committed after
 /// all pages in its latest interval are read, so a failure cannot skip an unread batch of posts.
 struct XProjectsTimelineProgress: Codable, Equatable, Sendable {

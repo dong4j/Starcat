@@ -146,6 +146,55 @@ struct XProjectsFollowingTests {
         #expect(try await reopened.repository.cachedSources(repoID: 101).1?.map(\.authorHandle) == ["riverbuild"])
     }
 
+    @Test func publicRefreshWorksWithoutClientIDAndLeavesOfficialHistoryIntact() async throws {
+        let test = try FollowingSetup()
+        defer { test.cleanup() }
+        let publicSource = FollowingTimelineFixture(fixture: test.fixture)
+        let reader: XProjectsRepository.CollectPage = { handle, progress, direction in
+            let page = try await publicSource.collect(handle, progress: progress, direction: direction)
+            return XProjectsCollectedPage(contents: page.contents,
+                progress: progress ?? XProjectsTimelineProgress(accountID: page.progress.accountID),
+                postIDs: page.postIDs)
+        }
+        let unconfigured = XProjectsAuthorization(keychain: InMemoryKeychain(), defaults: test.defaults)
+        let store = test.makeStore(publicProfile: reader, authorization: unconfigured)
+        try await store.changeFollowing(.add, input: "https://x.com/northcode")
+        #expect(unconfigured.clientID.isEmpty)
+        #expect(await publicSource.calls.isEmpty)
+        let tools = StarcatMCPXProjectsOperations(store: store)
+        let preview = try await tools.call("refresh_x_projects_catalog", arguments: [:], tasks: StarcatMCPTaskStore())
+        #expect(preview.objectValue?["x_read_source"] == .string("public_profile"))
+        #expect(preview.objectValue?["x_api_quota"] == .null)
+        #expect(preview.objectValue?["requires_allow_x_api"] == .bool(true))
+
+        let publicSummary = try await store.refresh(force: true)
+        #expect(publicSummary.metadata.total == 1)
+        #expect(publicSummary.timelines["northcode"]?.didReadFirstPage == false)
+        #expect(await test.source.calls.isEmpty)
+        await #expect(throws: XProjectsFollowingError.noOlderPosts) {
+            try await store.changeFollowing(.older, input: "northcode")
+        }
+
+        let connected = test.makeStore(publicProfile: reader)
+        await connected.restore()
+        let officialSummary = try await connected.refresh(force: true)
+        #expect(officialSummary.timelines["northcode"]?.historyCursor == "history")
+        #expect(await publicSource.calls.count == 1)
+        connected.setFollowingReadingEnabled(false)
+        let paused = try await connected.refresh(force: true)
+        #expect(paused.timelines == officialSummary.timelines)
+        #expect(await publicSource.calls.count == 2)
+
+        await publicSource.setFailure(.unavailable, for: "northcode")
+        let failed = try await connected.changeFollowing(.refresh, input: "northcode")
+        #expect(failed.summary == paused)
+        #expect(failed.failures["northcode"] == .unavailable)
+        connected.setFollowingReadingEnabled(true)
+        try await connected.changeFollowing(.older, input: "northcode")
+        #expect(await test.source.calls.map(\.direction) == [.latest, .older])
+        #expect(try await connected.repository.cachedSources(repoID: 101).1?.count == 2)
+    }
+
     @Test func latestOnlyAdvancesHighWaterAfterEntireInterval() {
         var progress = XProjectsTimelineProgress(accountID: "42")
         progress.advance(.latest, postIDs: ["100", "99"], nextToken: "history", foundProjects: true)
@@ -238,11 +287,12 @@ private struct FollowingSetup {
         authorization.setReadingEnabled(true)
     }
 
-    func makeStore() -> XProjectsStore {
+    func makeStore(publicProfile: XProjectsRepository.CollectPage? = nil,
+                   authorization override: XProjectsAuthorization? = nil) -> XProjectsStore {
         let timeline = source
         return XProjectsStore(repository: XProjectsRepository(api: XProjectsFixtureAPI(fixture: fixture)),
-            following: XProjectsRepository(following: { try await timeline.collect($0, progress: $1, direction: $2) }, file: file),
-            authorization: authorization, defaults: defaults)
+            following: XProjectsRepository(following: timeline.collect, publicProfile: publicProfile, file: file),
+            authorization: override ?? authorization, defaults: defaults)
     }
 
     func cleanup() {
@@ -284,7 +334,8 @@ private actor FollowingTimelineFixture {
         let account = try #require(contents.accounts.first)
         var next = progress ?? XProjectsTimelineProgress(accountID: account.id)
         let posts = contents.sources.map(\.postID)
-        next.advance(direction, postIDs: posts, nextToken: progress == nil ? "history" : nil, foundProjects: !posts.isEmpty)
+        next.advance(direction, postIDs: posts, nextToken: progress?.didReadFirstPage == true ? nil : "history",
+                     foundProjects: !posts.isEmpty)
         return XProjectsCollectedPage(contents: contents, progress: next, postIDs: Set(posts))
     }
 

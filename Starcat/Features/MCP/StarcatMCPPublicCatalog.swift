@@ -192,11 +192,11 @@ enum StarcatMCPPublicCatalog {
         .init(name: "get_x_project_sources", summary: "Read all cached original-post sources for a repository; a cache miss never fetches.", properties: [
             "repo_id": integer(1, Int.max), "catalog_token": string()
         ], required: ["repo_id"]),
-        .init(name: "refresh_x_projects_catalog", summary: "Preview a refresh, or explicitly use the connected X API to read one page per followed account. Reads use the connected X developer app's quota.",
+        .init(name: "refresh_x_projects_catalog", summary: "Preview or explicitly refresh followed X accounts using the available reader. Official API reads use the connected X developer app's quota.",
               properties: preview.merging(["allow_x_api": boolean]) { _, new in new }, permission: "write", network: "x_api_and_github", task: true),
         .init(name: "list_x_projects_following", summary: "Read local follows, X connection state, history availability and last refresh issues. Never contacts X.",
               properties: [:]),
-        .init(name: "update_x_projects_following", summary: "Preview, add, remove, refresh, or read one older page for a followed X account. Add and remove are local. Refresh and older require allow_x_api and may use the connected X developer app's quota.",
+        .init(name: "update_x_projects_following", summary: "Preview, add, remove, refresh, or read one older page for a followed X account. Add and remove are local. Refresh and older require allow_x_api. Older pages use the connected X API.",
               properties: preview.merging(["action": string(["add", "remove", "refresh", "older"]), "account": string(),
                                           "allow_x_api": boolean]) { _, new in new },
               required: ["action", "account"], permission: "write", network: "x_api_and_github"),

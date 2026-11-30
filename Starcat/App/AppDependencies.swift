@@ -1653,9 +1653,15 @@ final class AppDependencies {
         self.linuxDoStore = LinuxDoStore(repository: LinuxDoRepository(api: discoveryAPIInstance))
         let xAuthorization = XProjectsAuthorization()
         let xCollector = XProjectsCollector(github: api, authorization: xAuthorization)
+        // 公开主页在本机 Debug 验证。X 的许可未登记前，分发构建只装配官方读取器。
+        #if DEBUG
+        let xPublicProfile: XProjectsRepository.CollectPage? = xCollector.collectPublicProfile
+        #else
+        let xPublicProfile: XProjectsRepository.CollectPage? = nil
+        #endif
         self.xProjectsStore = XProjectsStore(
             repository: XProjectsRepository(api: discoveryAPIInstance),
-            following: XProjectsRepository(following: xCollector.collect),
+            following: XProjectsRepository(following: xCollector.collect, publicProfile: xPublicProfile),
             authorization: xAuthorization
         )
         self.exploreCatalogStore = ExploreCatalogStore(repository: discoveryRepo)

@@ -12,9 +12,10 @@ actor XProjectsRepository {
 
     private enum Origin {
         case discovery(any XProjectsAPI)
-        case following(CollectPage)
+        case following(official: CollectPage, publicProfile: CollectPage?)
     }
 
+    nonisolated let supportsPublicProfile: Bool
     private let origin: Origin
     private let file: URL
     private let now: @Sendable () -> Date
@@ -29,13 +30,15 @@ actor XProjectsRepository {
 
     init(api: any XProjectsAPI, file: URL? = nil, now: @escaping @Sendable () -> Date = Date.init) {
         origin = .discovery(api)
+        supportsPublicProfile = false
         self.file = file ?? Self.cacheURL("cache.sqlite")
         self.now = now
     }
 
-    init(following: @escaping CollectPage,
+    init(following: @escaping CollectPage, publicProfile: CollectPage? = nil,
          file: URL? = nil, now: @escaping @Sendable () -> Date = Date.init) {
-        origin = .following(following)
+        origin = .following(official: following, publicProfile: publicProfile)
+        supportsPublicProfile = publicProfile != nil
         self.file = file ?? Self.cacheURL("following.sqlite")
         self.now = now
     }
@@ -105,13 +108,18 @@ actor XProjectsRepository {
 
     /// The Store serializes personal writes. Commit each page before contacting the next account,
     /// so even a cancelled batch can resume from the last successfully verified page.
-    func readFollowing(_ requested: [String], direction: XProjectsTimelineDirection) async throws -> XProjectsFollowingUpdate {
-        guard case .following(let collect) = origin else { throw XProjectsFollowingError.unavailable }
+    func readFollowing(
+        _ requested: [String], direction: XProjectsTimelineDirection, source: XProjectsFollowingSource
+    ) async throws -> XProjectsFollowingUpdate {
+        guard case .following(let official, let publicProfile) = origin,
+              let collect = source == .officialAPI ? official : publicProfile else {
+            throw XProjectsFollowingError.unavailable
+        }
         let provider = Self.followingProviderID
         var contents = try database()?.personalContents(providerID: provider) ?? XProjectsPersonalContents()
         var current = try database()?.summary(providerID: provider)
         var timelines = current?.timelines ?? [:]
-        if direction == .older, requested.first.flatMap({ timelines[$0]?.historyCursor }) == nil {
+        if direction == .older, source != .officialAPI || requested.first.flatMap({ timelines[$0]?.historyCursor }) == nil {
             throw XProjectsFollowingError.noOlderPosts
         }
         var failures: [String: XProjectsFollowingError] = [:]
@@ -166,13 +174,14 @@ actor XProjectsRepository {
     private static func merge(_ page: XProjectsCollectedPage, account: XProjectsAccount, into contents: inout XProjectsPersonalContents,
                               timelines: inout [String: XProjectsTimelineProgress]) {
         let handle = account.handle.lowercased()
-        let oldHandle = contents.accounts.first(where: { $0.id == account.id })?.handle
-        if let oldHandle, oldHandle.lowercased() != handle {
+        let previousAccount = contents.accounts.first { $0.id == account.id }
+        if let oldHandle = previousAccount?.handle, oldHandle.lowercased() != handle {
             timelines.removeValue(forKey: oldHandle.lowercased())
         }
         let displaced = Set(contents.accounts.filter { $0.handle.lowercased() == handle && $0.id != account.id }.map(\.id))
         contents.accounts.removeAll { $0.id == account.id || displaced.contains($0.id) }
-        contents.accounts.append(account)
+        contents.accounts.append(XProjectsAccount(id: account.id, handle: account.handle,
+            profileImageURL: account.profileImageURL ?? previousAccount?.profileImageURL))
         contents.sources = contents.sources.compactMap { source in
             if displaced.contains(source.authorID) { return nil }
             guard source.authorID == account.id else { return source }

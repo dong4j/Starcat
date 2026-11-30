@@ -1,5 +1,5 @@
 //
-// 个人目录使用本机 OAuth 读取一页公开帖子，再核验其中的 GitHub 仓库。
+// 个人目录的两种读帖入口共用 GitHub 核验与原帖投影。
 //
 
 import Foundation
@@ -8,10 +8,13 @@ import Foundation
 struct XProjectsCollector: Sendable {
     private let github: any GitHubAPIClientProtocol
     private let authorization: XProjectsAuthorization
+    private let readPublicProfile: @Sendable (String) async throws -> XProjectsPublicProfile
 
-    init(github: any GitHubAPIClientProtocol, authorization: XProjectsAuthorization) {
+    init(github: any GitHubAPIClientProtocol, authorization: XProjectsAuthorization,
+         readPublicProfile: @escaping @Sendable (String) async throws -> XProjectsPublicProfile = XProjectsPublicProfile.fetch) {
         self.github = github
         self.authorization = authorization
+        self.readPublicProfile = readPublicProfile
     }
 
     /// A public account lookup also prevents a stored cursor from being reused for a reassigned handle.
@@ -30,6 +33,19 @@ struct XProjectsCollector: Sendable {
         next.advance(direction, postIDs: timeline.posts.map(\.id), nextToken: timeline.nextToken,
                      foundProjects: !contents.sources.isEmpty)
         return XProjectsCollectedPage(contents: contents, progress: next, postIDs: Set(timeline.posts.map(\.id)))
+    }
+
+    /// 主页没有官方 API 游标，公开刷新只更新证据与本批状态。保留同一账号既有的 OAuth 翻页进度。
+    func collectPublicProfile(
+        _ handle: String, progress: XProjectsTimelineProgress?, direction: XProjectsTimelineDirection
+    ) async throws -> XProjectsCollectedPage {
+        guard direction == .latest else { throw XProjectsFollowingError.noOlderPosts }
+        let profile = try await readPublicProfile(handle)
+        let contents = try await verify(account: profile.account, posts: profile.posts)
+        var next = progress.flatMap { $0.accountID == profile.account.id ? $0 : nil }
+            ?? XProjectsTimelineProgress(accountID: profile.account.id)
+        next.lastBatchHadProjects = !contents.sources.isEmpty
+        return XProjectsCollectedPage(contents: contents, progress: next, postIDs: Set(profile.posts.map(\.id)))
     }
 
     /// Existing evidence remains intact if a page cannot finish GitHub verification.

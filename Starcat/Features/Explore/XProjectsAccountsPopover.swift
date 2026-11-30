@@ -23,7 +23,11 @@ struct XProjectsAccountsPopover: View {
             personalAccounts
             Divider()
             HStack {
-                if let authorization = store.authorization {
+                if store.followingSource(for: .latest) == .publicProfile {
+                    Text("xProjects.following.publicProfile")
+                        .font(interfaceScale.font(.caption))
+                        .foregroundStyle(.secondary)
+                } else if let authorization = store.authorization {
                     Text(authorization.status.labelKey)
                         .font(interfaceScale.font(.caption))
                         .foregroundStyle(.secondary)
@@ -108,7 +112,7 @@ struct XProjectsAccountsPopover: View {
                     if !timeline.lastBatchHadProjects {
                         accountNote("xProjects.following.batchEmpty")
                     }
-                    if timeline.historyCursor == nil {
+                    if store.canReadOlderFollowing, timeline.didReadFirstPage, timeline.historyCursor == nil {
                         accountNote("xProjects.following.historyEnd")
                     }
                 } else if account == nil, !store.followingFetching.contains(handle) {
@@ -126,14 +130,14 @@ struct XProjectsAccountsPopover: View {
                 .buttonStyle(.borderless)
                 .help(Text("xProjects.following.openInX"))
             }
-            if timeline?.historyCursor != nil {
+            if store.canReadOlderFollowing, timeline?.historyCursor != nil {
                 Button("xProjects.following.readOlder", systemImage: "clock.arrow.circlepath") {
                     Task { await run(.older, value: handle) }
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .help(Text("xProjects.following.readOlder"))
-                .disabled(store.followingBusy || !store.canReadFollowing)
+                .disabled(store.followingBusy)
             }
             SyncIconButton(isRefreshing: store.followingFetching.contains(handle),
                            disabled: store.followingBusy || !store.canReadFollowing,

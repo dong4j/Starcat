@@ -198809,6 +198809,28 @@
         "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Tidak ada proyek GitHub dalam kumpulan postingan ini." } }
       }
     },
+    "xProjects.following.publicProfile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Refresh recent posts from public profiles." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "可通过公开主页刷新近期帖子。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "可透過公開個人檔案重新整理近期貼文。" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "公開プロフィールから最近の投稿を更新できます。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "공개 프로필에서 최근 게시물을 새로 고칠 수 있습니다." } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Lade aktuelle Beiträge aus öffentlichen Profilen." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Actualisez les publications récentes depuis les profils publics." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Actualiza las publicaciones recientes desde los perfiles públicos." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Atualize as publicações recentes a partir dos perfis públicos." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Aggiorna i post recenti dai profili pubblici." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Обновляйте недавние публикации из открытых профилей." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Vernieuw recente berichten vanuit openbare profielen." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Odśwież najnowsze wpisy z publicznych profili." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Оновлюйте нещодавні дописи з публічних профілів." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Son gönderileri herkese açık profillerden yenileyin." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Làm mới các bài đăng gần đây từ hồ sơ công khai." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Muat ulang postingan terbaru dari profil publik." } }
+      }
+    },
     "xProjects.following.refreshHint" : {
       "extractionState" : "manual",
       "localizations" : {

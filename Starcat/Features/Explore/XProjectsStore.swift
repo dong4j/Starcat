@@ -12,7 +12,7 @@ enum XProjectsMode: String {
 enum XProjectsFollowingAction: String {
     case add, remove, refresh, older
 
-    var usesXAPI: Bool { self == .refresh || self == .older }
+    var readsX: Bool { self == .refresh || self == .older }
 }
 
 @MainActor @Observable
@@ -39,7 +39,21 @@ final class XProjectsStore {
     private var refreshCount = 0
     @ObservationIgnored private var followingTask: Task<XProjectsFollowingUpdate, Error>?
 
-    var canReadFollowing: Bool { authorization?.status == .enabled }
+    var supportsPublicProfile: Bool { followingRepository?.supportsPublicProfile == true }
+    var canReadFollowing: Bool { followingSource(for: .latest) != nil }
+    var canReadOlderFollowing: Bool { followingSource(for: .older) != nil }
+
+    func followingSource(for direction: XProjectsTimelineDirection) -> XProjectsFollowingSource? {
+        guard followingRepository != nil else { return nil }
+        switch authorization?.status {
+        case .enabled:
+            return .officialAPI
+        case nil, .unconfigured, .disconnected, .paused:
+            return direction == .latest && supportsPublicProfile ? .publicProfile : nil
+        case .connecting, .disconnecting, .reauthorizationRequired:
+            return nil
+        }
+    }
 
     var repository: XProjectsRepository {
         mode == .following ? (followingRepository ?? discoveryRepository) : discoveryRepository
@@ -77,7 +91,7 @@ final class XProjectsStore {
 
     /// 侧栏上的关注账号可能还没有任何 GitHub 项目。头像只查公开资料，不读时间线。
     func loadMissingProfileImages() async {
-        guard !TestEnvironment.isRunning, canReadFollowing, let authorization, let followingRepository else { return }
+        guard !TestEnvironment.isRunning, canReadOlderFollowing, let authorization, let followingRepository else { return }
         for handle in followingHandles where profileImageURL(for: handle) == nil {
             if Task.isCancelled { return }
             do {
@@ -198,7 +212,7 @@ final class XProjectsStore {
     }
 
     func setFollowingReadingEnabled(_ enabled: Bool) {
-        if !enabled { followingTask?.cancel() }
+        if !enabled || followingSource(for: .latest) == .publicProfile { followingTask?.cancel() }
         authorization?.setReadingEnabled(enabled)
     }
 
@@ -212,17 +226,20 @@ final class XProjectsStore {
         authorization?.prepareForLocalReset()
     }
 
-    /// Both GUI and public tools own a single cancellable batch. An explicit pause cancels future
-    /// X/GitHub requests and prevents a late page from publishing into the previous connection.
+    /// GUI and public tools share one cancellable batch. Pause and disconnect cancel that batch;
+    /// the next explicit latest refresh may select the public reader without carrying over OAuth state.
     private func readFollowing(_ handles: [String], direction: XProjectsTimelineDirection) async throws -> XProjectsFollowingUpdate {
         guard let followingRepository else { throw XProjectsFollowingError.unavailable }
         guard !followingBusy else { throw XProjectsFollowingError.busy }
         authorization?.restore()
-        guard canReadFollowing else { throw authorization?.readError ?? .authorizationRequired }
+        guard let source = followingSource(for: direction) else {
+            if direction == .older, followingSource(for: .latest) == .publicProfile { throw XProjectsFollowingError.noOlderPosts }
+            throw authorization?.readError ?? .authorizationRequired
+        }
         followingBusy = true
         followingFetching = Set(handles)
         refreshing = true
-        let task = Task { try await followingRepository.readFollowing(handles, direction: direction) }
+        let task = Task { try await followingRepository.readFollowing(handles, direction: direction, source: source) }
         followingTask = task
         defer {
             followingBusy = false

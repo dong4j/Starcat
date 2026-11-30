@@ -300,14 +300,64 @@ struct XProjectsAuthorizationTests {
                       "text":"https://github.com/maker/public https://github.com/maker/private https://github.com/other/gone"}],
              "meta":{"result_count":1,"next_token":"earlier"}}
             """))
-        let collector = XProjectsCollector(github: github, authorization: test.model)
+        let html = try publicProfileHTML()
+        let collector = XProjectsCollector(github: github, authorization: test.model, readPublicProfile: {
+            try XProjectsPublicProfile.parse(html, handle: $0)
+        })
         let result = try await collector.collect("coder", progress: nil, direction: .latest)
         #expect(result.contents.repositories.map(\.fullName) == ["maker/public"])
         #expect(result.contents.sources.map(\.url) == ["https://x.com/Coder/status/104"])
         let evidence = String(decoding: try JSONEncoder().encode(result.contents.sources), as: UTF8.self)
         #expect(!evidence.contains("old-access") && !evidence.contains("old-refresh"))
         #expect(result.progress.latestID == "104" && result.progress.historyCursor == "earlier")
+
+        let publicPage = try await collector.collectPublicProfile("coder", progress: result.progress, direction: .latest)
+        #expect(publicPage.contents.repositories.map(\.fullName) == ["maker/public"])
+        #expect(publicPage.contents.sources.map(\.url) == ["https://x.com/Coder/status/105"])
+        #expect(publicPage.progress == result.progress)
         #expect(await test.http.requests.count == 2)
+    }
+
+    @Test func publicProfileDoesNotTreatLoginOrAnUnconfirmedAccountAsAnEmptyTimeline() throws {
+        let profile = try XProjectsPublicProfile.parse(publicProfileHTML(), handle: "coder")
+        #expect(profile.posts.map(\.id) == ["105"])
+        #expect(profile.posts.flatMap(\.links).map(\.lookupKey) == ["maker/public", "maker/private", "other/gone"])
+        #expect(throws: XProjectsFollowingError.unavailable) {
+            try XProjectsPublicProfile.parse(Data("<html>Log in to X</html>".utf8), handle: "coder")
+        }
+        #expect(throws: XProjectsFollowingError.unavailable) {
+            try XProjectsPublicProfile.parse(publicProfileHTML(), handle: "other")
+        }
+        #expect(throws: XProjectsFollowingError.protected) {
+            try XProjectsPublicProfile.parse(publicProfileHTML(protected: true), handle: "coder")
+        }
+    }
+
+    /// A separate author and timeline payload matches the previous anonymous page shape.
+    private func publicProfileHTML(protected: Bool = false) throws -> Data {
+        let author = """
+            {"rest_id":"42","core":{"screen_name":"Coder"},"privacy":{"protected":\(protected)}}
+            """
+        let tweet = """
+            {"entry_id":"tweet-105","content":{"itemContent":{"tweet_results":{"result":{
+              "rest_id":"105","core":{"user_results":{"result":{"rest_id":"42"}}},
+              "details":{"full_text":"https://github.com/maker/private https://github.com/other/gone","created_at_ms":1778340000000},
+              "url_entities":[{"expanded_url":"https://github.com/maker/public/releases/latest"}],
+              "quoted_tweet_results":{"result":{"url_entities":[{"expanded_url":"https://github.com/other/quoted"}]}}
+            }}}}}
+            """
+        let timeline = """
+            {"profile_user_originals_timeline":{"timeline":{"instructions":[
+              {"__typename":"TimelineAddEntries","entries":[\(tweet),\(tweet)]}
+            ]}}}
+            """
+        let scripts = try [author, timeline].map {
+            let payload = """
+                {"data":{"user_result_by_screen_name":{"result":\($0)}}}
+                """
+            return "<script>value:\(String(decoding: try JSONEncoder().encode(payload), as: UTF8.self))</script>"
+        }
+        return Data(scripts.joined().utf8)
     }
 
     private func fields(_ request: URLRequest) -> [String: String]? {

@@ -31,6 +31,8 @@ struct XProjectsPublicProfile: Sendable {
         }
         var request = URLRequest(url: url)
         request.setValue("text/html", forHTTPHeaderField: "Accept")
+        // 仅发送网络栈名称，减少默认 User-Agent 暴露的应用信息。
+        request.setValue("CFNetwork", forHTTPHeaderField: "User-Agent")
         let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse,
               http.url?.scheme == "https", http.url?.host == "x.com",

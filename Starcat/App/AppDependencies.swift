@@ -1653,12 +1653,8 @@ final class AppDependencies {
         self.linuxDoStore = LinuxDoStore(repository: LinuxDoRepository(api: discoveryAPIInstance))
         let xAuthorization = XProjectsAuthorization()
         let xCollector = XProjectsCollector(github: api, authorization: xAuthorization)
-        // 公开主页在本机 Debug 验证。X 的许可未登记前，分发构建只装配官方读取器。
-        #if DEBUG
+        // 公开主页作为未连接官方 API 时的近期读取路径；更早历史仍必须走官方游标。
         let xPublicProfile: XProjectsRepository.CollectPage? = xCollector.collectPublicProfile
-        #else
-        let xPublicProfile: XProjectsRepository.CollectPage? = nil
-        #endif
         self.xProjectsStore = XProjectsStore(
             repository: XProjectsRepository(api: discoveryAPIInstance),
             following: XProjectsRepository(following: xCollector.collect, publicProfile: xPublicProfile),

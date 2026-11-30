@@ -712405,6 +712405,116 @@
         "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "複製並貼上 Client ID" } }
       }
     },
+    "settings.services.xPlatform.guideAppHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Wähle unter User authentication settings die Optionen Read und Native App." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "In User authentication settings, select Read and Native App." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "En User authentication settings, selecciona Read y Native App." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Dans User authentication settings, sélectionnez Read et Native App." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Di User authentication settings, pilih Read dan Native App." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "In User authentication settings, seleziona Read e Native App." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "User authentication settings で Read と Native App を選択します。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "User authentication settings에서 Read와 Native App을 선택하세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kies bij User authentication settings voor Read en Native App." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "W sekcji User authentication settings wybierz Read i Native App." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Em User authentication settings, selecione Read e Native App." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "В разделе User authentication settings выберите Read и Native App." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "User authentication settings bölümünde Read ve Native App seçeneklerini seçin." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "У розділі User authentication settings виберіть Read і Native App." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Trong User authentication settings, chọn Read và Native App." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "在 User authentication settings 中选择 Read 和 Native App。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "在 User authentication settings 中選擇 Read 和 Native App。" } }
+      }
+    },
+    "settings.services.xPlatform.guideAppAddresses" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "App-URLs eintragen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Enter app URLs" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Introducir las URL de la aplicación" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Renseigner les URL de l’application" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Masukkan URL aplikasi" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Inserisci gli URL dell’app" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "アプリの URL を入力" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "앱 URL 입력" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Vul de app-URL’s in" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wpisz adresy aplikacji" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Preencher os URLs do aplicativo" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Укажите адреса приложения" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Uygulama URL’lerini girin" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Укажіть адреси застосунку" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Nhập URL của ứng dụng" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "填写应用地址" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "填寫應用程式網址" } }
+      }
+    },
+    "settings.services.xPlatform.guideAddressesHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Füge die folgenden URLs in die Einstellungen deiner X-App ein." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Paste the URLs below into your X app settings." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Pega las URL de abajo en los ajustes de tu aplicación de X." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Collez les URL ci-dessous dans les paramètres de votre application X." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Tempel URL di bawah ini ke pengaturan aplikasi X Anda." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Incolla gli URL qui sotto nelle impostazioni della tua app per X." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "以下の URL を X アプリの設定に貼り付けます。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "아래 URL을 X 앱 설정에 붙여넣으세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Plak de onderstaande URL’s in de instellingen van je X-app." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wklej poniższe adresy URL w ustawieniach swojej aplikacji X." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Cole os URLs abaixo nas configurações do seu aplicativo do X." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Вставьте указанные ниже адреса в настройки приложения X." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Aşağıdaki URL’leri X uygulamanızın ayarlarına yapıştırın." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Вставте наведені нижче адреси в налаштування свого застосунку X." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Dán các URL bên dưới vào phần cài đặt ứng dụng X của bạn." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "将以下地址粘贴到 X 应用设置中。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "將下列網址貼到 X 應用程式設定中。" } }
+      }
+    },
+    "settings.services.xPlatform.guideCopyClientID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Client ID kopieren" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copy the Client ID" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Copiar el Client ID" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Copier le Client ID" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Salin Client ID" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Copia il Client ID" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Client ID をコピー" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Client ID 복사" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kopieer de Client ID" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Skopiuj Client ID" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Copiar o Client ID" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Скопируйте Client ID" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Client ID’yi kopyalayın" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Скопіюйте Client ID" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Sao chép Client ID" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "复制 Client ID" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "複製 Client ID" } }
+      }
+    },
+    "settings.services.xPlatform.guideClientIDHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Kopiere unter Keys & Tokens die OAuth 2.0 Client ID und füge sie oben ein." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "In Keys & Tokens, copy the OAuth 2.0 Client ID and paste it above." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "En Keys & Tokens, copia el OAuth 2.0 Client ID y pégalo en el campo de arriba." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Dans Keys & Tokens, copiez le OAuth 2.0 Client ID, puis collez-le dans le champ ci-dessus." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Di Keys & Tokens, salin OAuth 2.0 Client ID dan tempel di kolom di atas." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "In Keys & Tokens, copia l’identificativo OAuth 2.0 Client ID e incollalo nel campo qui sopra." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Keys & Tokens で OAuth 2.0 Client ID をコピーし、上の欄に貼り付けます。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Keys & Tokens에서 OAuth 2.0 Client ID를 복사해 위 입력란에 붙여넣으세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kopieer bij Keys & Tokens de OAuth 2.0 Client ID en plak die in het veld hierboven." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "W sekcji Keys & Tokens skopiuj OAuth 2.0 Client ID i wklej go w polu powyżej." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Em Keys & Tokens, copie o OAuth 2.0 Client ID e cole-o no campo acima." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "В разделе Keys & Tokens скопируйте OAuth 2.0 Client ID и вставьте его в поле выше." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Keys & Tokens bölümünden OAuth 2.0 Client ID’yi kopyalayıp yukarıdaki alana yapıştırın." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "У розділі Keys & Tokens скопіюйте OAuth 2.0 Client ID і вставте його в поле вище." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Trong Keys & Tokens, sao chép OAuth 2.0 Client ID rồi dán vào ô phía trên." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "在 Keys & Tokens 中复制 OAuth 2.0 Client ID，粘贴到上方。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "在 Keys & Tokens 中複製 OAuth 2.0 Client ID，再貼到上方。" } }
+      }
+    },
     "settings.services.xPlatform.localStorage" : {
       "extractionState" : "manual",
       "localizations" : {

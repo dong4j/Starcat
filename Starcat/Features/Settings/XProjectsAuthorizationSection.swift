@@ -7,6 +7,8 @@ import SwiftUI
 struct XProjectsAuthorizationSection: View {
     private static let developerConsole = URL(string: "https://console.x.com")!
     private static let website = URL(string: "https://starcat.ink")!
+    private static let stepNumberSize: CGFloat = 21
+    private static let stepColumnSpacing: CGFloat = 10
 
     let store: XProjectsStore
     let authorization: XProjectsAuthorization
@@ -83,6 +85,7 @@ struct XProjectsAuthorizationSection: View {
         VStack(alignment: .leading, spacing: 10) {
             if showsClientID {
                 clientIDField
+                Divider()
                 setupGuide
                 Divider()
             }
@@ -124,39 +127,47 @@ struct XProjectsAuthorizationSection: View {
     private var setupGuide: some View {
         DisclosureGroup(isExpanded: $showsSetup) {
             VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    setupStep(1, "settings.services.xPlatform.guideApp")
-                    Text(verbatim: "User authentication settings › Read · Native app")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Link("settings.services.xPlatform.openConsole", destination: Self.developerConsole)
-                        .font(.body)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                setupStep(1) {
+                    let title = setupStepTitle("settings.services.xPlatform.guideApp")
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            title
+                            Spacer(minLength: 0)
+                            developerConsoleLink
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            title
+                            developerConsoleLink.frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                    }
+                    setupStepHint("settings.services.xPlatform.guideAppHint")
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    setupStep(2, "settings.services.xPlatform.guideAddresses")
-                    addressRow(
-                        label: "Callback URI",
-                        value: XProjectsOfficialAPI.callback.absoluteString,
-                        tooltip: "settings.services.xPlatform.copyCallback"
-                    )
-                    addressRow(
-                        label: "Website URL",
-                        value: Self.website.absoluteString,
-                        tooltip: "settings.services.xPlatform.copyWebsite"
-                    )
+                setupStepDivider
+                setupStep(2) {
+                    setupStepTitle("settings.services.xPlatform.guideAppAddresses")
+                    setupStepHint("settings.services.xPlatform.guideAddressesHint")
+                    Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+                        addressRow(
+                            label: "Callback URI",
+                            value: XProjectsOfficialAPI.callback.absoluteString,
+                            tooltip: "settings.services.xPlatform.copyCallback"
+                        )
+                        addressRow(
+                            label: "Website URL",
+                            value: Self.website.absoluteString,
+                            tooltip: "settings.services.xPlatform.copyWebsite"
+                        )
+                    }
+                    .padding(.top, 6)
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    setupStep(3, "settings.services.xPlatform.guideClientID")
-                    Text(verbatim: "Keys & Tokens › OAuth 2.0 Client ID")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                setupStepDivider
+                setupStep(3) {
+                    setupStepTitle("settings.services.xPlatform.guideCopyClientID")
+                    setupStepHint("settings.services.xPlatform.guideClientIDHint")
                 }
             }
-            .padding(10)
-            .background(.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+            .padding(.trailing, 8)
+            .padding(.bottom, 3)
         } label: {
             Text("settings.services.xPlatform.getClientID")
                 .font(.body)
@@ -165,19 +176,66 @@ struct XProjectsAuthorizationSection: View {
         .disclosureGroupStyle(SettingsDisclosureGroupStyle(accessibilityLabel: Text("settings.services.xPlatform.getClientID")))
     }
 
-    /// 步骤标题与行 Label 同为 body；下面的路径说明才用 caption。
-    private func setupStep(_ number: Int, _ key: LocalizedStringKey) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(verbatim: "\(number).")
-            Text(key).fixedSize(horizontal: false, vertical: true)
+    /// 独立步号列让多行说明和地址都从步骤标题下方起排。
+    private func setupStep<Content: View>(_ number: Int, @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .top, spacing: Self.stepColumnSpacing) {
+            Text(number, format: .number)
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: Self.stepNumberSize, height: Self.stepNumberSize)
+                .background {
+                    Circle().strokeBorder(Color(nsColor: .separatorColor))
+                }
+            VStack(alignment: .leading, spacing: 2, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .font(.body.weight(.semibold))
-        .foregroundStyle(.primary)
     }
 
+    private var setupStepDivider: some View {
+        Divider().padding(.leading, Self.stepNumberSize + Self.stepColumnSpacing)
+    }
+
+    private func setupStepTitle(_ key: LocalizedStringKey) -> some View {
+        Text(key)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.primary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: Self.stepNumberSize)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func setupStepHint(_ key: LocalizedStringKey) -> some View {
+        Text(key)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// 行尾的外链标记提示开发者控制台会在浏览器打开。
+    private var developerConsoleLink: some View {
+        Link(destination: Self.developerConsole) {
+            HStack(spacing: 4) {
+                Text("settings.services.xPlatform.openConsole")
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "arrow.up.right")
+                    .font(.caption2.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .font(.caption)
+            .foregroundStyle(Color.accentColor)
+        }
+        .pointerStyle(.link)
+    }
+
+    /// 技术值占用可伸缩列，窗口较窄时仅截断显示，复制仍使用完整地址。
     private func addressRow(label: String, value: String, tooltip: LocalizedStringKey) -> some View {
-        LabeledContent {
-            HStack(spacing: 8) {
+        let shape = RoundedRectangle(cornerRadius: 6)
+        return GridRow {
+            Text(verbatim: label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize()
+            HStack(spacing: 6) {
                 Text(verbatim: value)
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
@@ -185,25 +243,27 @@ struct XProjectsAuthorizationSection: View {
                     .truncationMode(.middle)
                     .textSelection(.enabled)
                     .help(Text(verbatim: value))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 copyButton(value, tooltip: tooltip)
             }
-        } label: {
-            Text(verbatim: label)
-                .font(.body)
-                .foregroundStyle(.primary)
+            .padding(.leading, 8)
+            .background(Color(nsColor: .textBackgroundColor), in: shape)
+            .overlay {
+                shape.strokeBorder(Color(nsColor: .separatorColor))
+                    .allowsHitTesting(false)
+            }
         }
     }
 
-    /// 地址行是 12pt 技术值。15pt / 28pt 会把这一行撑得比步骤标题还高，
-    /// 所以跟分组图标同一档：13pt 字形、20pt 命中框（设置页规范 §3 / §9）。
     private func copyButton(_ value: String, tooltip: LocalizedStringKey) -> some View {
         CopyFeedbackButton(providesContent: { value }, tooltip: tooltip) { didCopy in
             Image(systemName: didCopy ? "checkmark.circle.fill" : "doc.on.doc")
-                .font(SettingsIconMetrics.smallGlyph)
+                .font(SettingsIconMetrics.standardGlyph)
                 .foregroundStyle(didCopy ? Color.green : .secondary)
-                .frame(width: 20, height: 20)
+                .frame(width: SettingsIconMetrics.actionFrameSize, height: SettingsIconMetrics.actionFrameSize)
                 .contentShape(Rectangle())
         }
+        .inlineActionHover()
         .accessibilityLabel(Text(tooltip))
     }
 

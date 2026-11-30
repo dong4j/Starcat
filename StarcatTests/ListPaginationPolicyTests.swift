@@ -115,6 +115,14 @@ struct ListPaginationPolicyTests {
         #expect(positions.anchor(for: "account2:listA") == nil)
     }
 
+    @Test("追加稳定只锁定旧可见行，绝不主动滚到离屏行")
+    func appendAnchorKeepsMountedCandidateOnly() {
+        let anchor = RepoCardScrollAnchor(candidates: [.init(id: 40, offset: -17), .init(id: 41, offset: 96)])
+        #expect(anchor.appendCandidate(in: [40, 41, 42])?.id == AnyHashable(40))
+        #expect(anchor.appendCandidate(in: [41, 42])?.id == AnyHashable(41))
+        #expect(anchor.appendCandidate(in: [42]) == nil)
+    }
+
     @Test("翻转和非翻转文档均维持半张卡片的视口内偏移")
     func anchorCorrectionUsesDocumentCoordinates() {
         let anchor = RepoCardScrollAnchor.Candidate(id: 40, offset: -17)

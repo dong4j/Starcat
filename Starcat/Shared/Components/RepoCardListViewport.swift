@@ -50,6 +50,12 @@ struct RepoCardScrollAnchor {
 
     let candidates: [Candidate]
 
+    /// 追加页只需要锁定一个旧可见行；候选按视口偏移排序，找不到时必须 no-op，
+    /// 不能为了稳定滚动而把某个离屏行临时滚回来。
+    func appendCandidate(in ids: Set<AnyHashable>) -> Candidate? {
+        candidates.first { ids.contains($0.id) }
+    }
+
     func surviving(in ids: Set<AnyHashable>, previousOrder: [AnyHashable] = []) -> Candidate? {
         if let visible = candidates.first(where: { ids.contains($0.id) }) { return visible }
         guard let first = candidates.first, let index = previousOrder.firstIndex(of: first.id) else { return nil }
@@ -96,6 +102,13 @@ private final class RepoCardViewport: NSObject {
         let ids: [AnyHashable]
     }
 
+    /// 查询恢复可以等离屏行挂载；追加稳定只允许在插入布局后的第一拍做一次校正，
+    /// 避免与用户的惯性滚动形成持续控制权竞争。
+    private struct PendingScroll {
+        let candidate: RepoCardScrollAnchor.Candidate
+        let isAppendStabilization: Bool
+    }
+
     private let markers = NSHashTable<RepoCardViewportMarker>.weakObjects()
     private weak var scrollView: NSScrollView?
     private var snapshot: Snapshot?
@@ -103,7 +116,7 @@ private final class RepoCardViewport: NSObject {
     private var positions: RepoCardScrollPositions?
     private var scrollToRow: ((AnyHashable) -> Void)?
     private var lastAnchor: RepoCardScrollAnchor?
-    private var pending: RepoCardScrollAnchor.Candidate?
+    private var pending: PendingScroll?
     private var didRequestRow = false
     let interaction = ListInteractionSuppressionController()
     private var nativeScrollActive = false
@@ -123,22 +136,40 @@ private final class RepoCardViewport: NSObject {
         let previous = snapshot
         let sameQuery = previous?.query == next.query
         let appendsOnly = sameQuery && next.ids.starts(with: previous?.ids ?? [])
+        // SwiftUI 提交 diff 前实时读取当前可见行。此时 activeIDs 还是旧快照，
+        // markers 中的行几何也仍是追加前的布局，因此能取到真正的“插入前锚点”。
+        let appendCandidate = appendsOnly
+            ? visibleAppendCandidate(in: activeIDs)
+            : nil
         let saved = previous?.query == next.query ? lastAnchor : positions?.anchor(for: next.query)
         snapshot = next
         positions?.rememberWindow(next.ids.count, for: next.query)
         if appendsOnly, let previous {
             activeIDs.formUnion(next.ids.dropFirst(previous.ids.count))
+            pending = appendCandidate.map {
+                PendingScroll(candidate: $0, isAppendStabilization: true)
+            }
         } else {
             activeIDs = Set(next.ids)
+            pending = nil
         }
 
         if prioritizesExplicitScroll {
             pending = nil
         } else if !appendsOnly {
-            // 新查询恢复自己的位置。同查询的纯追加完全交给原生 List，避免与手势争夺控制权。
-            pending = saved?.surviving(in: activeIDs, previousOrder: sameQuery ? previous?.ids ?? [] : [])
+            // 新查询恢复自己的位置；纯追加已经在上面单独建立一次性稳定锚点。
+            let restoredCandidate = saved?.surviving(
+                in: activeIDs,
+                previousOrder: sameQuery ? previous?.ids ?? [] : []
+            )
+            pending = restoredCandidate.map {
+                PendingScroll(candidate: $0, isAppendStabilization: false)
+            }
             if pending == nil, let id = next.ids.first, previous != nil || saved != nil {
-                pending = .init(id: id, offset: 0)
+                pending = PendingScroll(
+                    candidate: .init(id: id, offset: 0),
+                    isAppendStabilization: false
+                )
             }
             didRequestRow = false
         }
@@ -225,6 +256,27 @@ private final class RepoCardViewport: NSObject {
 
     @objc private func boundsDidChange() { scheduleSync() }
 
+    /// 只读取旧快照中实际可见且已挂载的行。复杂度与视口内卡片数相关，
+    /// 只在纯追加 snapshot 边界执行一次，不在滚动帧上运行。
+    private func visibleAppendCandidate(in ids: Set<AnyHashable>) -> RepoCardScrollAnchor.Candidate? {
+        guard let scrollView, let document = scrollView.documentView else { return nil }
+        let visible = scrollView.documentVisibleRect
+        var candidates: [RepoCardScrollAnchor.Candidate] = []
+        for marker in markers.allObjects where ids.contains(marker.id) {
+            guard marker.window != nil, marker.enclosingScrollView === scrollView, !marker.bounds.isEmpty else {
+                continue
+            }
+            let row = marker.convert(marker.bounds, to: document)
+            guard !marker.visibleRect.isEmpty, row.intersects(visible) else { continue }
+            candidates.append(.init(
+                id: marker.id,
+                offset: RepoCardScrollAnchor.Candidate.offset(row: row, viewport: visible, isFlipped: document.isFlipped)
+            ))
+        }
+        candidates.sort { $0.offset < $1.offset }
+        return RepoCardScrollAnchor(candidates: candidates).appendCandidate(in: ids)
+    }
+
     /// SwiftUI 提交行差异后才读取 AppKit 布局。同一次布局的多个行回调只安排一次检查。
     private func scheduleSync() {
         guard !needsSync else { return }
@@ -243,43 +295,72 @@ private final class RepoCardViewport: NSObject {
                 && $0.enclosingScrollView === scrollView && !$0.bounds.isEmpty
         }
         if let pending {
-            guard !interaction.isSuppressed else { return }
-            if let marker = mountedRows.first(where: { $0.id == pending.id }) {
+            // 追加稳定是数据插入后的一次性布局补偿。即使滚动手势仍在进行，
+            // 也只把刚刚被原生 List 移动的旧可见行推回原偏移；未拿到目标行立即放弃。
+            if pending.isAppendStabilization {
                 self.pending = nil
-                let row = marker.convert(marker.bounds, to: document)
-                let visible = scrollView.documentVisibleRect
-                let delta = pending.correction(row: row, viewport: visible, isFlipped: document.isFlipped)
-                if abs(delta) > 0.5 {
-                    let clip = scrollView.contentView
-                    let documentOrigin = clip.convert(clip.bounds.origin, to: document)
-                    let target = clip.convert(
-                        CGPoint(x: documentOrigin.x, y: documentOrigin.y + delta), from: document
-                    )
-                    clip.scroll(to: target)
-                    scrollView.reflectScrolledClipView(clip)
+                guard let marker = mountedRows.first(where: { $0.id == pending.candidate.id }) else {
+                    return
                 }
-            } else if !didRequestRow {
-                // 离屏卡片先交给 SwiftUI 定位，等该行实际挂载后再恢复行内偏移。
-                didRequestRow = true
-                scrollToRow?(pending.id)
-                return
+                applyCorrection(pending.candidate, marker: marker, document: document)
             } else {
-                return
+                guard !interaction.isSuppressed else { return }
+                if let marker = mountedRows.first(where: { $0.id == pending.candidate.id }) {
+                    self.pending = nil
+                    applyCorrection(pending.candidate, marker: marker, document: document)
+                } else if !didRequestRow {
+                    // 离屏卡片先交给 SwiftUI 定位，等该行实际挂载后再恢复行内偏移。
+                    didRequestRow = true
+                    scrollToRow?(pending.candidate.id)
+                    return
+                } else {
+                    return
+                }
             }
         }
+        saveVisibleAnchor(snapshot: snapshot, mountedRows: mountedRows, document: document)
+    }
+
+    private func applyCorrection(
+        _ candidate: RepoCardScrollAnchor.Candidate,
+        marker: RepoCardViewportMarker,
+        document: NSView
+    ) {
+        guard let scrollView else { return }
+        let row = marker.convert(marker.bounds, to: document)
         let visible = scrollView.documentVisibleRect
-        var candidates: [RepoCardScrollAnchor.Candidate] = []
-        for marker in mountedRows {
-            let row = marker.convert(marker.bounds, to: document)
-            guard !marker.visibleRect.isEmpty, row.intersects(visible) else { continue }
-            let offset = RepoCardScrollAnchor.Candidate.offset(row: row, viewport: visible, isFlipped: document.isFlipped)
-            candidates.append(.init(id: marker.id, offset: offset))
+        let delta = candidate.correction(row: row, viewport: visible, isFlipped: document.isFlipped)
+        if abs(delta) > 0.5 {
+            let clip = scrollView.contentView
+            let documentOrigin = clip.convert(clip.bounds.origin, to: document)
+            let target = clip.convert(
+                CGPoint(x: documentOrigin.x, y: documentOrigin.y + delta), from: document
+            )
+            clip.scroll(to: target)
+            scrollView.reflectScrolledClipView(clip)
         }
-        guard !candidates.isEmpty else { return }
-        candidates.sort { $0.offset < $1.offset }
-        let anchor = RepoCardScrollAnchor(candidates: candidates)
-        lastAnchor = anchor
-        positions?.save(anchor, for: snapshot.query)
+    }
+
+    private func saveVisibleAnchor(
+        snapshot: Snapshot,
+        mountedRows: [RepoCardViewportMarker],
+        document: NSView
+    ) {
+        if let scrollView {
+            let visible = scrollView.documentVisibleRect
+            var candidates: [RepoCardScrollAnchor.Candidate] = []
+            for marker in mountedRows {
+                let row = marker.convert(marker.bounds, to: document)
+                guard !marker.visibleRect.isEmpty, row.intersects(visible) else { continue }
+                let offset = RepoCardScrollAnchor.Candidate.offset(row: row, viewport: visible, isFlipped: document.isFlipped)
+                candidates.append(.init(id: marker.id, offset: offset))
+            }
+            guard !candidates.isEmpty else { return }
+            candidates.sort { $0.offset < $1.offset }
+            let anchor = RepoCardScrollAnchor(candidates: candidates)
+            lastAnchor = anchor
+            positions?.save(anchor, for: snapshot.query)
+        }
     }
 }
 

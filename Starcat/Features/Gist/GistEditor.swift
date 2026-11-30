@@ -305,8 +305,6 @@ private struct GistEditorView: View {
     @State private var isAddingFile = false
     @State private var isRenamingFile = false
     @State private var isEditingDescription = false
-    @State private var formatTask: Task<Void, Never>?
-    @State private var formatIssue: GistJSONFormatting.Failure?
 
     private var toolbarHeight: CGFloat { max(44, scale.scaled(44)) }
     private var filteredFiles: [GistEditorSession.File] {
@@ -342,11 +340,6 @@ private struct GistEditorView: View {
         }
         .onExitCommand(perform: editor.requestClose)
         .onChange(of: dependencies.gistService.scopeRevision) { _, _ in close() }
-        .onChange(of: editor.selection) { _, _ in
-            formatTask?.cancel()
-            formatIssue = nil
-        }
-        .onDisappear { formatTask?.cancel() }
         .task(id: editor.selection) { await editor.load(editor.selection) }
     }
 
@@ -445,10 +438,7 @@ private struct GistEditorView: View {
     }
 
     private func fileToolbar(_ file: GistEditorSession.File) -> some View {
-        let canFormat = file.text.map {
-            !$0.isEmpty && GistFileSyntax.canFormatJSON(fileName: file.name, language: file.sourceLanguage, text: $0)
-        } ?? false
-        return HStack(spacing: 8) {
+        HStack(spacing: 8) {
             GistFileIcon(fileName: file.name, size: 16)
             Text(verbatim: file.name)
                 .font(scale.font(.body, weight: .semibold))
@@ -465,15 +455,6 @@ private struct GistEditorView: View {
                     }
                 }
             Spacer(minLength: 0)
-            Button {
-                format(file)
-            } label: {
-                Label("gist.editor.format", systemImage: "text.alignleft")
-                    .lineLimit(1)
-            }
-            .buttonStyle(.borderless)
-            .help("gist.editor.format")
-            .disabled(editor.isSaving || formatTask != nil || !canFormat)
             SkillBarButton(
                 title: expanded ? "gist.editor.restoreFiles" : "gist.editor.expand",
                 symbol: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
@@ -487,25 +468,6 @@ private struct GistEditorView: View {
         .frame(height: toolbarHeight)
     }
 
-    /// 排版走当前 NSTextView 的编辑事务，只有原文仍为同一草稿时才应用结果。
-    private func format(_ file: GistEditorSession.File) {
-        guard let text = file.text, formatTask == nil else { return }
-        formatIssue = nil
-        formatTask = Task {
-            defer { formatTask = nil }
-            do throws(GistJSONFormatting.Failure) {
-                let replacement = try await GistJSONFormatting.formatDraft(text)
-                guard !Task.isCancelled, !editor.isSaving, editor.selectedFile?.id == file.id,
-                      editor.selectedFile?.name == file.name else { return }
-                file.viewport.replaceText(replacement, matching: text, actionName: String.l10n("gist.editor.format"))
-            } catch {
-                guard !Task.isCancelled, editor.selectedFile?.id == file.id,
-                      editor.selectedFile?.name == file.name, editor.selectedFile?.text == text else { return }
-                formatIssue = error
-            }
-        }
-    }
-
     @ViewBuilder
     private func bodyEditor(_ file: GistEditorSession.File) -> some View {
         if let text = file.text {
@@ -517,7 +479,6 @@ private struct GistEditorView: View {
                 syntax: GistFileSyntax.resolve(fileName: file.name, language: file.sourceLanguage, text: text),
                 showsLineNumbers: false, viewport: file.viewport,
                 onEdit: editor.isSaving ? nil : { value in
-                    formatIssue = nil
                     editor.editText(file.id, text: value)
                 },
                 onExit: editor.requestClose
@@ -557,9 +518,6 @@ private struct GistEditorView: View {
                    let url = editor.original?.url ?? URL(string: "https://gist.github.com/") {
                     Link("GitHub", destination: url)
                 }
-            } else if let formatIssue {
-                Text(formatIssue == .tooLarge ? "gist.editor.formatTooLarge" : "gist.editor.formatInvalidJSON")
-                    .lineLimit(2)
             } else {
                 Text(fileCount)
                 if editor.hasChanges { Text("gist.editor.unsaved").lineLimit(1) }

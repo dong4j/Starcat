@@ -30,31 +30,6 @@ struct RepoFileSourcePreview: NSViewRepresentable {
         var ranges: [NSValue] = []
         var origin = NSPoint.zero
         weak var textView: NSTextView?
-
-        /// 排版和撤销都经同一编辑事务回写草稿。原生撤销只还原文本存储时，
-        /// SwiftUI 绑定可能没有收到变化通知，因此主动发出 `didChangeText`。
-        /// 若任务完成前用户继续输入、切换文件或正在进行组合输入，保留当前正文。
-        func replaceText(_ replacement: String, matching original: String, actionName: String) {
-            guard replacement != original, let textView, textView.isEditable,
-                  !textView.hasMarkedText(), textView.string == original,
-                  let storage = textView.textStorage else { return }
-            let previousSelection = textView.selectedRange()
-            textView.breakUndoCoalescing()
-            if let undo = textView.undoManager {
-                undo.registerUndo(withTarget: self) { viewport in
-                    MainActor.assumeIsolated {
-                        viewport.replaceText(original, matching: replacement, actionName: actionName)
-                    }
-                }
-                undo.setActionName(actionName)
-            }
-            storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: replacement)
-            let location = min(previousSelection.location, replacement.utf16.count)
-            textView.setSelectedRange(NSRange(location: location, length: 0))
-            textView.didChangeText()
-            textView.scrollRangeToVisible(textView.selectedRange())
-            textView.window?.makeFirstResponder(textView)
-        }
     }
 
     func makeNSView(context: Context) -> NSScrollView {

@@ -10,57 +10,46 @@ struct XProjectsAuthorizationSection: View {
 
     let store: XProjectsStore
     let authorization: XProjectsAuthorization
+    @Binding var showsConnection: Bool
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var clientIDDraft = ""
-    @State private var showsSetup = true
+    @State private var showsSetup = false
+    @State private var editsClientID = false
     @State private var confirmsDisconnect = false
 
     var body: some View {
         Section {
-            setupGuide
-            clientIDField
-
-            ViewThatFits(in: .horizontal) {
+            DisclosureGroup(isExpanded: $showsConnection) {
+                connectionDetails
+            } label: {
                 HStack(spacing: 8) {
-                    status
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(apiTitle).font(.body.weight(.semibold))
+                        Text("settings.services.xPlatform.apiDescription")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer(minLength: 8)
-                    actions
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    status
-                    actions.frame(maxWidth: .infinity, alignment: .trailing)
-                }
-            }
-
-            Group {
-                if authorization.hasConnection {
-                    Toggle("settings.services.xPlatform.enable", isOn: Binding(
-                        get: { authorization.readingEnabled },
-                        set: { store.setFollowingReadingEnabled($0) }
-                    ))
-                    .disabled(!authorization.canConnect || authorization.needsReauthorization)
-                    .transition(.opacity)
+                    if authorization.hasConnection, !showsConnection {
+                        Text(authorization.status.labelKey)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .help(Text(authorization.status.labelKey))
+                    }
                 }
             }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: authorization.hasConnection)
-
-            if authorization.error == .revokeFailed {
-                Link("settings.services.xPlatform.connectedApps",
-                     destination: URL(string: "https://x.com/settings/connected_apps")!)
-                    .font(.caption)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
+            .disclosureGroupStyle(SettingsDisclosureGroupStyle(accessibilityLabel: Text(apiTitle)))
         } header: {
             SettingsSectionHeader("settings.services.xPlatform.title") {
                 XProjectsMark(pointSize: 13)
             }
         } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("settings.services.xPlatform.personalUsage")
-                Text("settings.services.xPlatform.localStorage")
+            if store.supportsPublicProfile {
+                Text("settings.services.xPlatform.followingHint")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
         }
         .confirmationDialog(
             "settings.services.xPlatform.disconnectTitle", isPresented: $confirmsDisconnect, titleVisibility: .visible
@@ -75,9 +64,61 @@ struct XProjectsAuthorizationSection: View {
         .onAppear {
             if !TestEnvironment.isRunning { authorization.restore() }
             clientIDDraft = authorization.clientID
-            showsSetup = !authorization.hasConnection
         }
         .onChange(of: authorization.clientID) { _, clientID in clientIDDraft = clientID }
+        .onChange(of: authorization.isConnecting) { wasConnecting, isConnecting in
+            if wasConnecting, !isConnecting, authorization.error == nil { finishEditingClientID() }
+        }
+    }
+
+    private var apiTitle: LocalizedStringKey {
+        store.supportsPublicProfile ? "settings.services.xPlatform.optionalAPI" : "settings.services.xPlatform.officialAPI"
+    }
+
+    private var showsClientID: Bool {
+        !authorization.hasConnection || authorization.needsReauthorization || editsClientID
+    }
+
+    private var connectionDetails: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if showsClientID {
+                clientIDField
+                setupGuide
+                Divider()
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    status
+                    Spacer(minLength: 8)
+                    actions
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    status
+                    actions.frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+            if authorization.hasConnection {
+                Divider()
+                Toggle("settings.services.xPlatform.enable", isOn: Binding(
+                    get: { authorization.readingEnabled },
+                    set: { store.setFollowingReadingEnabled($0) }
+                ))
+                .disabled(!authorization.canConnect || authorization.needsReauthorization)
+            }
+            if authorization.error == .revokeFailed {
+                Link("settings.services.xPlatform.connectedApps",
+                     destination: URL(string: "https://x.com/settings/connected_apps")!)
+                    .font(.caption)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("settings.services.xPlatform.personalUsage")
+                Text("settings.services.xPlatform.localStorage")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: authorization.hasConnection)
     }
 
     private var setupGuide: some View {
@@ -93,7 +134,6 @@ struct XProjectsAuthorizationSection: View {
                         .font(.body)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                Divider()
                 VStack(alignment: .leading, spacing: 2) {
                     setupStep(2, "settings.services.xPlatform.guideAddresses")
                     addressRow(
@@ -107,7 +147,6 @@ struct XProjectsAuthorizationSection: View {
                         tooltip: "settings.services.xPlatform.copyWebsite"
                     )
                 }
-                Divider()
                 VStack(alignment: .leading, spacing: 2) {
                     setupStep(3, "settings.services.xPlatform.guideClientID")
                     Text(verbatim: "Keys & Tokens › OAuth 2.0 Client ID")
@@ -116,12 +155,14 @@ struct XProjectsAuthorizationSection: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .padding(10)
+            .background(.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
         } label: {
-            Text("settings.services.xPlatform.setupTitle")
+            Text("settings.services.xPlatform.getClientID")
                 .font(.body)
-                .foregroundStyle(.primary)
+                .foregroundStyle(Color.accentColor)
         }
-        .disclosureGroupStyle(SettingsDisclosureGroupStyle(accessibilityLabel: Text("settings.services.xPlatform.setupTitle")))
+        .disclosureGroupStyle(SettingsDisclosureGroupStyle(accessibilityLabel: Text("settings.services.xPlatform.getClientID")))
     }
 
     /// 步骤标题与行 Label 同为 body；下面的路径说明才用 caption。
@@ -205,16 +246,21 @@ struct XProjectsAuthorizationSection: View {
     private var connectionButtons: some View {
         if authorization.isConnecting {
             Button("common.cancel", action: authorization.cancel)
-        } else {
-            if authorization.hasConnection {
-                Button("settings.services.xPlatform.disconnect", role: .destructive) { confirmsDisconnect = true }
-                    .disabled(authorization.isDisconnecting)
-            }
-            Button(authorization.hasConnection ? "settings.services.xPlatform.reauthorize" : "settings.services.xPlatform.connect",
-                   action: connect)
-                .buttonStyle(.borderedProminent)
-                .disabled(!canSubmit)
+        } else if editsClientID {
+            Button("common.cancel", action: finishEditingClientID)
+        } else if authorization.hasConnection {
+            Button("settings.services.xPlatform.disconnect", role: .destructive) { confirmsDisconnect = true }
+                .disabled(authorization.isDisconnecting)
         }
+        Button(authorization.hasConnection ? "settings.services.xPlatform.reauthorize" : "settings.services.xPlatform.connect") {
+            if showsClientID {
+                connect()
+            } else {
+                editsClientID = true
+            }
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(!canSubmit)
     }
 
     private var canSubmit: Bool {
@@ -224,6 +270,13 @@ struct XProjectsAuthorizationSection: View {
     private func connect() {
         guard canSubmit else { return }
         authorization.connect(clientID: clientIDDraft)
+    }
+
+    /// 编辑草稿可以换 Client ID，放弃时仍使用已授权的 ID 和凭据。
+    private func finishEditingClientID() {
+        editsClientID = false
+        clientIDDraft = authorization.clientID
+        showsSetup = false
     }
 }
 

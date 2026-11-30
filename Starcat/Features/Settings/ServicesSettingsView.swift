@@ -32,6 +32,7 @@ struct ServicesSettingsTab: View {
     @State private var connections = Dictionary(uniqueKeysWithValues:
         ThirdPartyService.allCases.map { ($0.id, ServiceConnectionSettingsModel(service: $0)) }
     )
+    @State private var showsXConnection = false
 
     private var healthResults: [String: HealthCheckOutcome] {
         connections.compactMapValues { $0.test.result }
@@ -64,6 +65,7 @@ struct ServicesSettingsTab: View {
             serviceForm
                 .onReceive(NotificationCenter.default.publisher(for: .starcatJumpToSettingsTab)) { note in
                     guard note.object as? String == Self.xPlatformTarget else { return }
+                    showsXConnection = true
                     DispatchQueue.main.async { proxy.scrollTo(Self.xPlatformTarget, anchor: .top) }
                 }
         }
@@ -95,7 +97,8 @@ struct ServicesSettingsTab: View {
             ForEach(ThirdPartyService.allCases) { service in
                 serviceSection(for: service)
                 if service == .discovery, let authorization = dependencies.xProjectsStore.authorization {
-                    XProjectsAuthorizationSection(store: dependencies.xProjectsStore, authorization: authorization)
+                    XProjectsAuthorizationSection(store: dependencies.xProjectsStore, authorization: authorization,
+                                                 showsConnection: $showsXConnection)
                         .id(Self.xPlatformTarget)
                 }
             }

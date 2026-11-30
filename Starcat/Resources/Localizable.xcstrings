@@ -711987,6 +711987,116 @@
         "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Koneksi di Mac ini sudah diputus. Cabut akses di bagian aplikasi terhubung pada X." } }
       }
     },
+    "settings.services.xPlatform.officialAPI" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Official API" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "官方 API" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "官方 API" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "公式 API" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "공식 API" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Offizielle API" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "API officielle" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "API oficial" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "API oficial" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "API ufficiale" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Официальный API" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Officiële API" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Oficjalne API" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Офіційний API" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Resmî API" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "API chính thức" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "API resmi" } }
+      }
+    },
+    "settings.services.xPlatform.optionalAPI" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Official API (optional)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "官方 API（可选）" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "官方 API（選用）" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "公式 API（任意）" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "공식 API(선택 사항)" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Offizielle API (optional)" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "API officielle (facultative)" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "API oficial (opcional)" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "API oficial (opcional)" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "API ufficiale (facoltativa)" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Официальный API (необязательно)" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Officiële API (optioneel)" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Oficjalne API (opcjonalnie)" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Офіційний API (необов’язково)" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Resmî API (isteğe bağlı)" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "API chính thức (tùy chọn)" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "API resmi (opsional)" } }
+      }
+    },
+    "settings.services.xPlatform.getClientID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Get Client ID" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "获取 Client ID" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "取得 Client ID" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Client ID を取得" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Client ID 가져오기" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Client ID abrufen" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Obtenir le Client ID" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Obtener el Client ID" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Obter o Client ID" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Ottieni il Client ID" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Получить Client ID" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Client ID ophalen" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Uzyskaj Client ID" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Отримати Client ID" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Client ID al" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Lấy Client ID" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Dapatkan Client ID" } }
+      }
+    },
+    "settings.services.xPlatform.apiDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect to refresh through the official API and read older posts." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "连接后可通过官方 API 刷新，并读取更早的帖子。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "連線後可透過官方 API 重新整理，並讀取較早的貼文。" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "接続すると、公式 API で更新して過去の投稿を読み込めます。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "연결하면 공식 API로 새로 고치고 이전 게시물을 읽을 수 있습니다." } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Über die offizielle API kannst du Beiträge aktualisieren und ältere Beiträge lesen." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Connectez-vous pour actualiser les publications via l’API officielle et lire les plus anciennes." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Conéctate para actualizar mediante la API oficial y leer publicaciones anteriores." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Conecte-se para atualizar pela API oficial e ler publicações anteriores." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Connettiti per aggiornare tramite l’API ufficiale e leggere i post meno recenti." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Подключитесь, чтобы обновлять публикации через официальный API и читать более ранние публикации." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Maak verbinding om via de officiële API te vernieuwen en oudere berichten te lezen." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Połącz konto, aby odświeżać przez oficjalne API i czytać starsze wpisy." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Підключіться, щоб оновлювати дописи через офіційний API й читати давніші дописи." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Resmî API ile yenilemek ve eski gönderileri okumak için bağlanın." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Kết nối để làm mới qua API chính thức và đọc bài đăng cũ hơn." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Hubungkan untuk memuat ulang lewat API resmi dan membaca postingan lama." } }
+      }
+    },
+    "settings.services.xPlatform.followingHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add followed accounts in X Projects to refresh their recent public posts." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "在「探索 › X 项目」添加关注账号后，即可刷新近期公开帖子。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "在「探索 › X 專案」加入追蹤帳號後，即可重新整理近期公開貼文。" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "「X プロジェクト」でアカウントを追加すると、最近の公開投稿を更新できます。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "X 프로젝트에서 팔로우할 계정을 추가하면 최근 공개 게시물을 새로 고칠 수 있습니다." } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Füge unter „X-Projekte“ Konten hinzu, um ihre aktuellen öffentlichen Beiträge zu laden." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Ajoutez les comptes à suivre dans Projets X pour actualiser leurs publications publiques récentes." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Añade cuentas en Proyectos de X para actualizar sus publicaciones públicas recientes." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Adicione contas em Projetos do X para atualizar as publicações públicas recentes delas." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Aggiungi gli account da seguire in Progetti su X per aggiornare i loro post pubblici recenti." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Добавьте аккаунты в «Проекты из X», чтобы обновлять их недавние общедоступные публикации." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Voeg accounts toe bij Projecten op X om hun recente openbare berichten op te halen." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Dodaj obserwowane konta w sekcji Projekty z X, aby odświeżać ich najnowsze publiczne wpisy." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Додайте облікові записи в розділі «Проєкти з X», щоб оновлювати їхні нещодавні публічні дописи." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Son herkese açık gönderileri yenilemek için X Projeleri’nde takip edilecek hesapları ekleyin." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Thêm tài khoản theo dõi trong Dự án trên X để làm mới các bài đăng công khai gần đây." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Tambahkan akun yang diikuti di Proyek dari X untuk memuat ulang postingan publik terbaru mereka." } }
+      }
+    },
     "settings.services.xPlatform.setupTitle" : {
       "extractionState" : "manual",
       "localizations" : {

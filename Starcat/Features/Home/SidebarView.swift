@@ -1427,7 +1427,7 @@ struct SidebarView: View {
         case .discover, .popular, .newReleases:
             return dependencies.exploreCatalogStore.total(for: mode)
         case .xProjects:
-            return dependencies.xProjectsStore.summary?.metadata.total
+            return dependencies.xProjectsStore.summary?.metadata.total ?? 0
         case .weekly:
             return dependencies.weeklySelectionService.total
         case .awesome:

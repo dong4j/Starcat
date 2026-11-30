@@ -68,6 +68,7 @@ final class GistWorkspace {
     @ObservationIgnored private var authorizationRevision: Int?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     private var selectionRevision: UInt64 = 0
+    private var selectedListDocument: GistDocument?
     private var detailToRevalidate: DetailKey?
     private var isLinkPreview = false
     private var listRequest: UUID?
@@ -85,6 +86,12 @@ final class GistWorkspace {
     var detailKey: DetailKey { DetailKey(scope: service.scopeRevision, revision: selectionRevision, id: selectedID) }
     var fileKey: FileKey { FileKey(detail: detailKey, document: document, name: selectedFileName) }
     var canWrite: Bool { permission != nil && permission != .missingScope && !service.isChangingAccount }
+
+    /// Hero 在选中时即可显示列表元数据，随后原位补齐详情。搜索和翻页替换列表时仍保留这份快照。
+    var heroDocument: GistDocument? {
+        guard !service.isChangingAccount else { return nil }
+        return document ?? selectedListDocument
+    }
 
     func canEdit(_ document: GistDocument) -> Bool {
         canWrite && service.owns(document) && document.truncated != true && document.editRevision != nil
@@ -234,6 +241,7 @@ final class GistWorkspace {
         selectionRevision &+= 1
         detailToRevalidate = nil
         selectedID = id
+        selectedListDocument = matchesList ? rows.first { $0.id == id } : nil
         document = nil
         lastReadAt = nil
         detailError = nil
@@ -281,6 +289,7 @@ final class GistWorkspace {
             if key == detailKey {
                 let issue = Self.error(error)
                 if issue == .unavailable {
+                    selectedListDocument = nil
                     document = nil
                     clearFile()
                 }

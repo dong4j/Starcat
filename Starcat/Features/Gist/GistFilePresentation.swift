@@ -17,16 +17,19 @@ struct GistFileIcon: View {
     let size: CGFloat
 
     var body: some View {
-        let suffix = (fileName as NSString).pathExtension.lowercased()
-        if Self.configurationSuffixes.contains(suffix) {
-            RepoFileIcon(source: .system("slider.horizontal.3"), size: size)
-        } else {
-            RepoFileIcon(name: fileName, size: size)
-        }
+        RepoFileIcon(source: Self.source(for: fileName), size: size)
     }
 
-    /// 卡片和图标取同一份首文件。缺少 GitHub 语言元数据时，从现有文件图标映射判断类型。
-    static func cardAccent(fileName: String, language: String?) -> Color {
+    fileprivate static func source(for fileName: String) -> BusinessIcon.Source {
+        let suffix = (fileName as NSString).pathExtension.lowercased()
+        if Self.configurationSuffixes.contains(suffix) {
+            return .system("slider.horizontal.3")
+        }
+        return RepoFileTypeIcon.iconSource(forFileName: fileName)
+    }
+
+    /// 缺少 GitHub 语言元数据时，从现有文件图标映射取语言色，未知文件由宿主指定底色。
+    static func accent(fileName: String, language: String?, fallback: Color = .secondary) -> Color {
         let suffix = (fileName as NSString).pathExtension.lowercased()
         if configurationSuffixes.contains(suffix) { return Color(nsColor: .systemIndigo) }
 
@@ -35,8 +38,34 @@ struct GistFileIcon: View {
         }
         let fileLanguage = reportedLanguage ?? fileLanguageOverrides[suffix]
             ?? RepoFileTypeIcon.technologyAssets[suffix].flatMap(LinguistLanguageCatalog.canonicalName(for:))
-        guard let fileLanguage else { return .secondary }
+        guard let fileLanguage else { return fallback }
         return LanguageColor.color(for: fileLanguage, fallback: LanguageIconResolver.color(for: fileLanguage))
+    }
+}
+
+/// 中栏与详情共用的图标容器。彩色素材预留较大的画布，补偿内部留白与文件图标的内边距。
+struct GistFileIconTile: View {
+    let fileName: String
+    let size: CGFloat
+    let accent: Color
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.starcatInterfaceScale) private var scale
+
+    var body: some View {
+        let source = GistFileIcon.source(for: fileName)
+        let glyphSize: CGFloat
+        if case .asset(let assetName) = source, !assetName.hasPrefix("Business") {
+            glyphSize = size * 0.67
+        } else {
+            glyphSize = size * 0.55
+        }
+        return RepoFileIcon(source: source, size: glyphSize)
+            .frame(width: scale.scaled(size), height: scale.scaled(size))
+            .background(
+                accent.opacity(colorScheme == .dark ? 0.18 : 0.12),
+                in: RoundedRectangle(cornerRadius: scale.scaled(size * 0.25))
+            )
     }
 }
 

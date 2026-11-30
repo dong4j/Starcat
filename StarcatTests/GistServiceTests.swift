@@ -209,6 +209,42 @@ struct GistServiceTests {
         #expect(workspace.rows.map(\.id) == [Self.firstID])
     }
 
+    @Test("Hero 随列表选择立即交接，详情和搜索各自更新")
+    func heroUsesSelectionBeforeDetail() async throws {
+        let first = Self.document(id: Self.firstID, description: "first")
+        let other = Self.document(id: Self.otherID, description: "other")
+        let updated = Self.document(id: Self.firstID, description: "updated", version: "second")
+        let api = GistFixtureProtocol.api { request in
+            switch request.url?.path {
+            case "/user": return Self.user()
+            case "/gists/\(Self.firstID)": return (200, [:], try Self.encode(updated))
+            default: return (404, [:], Data())
+            }
+        }
+        let db = try InMemoryDatabaseManager(userId: 7)
+        try await GistCache(writer: db.writer).acceptPage([first, other], collection: .mine, syncID: UUID())
+        let service = GistService(database: db, api: api) { GistAPITests.credential }
+        let workspace = GistWorkspace(service: service)
+
+        await workspace.loadList(workspace.listKey, autoSelect: true)
+        #expect(workspace.heroDocument == first.metadata && workspace.fileKey.document == nil)
+        workspace.selectListItem(other.id)
+        #expect(workspace.heroDocument == other.metadata && workspace.fileKey.document == nil)
+        let otherKey = workspace.detailKey
+        workspace.selectListItem(first.id)
+        await workspace.loadDetail(otherKey)
+        #expect(workspace.heroDocument == first.metadata && workspace.fileKey.document == nil)
+
+        workspace.query = "no matching gist"
+        await workspace.loadList(workspace.listKey, autoSelect: true)
+        #expect(workspace.rows.isEmpty && workspace.heroDocument == first.metadata)
+        await workspace.loadDetail(workspace.detailKey)
+        #expect(workspace.heroDocument == updated.metadata)
+
+        await service.prepareForAccountChange()
+        #expect(workspace.heroDocument == nil)
+    }
+
     @Test("显式刷新保留加载失败时的右栏，详情确认新版本后换正文")
     func refreshSelectedDetail() async throws {
         let old = Self.document(id: Self.firstID)

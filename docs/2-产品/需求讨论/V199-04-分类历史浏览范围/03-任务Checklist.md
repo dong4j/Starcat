@@ -56,3 +56,9 @@
 - [ ] 请维护者在同一来源快照下走完 A1–A8，记录账号、渠道、时区、范围、各组计数、可定位的旧条目和数据覆盖边界。若服务仅有近期数据或无法验证覆盖深度，明确标记该来源的验收范围。
 
 当前状态为**开发中，待验证与验收**。范围见[需求文档](01-需求文档.md)和[实现方案](02-实现方案.md)，版本状态由[版本计划](../../../4-工程进度/版本迭代/1.9.9-迭代计划.md)记录。
+
+## 2026-12-01 实施记录
+
+- 本地提交：`80c223df` 每日推荐范围，`a0cad331` 周刊范围，`d5379c94` 公共只读设置。
+- 已验证：`make test` 定向运行 164 个核心测试通过；`scripts/check-public-capabilities.py` 通过。测试命令因本机 CodeSign 返回 `errSecInternalComponent` 而附加 `CODE_SIGNING_ALLOWED=NO`，不影响上述测试结论。
+- 双渠道 `make build-direct` 与 `make build-appstore` 均在依赖 bundle CodeSign 阶段失败，错误为 `errSecInternalComponent`；源码编译阶段未报 Swift 错误。需维护者在可解锁 Keychain 的环境重跑并做 GUI 验收。

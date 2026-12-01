@@ -19,6 +19,7 @@ final class WeeklyLanguageStore {
 
     private(set) var aggregates: [TrendingLanguageAggregateDTO] = []
     private(set) var loadState: LoadState = .idle
+    private var historyScopedAggregates: [TrendingLanguageAggregateDTO]?
 
     enum LoadState: Equatable {
         case idle
@@ -88,7 +89,16 @@ final class WeeklyLanguageStore {
         loadState = .idle
     }
 
-    var displayList: [TrendingLanguageAggregateDTO] {
+    /// 历史范围是主窗口长期偏好；语言侧栏必须与列表同口径，而不是继续读全量目录计数。
+    func applyHistoryScope(_ aggregates: [TrendingLanguageAggregateDTO]?) {
+        historyScopedAggregates = aggregates
+    }
+
+    var baseDisplayList: [TrendingLanguageAggregateDTO] {
         aggregates.isEmpty ? Self.fallbackList : aggregates
+    }
+
+    var displayList: [TrendingLanguageAggregateDTO] {
+        historyScopedAggregates ?? baseDisplayList
     }
 }

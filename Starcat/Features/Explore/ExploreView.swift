@@ -135,7 +135,9 @@ struct ExploreView: View {
             WeeklyContentView(
                 viewModel: weeklyViewModel,
                 selectedLanguage: $selectedWeeklyLanguage,
-                onRepoCountChange: onRepoCountChange
+                onRepoCountChange: onRepoCountChange,
+                isHistoryScopeTemporarilyUnrestricted: isHistoryScopeTemporarilyUnrestricted,
+                onToggleHistoryScope: onToggleHistoryScope
             )
         } else {
             RepoSkeletonListView(rowCount: 10)

@@ -71,7 +71,7 @@ struct ExploreHistoryScopeTests {
             weekly(10, entries: [("weekly", "2025-06-15T00:00:00Z"), ("zread", "2025-07-20T00:00:00Z")]),
             weekly(11, entries: [("weekly", "2025-03-01T00:00:00Z"), ("zread", "2025-06-16T00:00:00Z")]),
             weekly(12, entries: [("discovery", "2025-01-01T00:00:00Z")]),
-            weekly(13, entries: [])
+            weekly(13, entries: [], sourceTypes: ["weekly"])
         ]
 
         let bothSources = ExploreHistoryScope.filterWeeklyItems(
@@ -119,16 +119,108 @@ struct ExploreHistoryScopeTests {
         #expect(preference.isActive == false)
     }
 
+    @Test("周刊 SQLite 分页先判来源日期，未知组仅在无已知命中时展示")
+    func weeklySQLiteScopeUsesRepresentativeDatesAndUnknownFallback() async throws {
+        let now = date(2026, month: 3, day: 15)
+        let database = try InMemoryDatabaseManager()
+        let repository = WeeklyBulkRepository(
+            api: WeeklyAPI(baseURL: URL(string: "https://example.invalid")!),
+            database: database
+        )
+        let items = [
+            weekly(10, entries: [("weekly", "2025-06-15T00:00:00Z"), ("zread", "2025-07-20T00:00:00Z")]),
+            weekly(11, entries: [("weekly", "2025-03-01T00:00:00Z"), ("zread", "2025-06-16T00:00:00Z")]),
+            weekly(12, entries: [("discovery", "2025-01-01T00:00:00Z")]),
+            weekly(13, entries: [], sourceTypes: ["weekly"])
+        ]
+
+        try await database.writer.write { db in
+            for item in items {
+                try WeeklyBulkRepoRecord.from(item, cachedAt: now).insert(db)
+            }
+            try WeeklyBulkMetaRecord(
+                id: WeeklyBulkMetaRecord.singletonID,
+                etag: nil,
+                lastFetchedAt: ISO8601DateFormatter.shared.string(from: now),
+                generatedAt: nil,
+                total: items.count
+            ).insert(db)
+        }
+
+        let pastYear = makeWeeklyQuery(
+            preference: ExploreHistoryPreference(categories: [.weekly], dateRange: .pastYear),
+            now: now
+        )
+        let pastYearOptional = await repository.cachedPage(query: pastYear)
+        #expect(pastYearOptional != nil)
+        guard let pastYearSnapshot = pastYearOptional else { return }
+        #expect(pastYearSnapshot.items.map { $0.ghRepoId } == [10, 11])
+        #expect(pastYearSnapshot.knownDateCount == 2)
+        #expect(pastYearSnapshot.unknownDateCount == 1)
+        #expect(pastYearSnapshot.filteredTotal == 2)
+        #expect(pastYearSnapshot.catalogTotal == 2)
+        let scopedLanguages = pastYearSnapshot.scopedLanguageAggregates ?? []
+        #expect(scopedLanguages.map(\.key) == [""])
+        #expect(scopedLanguages.map(\.count) == [2])
+
+        let weeklyOnly = makeWeeklyQuery(
+            preference: ExploreHistoryPreference(categories: [.weekly], dateRange: .pastYear),
+            now: now,
+            selectedSources: ["weekly"]
+        )
+        let weeklyOnlySnapshot = await repository.cachedPage(query: weeklyOnly)
+        #expect(weeklyOnlySnapshot?.items.map { $0.ghRepoId } == [10])
+        #expect(weeklyOnlySnapshot?.knownDateCount == 1)
+        #expect(weeklyOnlySnapshot?.unknownDateCount == 1)
+
+        let currentYear = makeWeeklyQuery(
+            preference: ExploreHistoryPreference(categories: [.weekly], dateRange: .currentYear),
+            now: now
+        )
+        let currentYearSnapshot = await repository.cachedPage(query: currentYear)
+        #expect(currentYearSnapshot != nil)
+        #expect(currentYearSnapshot?.items.map { $0.ghRepoId } == [13])
+        #expect(currentYearSnapshot?.knownDateCount == 0)
+        #expect(currentYearSnapshot?.unknownDateCount == 1)
+        #expect(currentYearSnapshot?.filteredTotal == 1)
+    }
+
+    private func makeWeeklyQuery(
+        preference: ExploreHistoryPreference,
+        now: Date,
+        selectedSources: Set<String> = []
+    ) -> WeeklyBulkCacheQuery {
+        WeeklyBulkCacheQuery(
+            sourceCodes: selectedSources,
+            coverage: .all,
+            hideArchived: false,
+            hideForks: false,
+            starsFilter: .all,
+            pushedRecency: .all,
+            language: "",
+            searchQuery: "",
+            sort: .defaultOrder,
+            page: 1,
+            pageSize: 20,
+            now: now,
+            historyPreference: preference
+        )
+    }
+
     private func recommendation(_ id: Int64, day: String?) -> RecommendationHistoryEntry {
         RecommendationHistoryEntry(id: id, item: nil, recommendedAt: nil,
                                    recommendedDay: day, batchID: nil, isDismissed: false)
     }
 
-    private func weekly(_ id: Int64, entries: [(String, String)]) -> WeeklyFeedItem {
+    private func weekly(
+        _ id: Int64,
+        entries: [(String, String)],
+        sourceTypes: [String]? = nil
+    ) -> WeeklyFeedItem {
         let card = StarcatRepoCardDTO(ghRepoId: id, fullName: "owner/repo\(id)", owner: "owner", repo: "repo\(id)")
         return WeeklyFeedItem(dto: WeeklyFeedRepoDTO(
             card: card,
-            sourceTypes: entries.map { WeeklySource(rawValue: $0.0) },
+            sourceTypes: (sourceTypes ?? entries.map { $0.0 }).map { WeeklySource(rawValue: $0) },
             firstEventAt: entries.map(\.1).min() ?? "2026-03-15T00:00:00Z",
             latestEventAt: entries.map(\.1).max() ?? "2026-03-15T00:00:00Z",
             sourceEntries: entries.map {

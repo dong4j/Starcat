@@ -5,6 +5,7 @@
 //  锁住自动分页的统一 10 行预取窗口与过滤后空窗口补页边界。
 //
 
+import AppKit
 import Testing
 import CoreGraphics
 @testable import Starcat
@@ -150,6 +151,30 @@ struct ListPaginationPolicyTests {
         #expect(anchor.appendCandidate(in: [40, 41, 42])?.id == AnyHashable(40))
         #expect(anchor.appendCandidate(in: [41, 42])?.id == AnyHashable(41))
         #expect(anchor.appendCandidate(in: [42]) == nil)
+    }
+
+    @Test("临时置顶撤下后不追随回到正式排序的同一仓库")
+    func releasedTemporaryPinDoesNotAnchorItsNormalRow() {
+        let anchor = RepoCardScrollAnchor(candidates: [.init(id: 99, offset: 0), .init(id: 1, offset: 112)])
+        let restored = anchor.surviving(in: [1, 2, 99], previousOrder: [99, 1, 2], excluding: 99)
+        #expect(restored?.id == AnyHashable(1))
+        #expect(restored?.offset == 112)
+    }
+
+    @Test("撤下首张卡片后恢复偏移不越过 AppKit 文档顶边")
+    @MainActor
+    func restorationDoesNotLeaveSpaceAboveFirstCard() {
+        let size = CGSize(width: 420, height: 600)
+        let clip = NSClipView(frame: CGRect(origin: .zero, size: size))
+        clip.documentView = NSView(frame: CGRect(x: 0, y: 0, width: 420, height: 2_400))
+        let anchor = RepoCardScrollAnchor.Candidate(id: 1, offset: 112)
+        let firstRow = CGRect(x: 0, y: 0, width: 420, height: 112)
+        let correction = anchor.correction(row: firstRow, viewport: clip.bounds, isFlipped: true)
+
+        #expect(correction == -112)
+        #expect(RepoCardScrollAnchor.constrainedRestorationOrigin(CGPoint(x: 0, y: correction), in: clip) == .zero)
+        let interior = CGPoint(x: 0, y: 720)
+        #expect(RepoCardScrollAnchor.constrainedRestorationOrigin(interior, in: clip) == interior)
     }
 
     @Test("翻转和非翻转文档均维持半张卡片的视口内偏移")

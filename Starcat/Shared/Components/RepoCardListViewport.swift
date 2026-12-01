@@ -56,21 +56,32 @@ struct RepoCardScrollAnchor {
         candidates.first { ids.contains($0.id) }
     }
 
-    func surviving(in ids: Set<AnyHashable>, previousOrder: [AnyHashable] = []) -> Candidate? {
-        if let visible = candidates.first(where: { ids.contains($0.id) }) { return visible }
+    func surviving(
+        in ids: Set<AnyHashable>,
+        previousOrder: [AnyHashable] = [],
+        excluding removedTemporaryID: AnyHashable? = nil
+    ) -> Candidate? {
+        func survives(_ id: AnyHashable) -> Bool { id != removedTemporaryID && ids.contains(id) }
+        if let visible = candidates.first(where: { survives($0.id) }) { return visible }
         guard let first = candidates.first, let index = previousOrder.firstIndex(of: first.id) else { return nil }
         // 若一整屏都被移除，从旧序列找最近幸存项。离屏的行没有可用偏移，恢复在顶边。
         for distance in 1..<previousOrder.count {
             let next = index + distance
-            if next < previousOrder.count, ids.contains(previousOrder[next]) {
+            if next < previousOrder.count, survives(previousOrder[next]) {
                 return Candidate(id: previousOrder[next], offset: 0)
             }
             let prior = index - distance
-            if prior >= 0, ids.contains(previousOrder[prior]) {
+            if prior >= 0, survives(previousOrder[prior]) {
                 return Candidate(id: previousOrder[prior], offset: 0)
             }
         }
         return nil
+    }
+
+    /// 行被移除后，旧偏移可能已不可达。用原生边界保留正常 inset，不能滚出文档留白。
+    @MainActor
+    static func constrainedRestorationOrigin(_ origin: CGPoint, in clip: NSClipView) -> CGPoint {
+        clip.constrainBoundsRect(CGRect(origin: origin, size: clip.bounds.size)).origin
     }
 }
 
@@ -100,6 +111,7 @@ private final class RepoCardViewport: NSObject {
     struct Snapshot: Equatable {
         let query: String
         let ids: [AnyHashable]
+        let temporaryLeadingID: AnyHashable?
     }
 
     /// 查询恢复可以等离屏行挂载；追加稳定只允许在插入布局后的第一拍做一次校正，
@@ -135,7 +147,8 @@ private final class RepoCardViewport: NSObject {
         self.scrollToRow = scrollToRow
         let previous = snapshot
         let sameQuery = previous?.query == next.query
-        let appendsOnly = sameQuery && next.ids.starts(with: previous?.ids ?? [])
+        let pinChanged = previous?.temporaryLeadingID != next.temporaryLeadingID
+        let appendsOnly = sameQuery && !pinChanged && next.ids.starts(with: previous?.ids ?? [])
         // SwiftUI 提交 diff 前实时读取当前可见行。此时 activeIDs 还是旧快照，
         // markers 中的行几何也仍是追加前的布局，因此能取到真正的“插入前锚点”。
         let appendCandidate = appendsOnly
@@ -157,10 +170,11 @@ private final class RepoCardViewport: NSObject {
         if prioritizesExplicitScroll {
             pending = nil
         } else if !appendsOnly {
-            // 新查询恢复自己的位置；纯追加已经在上面单独建立一次性稳定锚点。
+            // 取消临时置顶时不能追着同 ID 的正式行滚动；改用留在原视口的普通行。
             let restoredCandidate = saved?.surviving(
                 in: activeIDs,
-                previousOrder: sameQuery ? previous?.ids ?? [] : []
+                previousOrder: sameQuery ? previous?.ids ?? [] : [],
+                excluding: sameQuery && pinChanged ? previous?.temporaryLeadingID : nil
             )
             pending = restoredCandidate.map {
                 PendingScroll(candidate: $0, isAppendStabilization: false)
@@ -302,12 +316,12 @@ private final class RepoCardViewport: NSObject {
                 guard let marker = mountedRows.first(where: { $0.id == pending.candidate.id }) else {
                     return
                 }
-                applyCorrection(pending.candidate, marker: marker, document: document)
+                applyCorrection(pending, marker: marker, document: document)
             } else {
                 guard !interaction.isSuppressed else { return }
                 if let marker = mountedRows.first(where: { $0.id == pending.candidate.id }) {
                     self.pending = nil
-                    applyCorrection(pending.candidate, marker: marker, document: document)
+                    applyCorrection(pending, marker: marker, document: document)
                 } else if !didRequestRow {
                     // 离屏卡片先交给 SwiftUI 定位，等该行实际挂载后再恢复行内偏移。
                     didRequestRow = true
@@ -322,21 +336,24 @@ private final class RepoCardViewport: NSObject {
     }
 
     private func applyCorrection(
-        _ candidate: RepoCardScrollAnchor.Candidate,
+        _ pending: PendingScroll,
         marker: RepoCardViewportMarker,
         document: NSView
     ) {
         guard let scrollView else { return }
         let row = marker.convert(marker.bounds, to: document)
         let visible = scrollView.documentVisibleRect
-        let delta = candidate.correction(row: row, viewport: visible, isFlipped: document.isFlipped)
+        let delta = pending.candidate.correction(row: row, viewport: visible, isFlipped: document.isFlipped)
         if abs(delta) > 0.5 {
             let clip = scrollView.contentView
             let documentOrigin = clip.convert(clip.bounds.origin, to: document)
             let target = clip.convert(
                 CGPoint(x: documentOrigin.x, y: documentOrigin.y + delta), from: document
             )
-            clip.scroll(to: target)
+            let origin = pending.isAppendStabilization
+                ? target
+                : RepoCardScrollAnchor.constrainedRestorationOrigin(target, in: clip)
+            clip.scroll(to: origin)
             scrollView.reflectScrolledClipView(clip)
         }
     }
@@ -415,12 +432,16 @@ private struct RepoCardListViewportModifier<ID: Hashable & Sendable>: ViewModifi
     let query: String
     let ids: [ID]
     let prioritizesExplicitScroll: Bool
+    let temporaryLeadingID: ID?
     @Environment(\.repoCardScrollPositions) private var positions
     @Environment(\.repoCardScrollScope) private var scope
     @State private var viewport = RepoCardViewport()
 
     func body(content: Content) -> some View {
-        let snapshot = RepoCardViewport.Snapshot(query: "\(scope):\(query)", ids: ids.map(AnyHashable.init))
+        let snapshot = RepoCardViewport.Snapshot(
+            query: "\(scope):\(query)", ids: ids.map(AnyHashable.init),
+            temporaryLeadingID: temporaryLeadingID.map(AnyHashable.init)
+        )
         ScrollViewReader { proxy in
             content
                 .environment(\.repoCardViewport, .init(query: snapshot.query, viewport: viewport))
@@ -476,9 +497,12 @@ private struct RepoCardRowViewportModifier<ID: Hashable & Sendable>: ViewModifie
 extension View {
     /// 保留原生 List，复用行身份、滚动交互和后台结构更新后的原位恢复。
     func repoCardListViewport<ID: Hashable & Sendable>(
-        query: String, ids: [ID], prioritizesExplicitScroll: Bool = false
+        query: String, ids: [ID], prioritizesExplicitScroll: Bool = false, temporaryLeadingID: ID? = nil
     ) -> some View {
-        modifier(RepoCardListViewportModifier(query: query, ids: ids, prioritizesExplicitScroll: prioritizesExplicitScroll))
+        modifier(RepoCardListViewportModifier(
+            query: query, ids: ids, prioritizesExplicitScroll: prioritizesExplicitScroll,
+            temporaryLeadingID: temporaryLeadingID
+        ))
     }
 
     func repoCardListRow<ID: Hashable & Sendable>(id: ID, index: Int, animates: Bool = true) -> some View {

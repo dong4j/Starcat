@@ -2118,7 +2118,10 @@ struct RepoListView: View {
                     .repoCardListRow(id: repo.id, index: item.index, animates: !viewModel.skipListRowReveal)
                 }
             }
-            .repoCardListViewport(query: query, ids: ids, prioritizesExplicitScroll: viewModel.hasPendingRepoListScrollRequest)
+            .repoCardListViewport(
+                query: query, ids: ids, prioritizesExplicitScroll: viewModel.hasPendingRepoListScrollRequest,
+                temporaryLeadingID: pinned?.id
+            )
             .linuxDoSourceBadges(for: ids)
             .automaticListPagination(
                 visibleItemCount: indexedItems.count,

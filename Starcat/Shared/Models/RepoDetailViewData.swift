@@ -124,7 +124,9 @@ extension RepoDetailHero {
         self.fullName = repo.fullName
         self.owner = repo.owner
         self.repo = repo.name
-        self.avatarURL = URL(string: RepoAvatarURL.from(owner: repo.owner))
+        // 详情 Hero 与列表共享同一条 Kingfisher 缓存键：优先 owner_avatar CDN，
+        // 避免列表已加载头像后切详情又走 github.com/{owner}.png 重定向。
+        self.avatarURL = repo.ownerAvatar.flatMap(URL.init(string:)) ?? URL(string: RepoAvatarURL.from(owner: repo.owner))
         self.description = repo.description
         self.language = repo.language
         self.starsCount = repo.starsCount

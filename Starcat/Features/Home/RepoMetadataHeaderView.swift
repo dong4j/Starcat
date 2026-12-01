@@ -661,7 +661,7 @@ struct RepoMetadataAvatarButton: View {
     var body: some View {
         Button(action: onOpenOwnerCard) {
             RemoteAvatar(
-                urlString: RepoAvatarURL.from(owner: repo.owner),
+                urlString: repo.ownerAvatar ?? RepoAvatarURL.from(owner: repo.owner),
                 size: 64
             )
         }

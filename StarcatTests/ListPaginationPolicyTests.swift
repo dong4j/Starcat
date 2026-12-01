@@ -145,6 +145,57 @@ struct ListPaginationPolicyTests {
         #expect(positions.anchor(for: "account2:listA") == nil)
     }
 
+    @Test("分类回切等深页锚点就绪才淡入，追加和同查询刷新不重播")
+    @MainActor
+    func deepRevisitWaitsForItsAnchorOnce() {
+        let positions = RepoCardScrollPositions()
+        let viewport = RepoCardViewport()
+        func publish(_ query: String, _ ids: [Int]) {
+            viewport.update(.init(query: query, ids: ids.map(AnyHashable.init), temporaryLeadingID: nil),
+                            positions: positions, prioritizesExplicitScroll: false) { _ in }
+        }
+        let firstWindow = Array(1...80)
+        publish("0:swift", firstWindow)
+        #expect(viewport.entrance.phase == .ready("0:swift"))
+        #expect(viewport.claimReveal(id: 1, query: "0:swift"))
+        positions.save(.init(candidates: [.init(id: 74, offset: -17)]), for: "0:swift")
+        publish("0:go", [100, 101])
+        #expect(positions.visibleLimit(for: "swift", scope: 0) == 80)
+        #expect(viewport.entrance.awaitsPosition(for: "0:swift", positions: positions))
+        publish("0:swift", firstWindow)
+        #expect(!viewport.claimReveal(id: 1, query: "0:swift"))
+        publish("0:swift", Array(1...100))
+        #expect(viewport.pending?.candidate.id == AnyHashable(74))
+        #expect(viewport.pending?.candidate.offset == -17)
+        #expect(viewport.pending?.isAppendStabilization == false)
+        viewport.entrance.didRestore("0:go")
+        #expect(viewport.entrance.phase == .restoring("0:swift"))
+        viewport.entrance.didRestore("0:swift")
+        #expect(!viewport.entrance.awaitsPosition(for: "0:swift", positions: positions))
+        publish("0:swift", Array(1...120))
+        publish("0:swift", Array((1...120).reversed()))
+        #expect(viewport.entrance.phase == .restored("0:swift"))
+        #expect(!viewport.claimReveal(id: 1, query: "0:swift"))
+    }
+
+    @Test("显式定位或快速切走时，旧分类就绪不再触发淡入")
+    @MainActor
+    func explicitNavigationSupersedesRevisit() {
+        let positions = RepoCardScrollPositions()
+        positions.save(.init(candidates: [.init(id: 90, offset: -12)]), for: "stars")
+        let snapshot = RepoCardViewport.Snapshot(query: "stars", ids: [90], temporaryLeadingID: nil)
+        let viewport = RepoCardViewport()
+        viewport.update(snapshot, positions: positions, prioritizesExplicitScroll: false) { _ in }
+        viewport.explicitScroll()
+        viewport.entrance.didRestore("stars")
+        #expect(viewport.entrance.phase == .ready("stars"))
+        #expect(viewport.pending == nil)
+        viewport.detach()
+        viewport.update(snapshot, positions: positions, prioritizesExplicitScroll: true) { _ in }
+        #expect(!viewport.entrance.awaitsPosition(for: "stars", positions: positions))
+        #expect(!viewport.claimReveal(id: 90, query: "stars"))
+    }
+
     @Test("追加稳定只锁定旧可见行，绝不主动滚到离屏行")
     func appendAnchorKeepsMountedCandidateOnly() {
         let anchor = RepoCardScrollAnchor(candidates: [.init(id: 40, offset: -17), .init(id: 41, offset: 96)])

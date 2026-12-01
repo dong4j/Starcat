@@ -278,6 +278,9 @@ final class XProjectsStore {
 struct XProjectsListRequest: Hashable {
     let key: XProjectsCatalogKey
     let query: XProjectsQuery
+
+    /// 同一来源更新目录版本时，仍沿用这个账号/筛选的页窗与锚点。
+    var presentationQuery: String { "x-projects:\(key.providerID):\(query.hashValue)" }
 }
 
 struct XProjectsDetailContext: Hashable {
@@ -305,7 +308,6 @@ final class XProjectsListModel {
     private(set) var loading = false
     private(set) var failedRequest: XProjectsListRequest?
     private(set) var appendFailed = false
-    private(set) var presentationID = 0
     private var generation = UUID()
     private var selectionGeneration = 0
 
@@ -394,30 +396,29 @@ final class XProjectsListModel {
     }
 
     func update(
-        _ requested: XProjectsListRequest, openFirst: Bool, load: (Int, Int64?) async throws -> XProjectsPage?
+        _ requested: XProjectsListRequest, visibleLimit: Int, openFirst: Bool,
+        load: (_ limit: Int, _ selectedID: Int64?) async throws -> XProjectsPage?
     ) async {
         guard !Task.isCancelled else { return }
         if request == requested, !loading, failedRequest != requested { return }
         let token = UUID()
         generation = token
-        let isNewPresentation = request?.query != requested.query || request?.key.providerID != requested.key.providerID
         let previousID = request?.key.providerID == requested.key.providerID ? selected?.id : nil
         let previousSelection = selectionGeneration
         loading = true
         failedRequest = nil
         defer { if generation == token { loading = false } }
         do {
-            guard let page = try await load(0, nil), isCurrent(token, query: requested.query),
+            guard let page = try await load(visibleLimit, nil), isCurrent(token, query: requested.query),
                   page.metadata.key == requested.key else { return }
             var retained = page.rows.first(where: { $0.id == previousID })
             if let previousID, retained == nil {
-                retained = try await load(0, previousID)?.rows.first
+                retained = try await load(1, previousID)?.rows.first
             }
             guard isCurrent(token, query: requested.query) else { return }
             if previousSelection != selectionGeneration, let id = selected?.id {
                 retained = page.rows.first(where: { $0.id == id })
             }
-            if isNewPresentation { presentationID &+= 1 }
             request = requested
             rows = page.rows
             matchedTotal = page.matchedTotal

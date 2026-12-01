@@ -107,16 +107,36 @@ extension EnvironmentValues {
 
 /// 行以稳定 ID 注册几何位置。只读原生 List 已实例化的行，避免每帧让 SwiftUI 重新发布布局。
 @MainActor
-private final class RepoCardViewport: NSObject {
+final class RepoCardViewport: NSObject {
     struct Snapshot: Equatable {
         let query: String
         let ids: [AnyHashable]
         let temporaryLeadingID: AnyHashable?
     }
 
+    /// 只发布分类的交接状态；滚动帧、行几何与分页仍不通知 SwiftUI。
+    @MainActor @Observable final class Entrance {
+        enum Phase: Equatable {
+            case ready(String), restoring(String), restored(String)
+        }
+
+        var phase: Phase?
+
+        /// 首次求值早于 onChange；此时已有锚点也要遮住列表，不能先闪出第一页。
+        func awaitsPosition(for query: String, positions: RepoCardScrollPositions?) -> Bool {
+            if phase == .restoring(query) { return true }
+            if phase == .ready(query) || phase == .restored(query) { return false }
+            return positions?.anchor(for: query) != nil
+        }
+
+        func didRestore(_ query: String) {
+            if phase == .restoring(query) { phase = .restored(query) }
+        }
+    }
+
     /// 查询恢复可以等离屏行挂载；追加稳定只允许在插入布局后的第一拍做一次校正，
     /// 避免与用户的惯性滚动形成持续控制权竞争。
-    private struct PendingScroll {
+    struct PendingScroll {
         let candidate: RepoCardScrollAnchor.Candidate
         let isAppendStabilization: Bool
     }
@@ -128,8 +148,9 @@ private final class RepoCardViewport: NSObject {
     private var positions: RepoCardScrollPositions?
     private var scrollToRow: ((AnyHashable) -> Void)?
     private var lastAnchor: RepoCardScrollAnchor?
-    private var pending: PendingScroll?
+    private(set) var pending: PendingScroll?
     private var didRequestRow = false
+    let entrance = Entrance()
     let interaction = ListInteractionSuppressionController()
     private var nativeScrollActive = false
     private var swiftUIScrollActive = false
@@ -148,10 +169,13 @@ private final class RepoCardViewport: NSObject {
         let previous = snapshot
         let sameQuery = previous?.query == next.query
         let pinChanged = previous?.temporaryLeadingID != next.temporaryLeadingID
-        let appendsOnly = sameQuery && !pinChanged && next.ids.starts(with: previous?.ids ?? [])
+        let appendsOnly = sameQuery && !pinChanged && previous?.ids.isEmpty == false
+            && next.ids.starts(with: previous?.ids ?? [])
+        // 回切时预取可能先于深页目标的挂载完成。此时保留原目标，不改用第一页的追加锚点。
+        let stabilizesAppend = appendsOnly && entrance.phase != .restoring(next.query)
         // SwiftUI 提交 diff 前实时读取当前可见行。此时 activeIDs 还是旧快照，
         // markers 中的行几何也仍是追加前的布局，因此能取到真正的“插入前锚点”。
-        let appendCandidate = appendsOnly
+        let appendCandidate = stabilizesAppend
             ? visibleAppendCandidate(in: activeIDs)
             : nil
         let saved = previous?.query == next.query ? lastAnchor : positions?.anchor(for: next.query)
@@ -159,8 +183,10 @@ private final class RepoCardViewport: NSObject {
         positions?.rememberWindow(next.ids.count, for: next.query)
         if appendsOnly, let previous {
             activeIDs.formUnion(next.ids.dropFirst(previous.ids.count))
-            pending = appendCandidate.map {
-                PendingScroll(candidate: $0, isAppendStabilization: true)
+            if stabilizesAppend {
+                pending = appendCandidate.map {
+                    PendingScroll(candidate: $0, isAppendStabilization: true)
+                }
             }
         } else {
             activeIDs = Set(next.ids)
@@ -168,7 +194,7 @@ private final class RepoCardViewport: NSObject {
         }
 
         if prioritizesExplicitScroll {
-            pending = nil
+            explicitScroll()
         } else if !appendsOnly {
             // 取消临时置顶时不能追着同 ID 的正式行滚动；改用留在原视口的普通行。
             let restoredCandidate = saved?.surviving(
@@ -189,8 +215,10 @@ private final class RepoCardViewport: NSObject {
         }
 
         if !sameQuery {
-            // 回切仍由 pending 恢复行位置，入场只偏移卡片绘制，不影响锚点测量。
-            revealQuery = prioritizesExplicitScroll ? nil : next.query
+            // 初访沿用首屏逐行动效；回访只给已就位的视口做一次淡入，不给滚动中的行挂动画。
+            let restoresVisit = !prioritizesExplicitScroll && saved != nil
+            entrance.phase = restoresVisit ? .restoring(next.query) : .ready(next.query)
+            revealQuery = prioritizesExplicitScroll || restoresVisit ? nil : next.query
             let alreadyVisible = lastAnchor?.candidates.map(\.id) ?? []
             eligibleRevealIDs = Set(next.ids.prefix(ListRowRevealMetrics.animatedRowLimit)).subtracting(alreadyVisible)
             lastAnchor = saved
@@ -198,7 +226,7 @@ private final class RepoCardViewport: NSObject {
         scheduleSync()
     }
 
-    func register(_ marker: RepoCardViewportMarker) {
+    fileprivate func register(_ marker: RepoCardViewportMarker) {
         guard let enclosing = marker.enclosingScrollView else { return }
         markers.add(marker)
         if scrollView !== enclosing {
@@ -242,6 +270,7 @@ private final class RepoCardViewport: NSObject {
     func explicitScroll() {
         pending = nil
         revealQuery = nil
+        if let snapshot { entrance.phase = .ready(snapshot.query) }
         scheduleSync()
     }
 
@@ -253,6 +282,7 @@ private final class RepoCardViewport: NSObject {
         lastAnchor = nil
         pending = nil
         revealQuery = nil
+        entrance.phase = nil
         nativeScrollActive = false
         swiftUIScrollActive = false
         interaction.cancel()
@@ -322,6 +352,7 @@ private final class RepoCardViewport: NSObject {
                 if let marker = mountedRows.first(where: { $0.id == pending.candidate.id }) {
                     self.pending = nil
                     applyCorrection(pending, marker: marker, document: document)
+                    entrance.didRestore(snapshot.query)
                 } else if !didRequestRow {
                     // 离屏卡片先交给 SwiftUI 定位，等该行实际挂载后再恢复行内偏移。
                     didRequestRow = true
@@ -435,6 +466,7 @@ private struct RepoCardListViewportModifier<ID: Hashable & Sendable>: ViewModifi
     let temporaryLeadingID: ID?
     @Environment(\.repoCardScrollPositions) private var positions
     @Environment(\.repoCardScrollScope) private var scope
+    @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var viewport = RepoCardViewport()
 
     func body(content: Content) -> some View {
@@ -442,6 +474,9 @@ private struct RepoCardListViewportModifier<ID: Hashable & Sendable>: ViewModifi
             query: "\(scope):\(query)", ids: ids.map(AnyHashable.init),
             temporaryLeadingID: temporaryLeadingID.map(AnyHashable.init)
         )
+        let concealed = !ids.isEmpty && !prioritizesExplicitScroll
+            && viewport.entrance.awaitsPosition(for: snapshot.query, positions: positions)
+        let fadesIn = !reduceMotion && !prioritizesExplicitScroll && viewport.entrance.phase == .restored(snapshot.query)
         ScrollViewReader { proxy in
             content
                 .environment(\.repoCardViewport, .init(query: snapshot.query, viewport: viewport))
@@ -466,6 +501,10 @@ private struct RepoCardListViewportModifier<ID: Hashable & Sendable>: ViewModifi
                     viewport.interactionChanged()
                 }
                 .onDisappear { viewport.detach() }
+        }
+        // 只动画透明度，不把动画事务传入原生 List 的行差异、行高或滚动定位。
+        .animation(fadesIn ? .easeOut(duration: 0.12) : nil) { view in
+            view.opacity(concealed ? 0 : 1)
         }
     }
 }

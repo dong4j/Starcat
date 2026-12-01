@@ -11,6 +11,8 @@ struct XProjectsView: View {
     @Environment(AuthSession.self) private var authSession
     @Environment(\.locale) private var locale
     @Environment(\.starcatInterfaceScale) private var interfaceScale
+    @Environment(\.repoCardScrollPositions) private var scrollPositions
+    @Environment(\.repoCardScrollScope) private var scrollScope
     @Namespace private var selectionSpace
     @State private var showsFilters = false
     @State private var showsAccounts = false
@@ -260,7 +262,7 @@ struct XProjectsView: View {
                     Button("explore.refresh.tooltip") { Task { await refresh() } }
                 }
             }
-        } else if showsCurrentQuery {
+        } else if showsCurrentQuery, let displayed = model.request {
             // MiddleListPresentation 使用 ZStack 交接骨架，提示和列表需共同占据一个内容层。
             VStack(spacing: 0) {
                 if personal, !store.followingFailures.isEmpty {
@@ -284,7 +286,7 @@ struct XProjectsView: View {
                 if model.rows.isEmpty {
                     emptyList
                 } else {
-                    list
+                    list(displayed)
                     retryFooter
                 }
             }
@@ -310,7 +312,7 @@ struct XProjectsView: View {
         }
     }
 
-    private var list: some View {
+    private func list(_ displayed: XProjectsListRequest) -> some View {
         let selection = dependencies.exploreMultiSelectionStore
         let expected = request
         return List {
@@ -336,13 +338,13 @@ struct XProjectsView: View {
                 }
                 .buttonStyle(.plain)
                 .focusEffectDisabled()
-                .listRowReveal(index: index, snapshotID: model.presentationID, replayAfterSnapshotCommit: true)
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
-                .automaticListPagination(appearingIndex: index)
+                .repoCardListRow(id: row.id, index: index)
             }
         }
         .listStyle(.inset)
+        .repoCardListViewport(query: displayed.presentationQuery, ids: model.rows.map(\.id))
         .alternatingRowBackgrounds()
         .scrollContentBackground(.hidden)
         .automaticListPagination(visibleItemCount: model.rows.count, loadedItemCount: model.rows.count,
@@ -377,8 +379,9 @@ struct XProjectsView: View {
     }
 
     private func loadFirst(_ request: XProjectsListRequest) async {
-        await model.update(request, openFirst: settings.openFirstDetailOnCategoryChange) { offset, repoID in
-            try await store.repository.page(key: request.key, query: request.query, offset: offset, repoID: repoID)
+        let limit = scrollPositions?.visibleLimit(for: request.presentationQuery, scope: scrollScope) ?? ListPaginationPolicy.repoCardPageSize
+        await model.update(request, visibleLimit: limit, openFirst: settings.openFirstDetailOnCategoryChange) { limit, repoID in
+            try await store.repository.page(key: request.key, query: request.query, limit: limit, repoID: repoID)
         }
     }
 

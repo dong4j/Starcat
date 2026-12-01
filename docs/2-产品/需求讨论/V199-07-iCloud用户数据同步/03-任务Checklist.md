@@ -35,9 +35,13 @@
 
 2026-12-01 本机盘点已取得已有签名和 profile 的只读证据。现有候选样本与匹配的 profile 均缺 CloudKit 授权，双向读写待提供可用测试件。[盘点与预检命令](02-实现方案.md#首关本机盘点与只读预检2026-12-01)
 
-- [ ] 记录 Store、Developer ID 各自 Bundle ID、签名类型、有效容器和环境；检查最终签名与适用 profile、Direct 重签及 Debug 与分发路径，区分 Development／Production 的结果。[首关取证方法](02-实现方案.md)
+- [x] **Development 双渠道签名** — 两渠道主 App 与 Widget 的实际签名校验通过，Development 签名预检退出 `0` — `scripts/check-cloudkit-signing.py` — 2026-12-02
 
-  2026-12-02 Mac Studio 已安装两份授权使用 `iCloud.com.starcat.app.debug` 的 Debug profile。Store 构建通过临时 xcconfig 为主目标指定新版 profile，随后在依赖资源包签名时报 `errSecInternalComponent`。重新打开钥匙串后，使用同一 Apple Development 身份给临时可执行文件签名仍报相同错误。该构建会话为 `Background`，`SecKeychainGetStatus` 对默认登录钥匙串返回 `0x2`，解锁位为 0。两渠道均未取得最终主 App。Store 和 Direct 的内嵌 profile、最终签名、Direct 重签前后对照及 Development 预检待补。
+  Mac Studio 的首次构建在 `Background` 会话中遇到 `errSecInternalComponent`。改用同用户的临时 Aqua CLI 作业后，签名探针、`make build-appstore` 和修复后的 `make build-direct` 均退出 `0`。本机通过临时 `XCODE_XCCONFIG_FILE` 为主目标选择 `Starcat App Store Debug m4` 或 `Starcat Direct Debug m4`，使用各自的 Debug 缓存；两个 launchd 作业已卸载。
+
+  `com.starcat.app.store.debug` 和 `com.starcat.app.direct.debug` 均以同一团队的 `Apple Development` 签名，签入的 App ID 各自匹配对应 profile。两份内嵌 profile 均可解码，逐字节匹配本机安装的新版，签名证书均在对应 profile 的许可清单内。profile 的服务值为 `*`，两份最终主 App 签名均显式包含 `CloudKit`、`iCloud.com.starcat.app.debug` 和 `Development`。Direct 使用 `--preserve-metadata=entitlements` 后，重签前后全部签入权限及 profile 内容一致。两份 Widget 均通过 `codesign --verify --deep --strict`，未获 CloudKit 权限。Store Widget 有内嵌 profile，Direct Widget 以 `Apple Development` 签名且无内嵌 profile。
+
+  首轮预检退出 `1` 的原始输出见本机 `build/v19907-signing.30nHQb/preflight.txt`。修复后实物预检退出 `0`，两渠道的签名核对记录见本机 `build/v19907-signing.cGmTU4/`。Production 使用 Store 导出包及 Developer ID 最终重签包的签名和 profile 证据，待取得正式分发样本后单独核对。[首关取证方法](02-实现方案.md)
 
 - [ ] 用同一测试 iCloud 账号在同一私有容器执行 Store 写 → Direct 读改 → Store 读回，再做反向新建与读改，核对标记值并清理本次测试记录。记录两个方向各自的成功或错误，签名可读或单端本地测试不能勾选此项。
 

@@ -59,7 +59,7 @@ Sharing API 的本地与远端 `dev/main` 已对齐 `fdf70c1`；经 dong4j 确�
 
 | 分支 | 位置 | 用途 | 当前状态 | 下一步 |
 |---|---|---|---|---|
-| `feature/1.9.9` | 本地 Starcat 根目录 worktree（共享版本分支；配套仓目录见计划） | 从 `dev@33248ea1` 启动 1.9.9：主窗口工作区、Skill 商店、官网与手册更新。 | `开发中`；29 仓均从已核对的各自 `dev` 基线创建并切换；登记和计划仅在本地版本分支交付，未推送。 | 按 [1.9.9 Checklist](docs/4-工程进度/版本迭代/1.9.9-迭代计划.md) 逐项实施，验收后分别合回各自 `dev`。 |
+| `feature/1.9.9` | 本地 Starcat 根目录 worktree 与 `origin/feature/1.9.9`（配套仓目录见计划） | 从 `dev@33248ea1` 启动 1.9.9：主窗口工作区、Skill 商店、官网与手册更新。 | `开发中`；29 仓均从已核对的各自 `dev` 基线创建并切换；主仓版本分支已推送。 | 按 [1.9.9 Checklist](docs/4-工程进度/版本迭代/1.9.9-迭代计划.md) 逐项实施，验收后分别合回各自 `dev`。 |
 | `dong4j/fix-release-tests` | 本地 Orca worktree：`/Users/dong4j/orca/workspaces/Starcat/fix-release-tests` | 基于 `dev@4fc15af0` 修复 1.9.8 发版审计中的 README 指标和 Skill 窗口布局测试。 | `已合并`；测试提交 `3516fad9`、`50ff6fc4` 经 fast-forward 合入本地 `dev`；定向 18 项及全量 4964 项测试通过，1 项 fixture 已知问题。 | 2026-11-29 迁移收口、告警修复与验收登记提交 `3703ed86`、`84fe1f3b`、`b90c1225` rebase 至 `dev@f5761340` 后快进合入并推送。 | 保留分支和 worktree；清理须另行授权。 |
 | `dong4j/x-explore` | 本地分支保留，原 Orca `x-explore` worktree 已不在登记中。 | 从 `dev@de0d5f8f` 开发「探索 → X 项目」，按 [X Checklist](docs/2-产品/需求讨论/X探索入口/任务Checklist.md) 分功能提交。 | `已合并`；2026-11-28 经 `d2aa9e1f` 合入本地 `dev`，116 项定向测试和双渠道构建通过。真实 X 授权与读帖已验收；2026-11-29 dong4j 确认改版界面和译文已验收。 | 2026-11-29 已对齐主工作区三个独立仓的本地 `dev/main`：Discovery `9ec9418`、CLI `50cad83`、Skill `3aed05b`；保留 `.x-explore-recovery-ib1utwo9` 恢复副本，未推送或部署。 |
 | `dong4j/docs-app-wide-performance` | 本地 Orca worktree：`/Users/dong4j/orca/workspaces/Starcat/bonnethead` | 发版前全仓性能审查与审查 Skill；2026-11-22 起 dong4j 授权扩展为承载全仓性能优化专项修复（P0-1 起逐项修复，见 `docs/4-工程进度/全仓性能优化专项/checklist.md`）。 | `已合并`；2026-11-22 先将本地 `dev`（21 个独有提交）合入本分支（合并提交 `e6ef6042`，解决 `SemanticSearchService` 语义排序与 `ActivityView` 任务身份两处冲突，并适配 dev 侧 `snapshotPayload` 压缩 BLOB 新 API，`StarringSubsystemTests` fixture 补提交 `1708b3b6`），在合并树上通过全量 4835 项 / 520 suites 单测（1 个已知 issue）及双渠道 build-only，再快进合回本地 `dev`（未 push）。2026-11-29 dong4j 确认人工性能验收已完成。 | 保留本地分支与 worktree 供验收；如需删除或推送远端，等待 dong4j 单独授权。 |
@@ -131,6 +131,7 @@ worktree 干净且无独有本地数据，以非强制方式删除后端专项 w
 
 | 分支 | 处理结论 | 清理依据 |
 |---|---|---|
+| `prototype/annual-report-210` | 已归档到 `feature/1.9.9` 并删除远端分支。 | 2026-12-01，`b4deb4fe` 合入原始提交 `1bf93729`，保留 [年度报告 HTML 原型](docs/prototypes/Starcat-Wrapped.html)；[Issue #210 交接评论](https://github.com/starcat-app/Starcat/issues/210#issuecomment-7209816273) 已改用归档提交的永久链接。 |
 | `dong4j/review-session-01a20e02` | 已合入本地 `dev`；保留分支及 Orca `gurnard` worktree。 | 2026-11-29 将 `18444f48` 的 X 提及收藏需求、技术方案与外部平台集成决策合入；主仓 `main` 和远端未改动。 |
 | `dong4j/gist-management` | 已合入本地 `dev`，已删除本地分支及 `/Users/dong4j/orca/workspaces/Starcat/gist-management` worktree。 | 2026-11-28，分支头 `d65b4d49` 经 `d450fa81` 合入。确认 Gist 独有提交为 0、worktree 干净后按授权清理。分支上 54 项定向测试通过，合并后代码与测试内容一致。 |
 | `codex/skill-workspace-redesign` | 已合入本地 `dev`，已删除本地分支及 `../Starcat-skill-workspace-redesign` worktree。 | 2026-11-27，改版提交 `987995e9` 随分支头 `9594605e` 合入本地 `dev`。清理前核实专项独有提交为 0，工作区干净。按 dong4j 授权退出专项 Debug，删除 worktree、本地分支及覆盖 91 个旧文件的备份 `622eed50`。上次定向测试的两处窗口最小尺寸断言仍待处理。 |

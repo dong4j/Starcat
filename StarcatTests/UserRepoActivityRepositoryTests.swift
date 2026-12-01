@@ -91,6 +91,29 @@ struct UserRepoActivityRepositoryTests {
         #expect(kinds == ["star", "unstar", "star"])
     }
 
+    @Test("取消星标后时间线与详情使用同一仓库头像；无仓库缓存的历史记录按 owner 回退")
+    func unstarUsesRepositoryAvatar() async throws {
+        let env = try makeEnv()
+        let repo = try await env.seedStarredRepo(id: 7, name: "tool", starredAt: Self.filterTime)
+        try await env.repos.markUnstarred(repoId: repo.id, userID: Self.actor.userID)
+        let detailRepo = try #require(try await env.repos.findById(repo.id))
+        #expect(!detailRepo.isStarred)
+        let avatar = try #require(detailRepo.ownerAvatar)
+        let actor = UserRepoActivityActor(userID: Self.actor.userID, userName: "viewer")
+        for (repoID, fullName, date) in [
+            (repo.id, repo.fullName, "2026-11-17T12:00:00Z"),
+            (99, "archived-owner/old-tool", "2026-11-17T11:00:00Z")
+        ] {
+            try await env.activity.recordUnstar(
+                repoID: repoID, fullName: fullName, htmlURL: "https://github.com/\(fullName)",
+                source: .starcat, actor: actor, occurredAt: date
+            )
+        }
+
+        let page = try await env.activity.fetchPage(filter: .init(eventTypes: [.unstar]), cursor: nil, limit: 10)
+        #expect(page.rows.map(\.repositoryAvatarURL) == [avatar, RepoAvatarURL.from(owner: "archived-owner")])
+    }
+
     @Test("全部时间线 UNION 按时间倒序翻页；未读分段不含账本")
     func unionPageOrdersAndUnreadSkipsLedger() async throws {
         let env = try makeEnv()
@@ -478,7 +501,7 @@ struct UserRepoActivityRepositoryTests {
             id: 1,
             login: "tester",
             name: nil,
-            avatarUrl: nil,
+            avatarUrl: "https://avatars.githubusercontent.com/u/1?v=4",
             publicRepos: nil,
             followers: nil,
             following: nil,

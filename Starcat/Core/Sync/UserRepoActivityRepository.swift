@@ -54,6 +54,16 @@ enum GitHubInboxTimelineRow: Equatable, Identifiable, Sendable {
         }
     }
 
+    /// 仓库操作与详情优先使用同一 owner 头像；没有本地头像的历史记录仍按仓库全名回退。
+    var repositoryAvatarURL: String? {
+        switch self {
+        case .notification(let record, _):
+            GitHubNotificationMapper.repositoryAvatarURL(fromFullName: record.repositoryFullName)
+        case .activity(let item):
+            item.ownerAvatar ?? GitHubNotificationMapper.repositoryAvatarURL(fromFullName: item.record.fullName)
+        }
+    }
+
     /// 给时间线选中条 / 轴点用。空串当没有。
     var language: String? {
         switch self {
@@ -628,6 +638,7 @@ struct GRDBUserRepoActivityRepository: UserRepoActivityRepositoryProtocol, Senda
                     db,
                     sql: """
                         SELECT a.*, r.description AS repo_description, r.owner AS repo_owner,
+                               NULLIF(r.owner_avatar, '') AS repo_owner_avatar,
                                r.language AS repo_language, n.library_state AS repo_library_state
                         FROM user_repo_activity a
                         LEFT JOIN repos r ON r.id = a.repo_id
@@ -645,6 +656,7 @@ struct GRDBUserRepoActivityRepository: UserRepoActivityRepositoryProtocol, Senda
                         record: record,
                         snippet: snippet,
                         ownerLogin: row["repo_owner"],
+                        ownerAvatar: row["repo_owner_avatar"],
                         language: GitHubInboxTimelineRow.normalizedLanguage(row["repo_language"]),
                         libraryState: LibraryState.parse(row["repo_library_state"])
                     )

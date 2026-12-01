@@ -652,6 +652,7 @@ struct GitHubNotificationInboxView: View {
                 headline: GitHubNotificationMapper.eventHeadline(for: record, locale: locale),
                 chip: GitHubNotificationMapper.subjectChip(for: record),
                 fullName: record.repositoryFullName,
+                repositoryAvatarURL: row.repositoryAvatarURL,
                 snippet: GitHubNotificationMapper.listSnippet(record.excerpt),
                 subjectType: record.subjectType,
                 subjectNumber: record.subjectNumber,
@@ -677,6 +678,7 @@ struct GitHubNotificationInboxView: View {
                 ),
                 chip: GitHubNotificationMapper.userRepoActivityChip(kind: item.record.kind),
                 fullName: item.record.fullName,
+                repositoryAvatarURL: row.repositoryAvatarURL,
                 snippet: item.snippet,
                 subjectType: "",
                 subjectNumber: nil,
@@ -711,6 +713,7 @@ private struct GitHubNotificationTimelineDisplay: Equatable {
     let headline: String
     let chip: GitHubNotificationChip
     let fullName: String
+    let repositoryAvatarURL: String?
     let snippet: String?
     let subjectType: String
     let subjectNumber: Int?
@@ -781,6 +784,7 @@ enum GitHubNotificationTimelineLibraryState {
                     record: item.record,
                     snippet: item.snippet,
                     ownerLogin: item.ownerLogin,
+                    ownerAvatar: item.ownerAvatar,
                     language: item.language,
                     libraryState: state
                 )
@@ -1034,9 +1038,7 @@ private struct GitHubNotificationTimelineRow: View {
                 Group {
                     if usesRepositoryAvatar {
                         RemoteAvatar(
-                            urlString: GitHubNotificationMapper.repositoryAvatarURL(
-                                fromFullName: display.fullName
-                            ),
+                            urlString: display.repositoryAvatarURL,
                             size: 24,
                             fallbackSymbol: "shippingbox.fill",
                             showBorder: false
@@ -1064,9 +1066,7 @@ private struct GitHubNotificationTimelineRow: View {
                     HStack(spacing: 6) {
                         if !usesRepositoryAvatar {
                             RemoteAvatar(
-                                urlString: GitHubNotificationMapper.repositoryAvatarURL(
-                                    fromFullName: display.fullName
-                                ),
+                                urlString: display.repositoryAvatarURL,
                                 size: 14,
                                 fallbackSymbol: "shippingbox.fill",
                                 showBorder: false

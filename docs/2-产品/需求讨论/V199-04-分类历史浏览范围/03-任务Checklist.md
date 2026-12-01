@@ -43,6 +43,7 @@
 - [ ] 实测关闭限制可找回范围外的旧条目；未勾选分类与全局搜索保留约定行为。
 - [ ] 用超过两页的夹具验证有限范围不限制条数。让旧页晚于新请求返回、制造追加失败再重试；断言页边界、可见数与最终唯一 ID，不采用已加载数量估算全量。记录同一夹具启用/临时查看/取消后的源记录行数。
 - [ ] 开发获准后通过 `make test TEST_ARGS="-only-testing:StarcatTests/RecommendationHistoryTests -only-testing:StarcatTests/RecommendationHistoryListTests -only-testing:StarcatTests/WeeklyBulkRepositoryTests -only-testing:StarcatTests/ListPaginationPolicyTests -only-testing:StarcatTests/AppSettingsTests"` 跑核心用例。新增候选分类追加对应 suite；涉及服务则以其受控 fixture 验证兼容契约。
+- [x] `starcat.get_public_settings` 只读返回分类历史范围；`set_public_settings` schema 拒绝该字段，保证只有 App 设置可改。
 - [ ] 用配对 CLI/MCP 读取本机偏好；验证只有 App 设置可改。比较设置前后 `starcat.list_weekly` 与全局搜索结果，保证既有默认查询仍覆盖完整集合。
 - [ ] 若获得开发许可，非纯 UI 改动通过 `make build-direct`、`make build-appstore` 核验。Direct 1.9.9 Beta 与 App Store 随 2.0.0 的交付状态分别登记，构建结果不能代替运行或发布结果。
 

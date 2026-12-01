@@ -45,6 +45,31 @@ struct StarcatMCPPublicCapabilityTests {
         #expect(throws: StarcatPublicCapabilityError.self) { try StarcatMCPAccess.requireWrite(settings) }
     }
 
+    @Test("公共设置只读分类历史范围，写入工具不接受该字段")
+    func publicSettingsExposeHistoryScopeReadOnly() throws {
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "test.public.history-scope.\(UUID())")!)
+        settings.exploreHistoryPreference = ExploreHistoryPreference(
+            categories: [.weekly, .recommendations],
+            dateRange: .pastYear
+        )
+        let projection = settings.exploreHistoryPreference.publicSettingsValue
+        #expect(projection.objectValue?["date_range"]?.stringValue == "pastYear")
+        #expect(projection.objectValue?["categories"]?.arrayValue?.compactMap(\.stringValue) == ["recommendations", "weekly"])
+        #expect(projection.objectValue?["active"]?.boolValue == true)
+
+        let readSpec = try #require(StarcatMCPPublicCatalog.specs.first { $0.name == "get_public_settings" })
+        #expect(readSpec.permission == "read")
+        let writeSpec = try #require(StarcatMCPPublicCatalog.localSpecs.first { $0.name == "set_public_settings" })
+        #expect(writeSpec.permission == "write")
+        #expect(writeSpec.properties["explore_history_scope"] == nil)
+        #expect(throws: StarcatMCPError.self) {
+            try StarcatMCPInputValidator.validate(
+                .object(["explore_history_scope": projection]),
+                schema: writeSpec.schema
+            )
+        }
+    }
+
     @Test("Skill 评估仅进入 Direct 的工具目录，读与导出无网络，开始默认预览")
     func skillEvaluationCatalog() throws {
         let names: Set<String> = ["get_skill_evaluation", "export_skill_evaluation", "start_skill_evaluation"]

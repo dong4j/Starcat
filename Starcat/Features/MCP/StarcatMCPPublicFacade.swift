@@ -11,6 +11,17 @@ import Foundation
 import GRDB
 import MCP
 
+extension ExploreHistoryPreference {
+    /// 公共设置只读投影：稳定排序分类，避免 Set 编码顺序影响 CLI/MCP 输出可比性。
+    var publicSettingsValue: Value {
+        .object([
+            "date_range": .string(dateRange.rawValue),
+            "categories": .array(categories.map(\.rawValue).sorted().map(Value.string)),
+            "active": .bool(isActive)
+        ])
+    }
+}
+
 /// 弱持依赖容器避免容器 → MCP facade → 容器成环；任务切号屏障由 AppDependencies 调用。
 @MainActor
 final class StarcatMCPPublicFacade {
@@ -115,6 +126,7 @@ final class StarcatMCPPublicFacade {
                 "read": .bool(true), "write": .bool(app.settings.mcpAllowWrites),
                 "notifications_enabled": .bool(app.settings.notificationsEnabled),
                 "external_search_allow_private_repos": .bool(app.settings.externalSearchAllowPrivateRepos),
+                "explore_history_scope": app.settings.exploreHistoryPreference.publicSettingsValue,
                 "auto_tidy": try StarcatMCPJSON.value(app.settings.autoTidySettings),
                 "secrets_included": .bool(false)
             ])

@@ -469,6 +469,26 @@ struct HomeViewModelPaginationTests {
         #expect(vm.visibleRepoTotalCount == 100)
     }
 
+    @Test("深分页追加后选中详情命中已加载前缀索引")
+    func deepSelectionUsesLoadedRepoIndex() async throws {
+        let (vm, db) = try makeSUT()
+        for i in 1...200 {
+            try await insertRepo(db, id: Int64(i), fullName: "o/r\(i)", starredAt: starredAt(forID: i))
+        }
+        await vm.reloadItems()
+
+        #expect(vm.loadedRepoPosition(for: 48) == 47)
+        #expect(vm.items[vm.loadedRepoPosition(for: 48)!].id == 48)
+        #expect(vm.loadedRepoPosition(for: 100) == nil)
+
+        vm.loadMoreIfNeeded()
+        await vm.awaitPendingListReloadForTesting()
+        #expect(vm.items.count == 88)
+        #expect(vm.loadedRepoPosition(for: 88) == 87)
+        #expect(vm.items[vm.loadedRepoPosition(for: 88)!].id == 88)
+        #expect(vm.loadedRepoPosition(for: 100) == nil)
+    }
+
     @Test("R-07: loadMoreIfNeeded 在 hasMore = false 时幂等不动 currentPage")
     func loadMoreIdempotentWhenNoMore() async throws {
         let (vm, db) = try makeSUT()

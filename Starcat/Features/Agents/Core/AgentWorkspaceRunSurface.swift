@@ -73,6 +73,7 @@ struct AgentWorkspaceRunSurface: View {
     @State private var hasPendingModelCatalogRefresh = false
     @FocusState private var isContextPickerSearchFocused: Bool
     @Bindable var viewModel: AgentWorkspaceViewModel
+    let restoreDraft: () -> AgentComposerDraft?
 
     private var knowledgeConfigurationSnapshot: AgentRuntimeKnowledgeConfigurationSnapshot {
         AgentRuntimeKnowledgeConfigurationSnapshot(settings: dependencies.settings)
@@ -102,6 +103,10 @@ struct AgentWorkspaceRunSurface: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .task {
             viewModel.refreshLocalizedDefinitions(availableAgentDefinitions)
+            guard viewModel.beginWorkspaceConfiguration() else {
+                await viewModel.initializeHistory()
+                return
+            }
             if dependencies.distributionGate.isAvailable(.externalAgentRuntime),
                let generalAgent = availableAgentDefinitions.first(where: { $0.id == "external-general-poc" }) {
                 viewModel.selectAgent(generalAgent)
@@ -113,6 +118,7 @@ struct AgentWorkspaceRunSurface: View {
             ))
             viewModel.configureRunRepository(dependencies.agentRunRepository)
             viewModel.configureRepositoryCatalog(repositoryCatalog)
+            if let draft = restoreDraft() { viewModel.restoreComposerDraft(draft) }
             refreshBuiltinModelOptions()
             normalizeRuntimeSelections()
             configureAgentRuntime()

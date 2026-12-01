@@ -59,19 +59,20 @@ struct AgentWorkspaceView: View {
     @Environment(AppDependencies.self) private var dependencies
     @Environment(\.starcatInterfaceScale) private var interfaceScale
     @Environment(\.locale) private var locale
-    @State private var viewModel = AgentWorkspaceViewModel()
+    let viewModel: AgentWorkspaceViewModel
     @State private var isHistoryExpanded = false
     @Namespace private var agentSelectionSpace
     @Namespace private var historySelectionSpace
     /// 栏宽测量属于持久化缓存而不是渲染状态；引用对象内部变化不能让整棵工作台重新求值。
     @State private var columnWidthPersistence = WorkspaceColumnWidthPersistence(layout: AgentWorkspaceLayoutMetrics.columnLayout)
     @Bindable var chromeState: WorkspaceChromeState
+    let restoreDraft: () -> AgentComposerDraft?
 
     var body: some View {
         WorkspaceColumns(chromeState: chromeState, columnWidths: columnWidthPersistence) {
             agentRail
         } runSurface: {
-            AgentWorkspaceRunSurface(viewModel: viewModel)
+            AgentWorkspaceRunSurface(viewModel: viewModel, restoreDraft: restoreDraft)
         } inspector: {
             artifactInspector
         }

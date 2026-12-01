@@ -34,7 +34,7 @@ struct SkillWorkspaceTests {
         #expect(coordinator.viewModel == nil)
     }
 
-    @Test("Direct 重复打开复用会话和 Scene 身份")
+    @Test("Direct 重复打开复用会话")
     func directReusesWorkspaceSession() throws {
         var factoryCalls = 0
         var sceneIDs: [String] = []
@@ -55,7 +55,7 @@ struct SkillWorkspaceTests {
         #expect(factoryCalls == 1)
         #expect(coordinator.viewModel === firstModel)
         #expect(coordinator.viewModel?.searchText == "swift")
-        #expect(sceneIDs == [SkillWorkspaceSceneCoordinator.sceneID, SkillWorkspaceSceneCoordinator.sceneID])
+        #expect(sceneIDs == ["", ""])
     }
 
     @Test("初始化与渠道查询不会提前创建会话")

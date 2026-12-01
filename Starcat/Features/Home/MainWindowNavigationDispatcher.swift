@@ -99,6 +99,7 @@ final class MainWindowNavigationDispatcher {
         case globalSearch
         case knowledgeRAGWorkspace
         case agentWorkspace
+        case skillWorkspace
         case explore(ExploreMode)
         case dailyRadar(category: String?)
         case resetListPreferences

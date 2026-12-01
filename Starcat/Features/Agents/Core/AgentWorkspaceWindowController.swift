@@ -47,6 +47,8 @@ enum AgentWorkspaceWindowController {
 struct AgentWorkspaceSceneRoot: View {
 
     let dependencies: AppDependencies
+    let viewModel: AgentWorkspaceViewModel
+    let restoreDraft: () -> AgentComposerDraft?
 
     @State private var chromeState = WorkspaceChromeState()
     @State private var windowReference = WorkspaceSceneWindowReference()
@@ -60,7 +62,7 @@ struct AgentWorkspaceSceneRoot: View {
     }
 
     var body: some View {
-        AgentWorkspaceView(chromeState: chromeState)
+        AgentWorkspaceView(viewModel: viewModel, chromeState: chromeState, restoreDraft: restoreDraft)
             .appHostEnvironment(dependencies)
             // Window Scene 声明的标题按系统 bundle 语言解析，不跟随 App 内语言设置；
             // 用 navigationTitle 在 SwiftUI 更新周期里按 LocaleStore 选择重新解析。

@@ -13,6 +13,16 @@ import Foundation
 import Observation
 import UniformTypeIdentifiers
 
+/// 窗口关闭后可恢复的 Composer 输入。历史运行或审批由现有运行仓储保存。
+struct AgentComposerDraft: Codable {
+    let selectedAgentID: String
+    let prompts: [String: String]
+    let selectedRepos: [AIComposerRepoReference]
+    let attachments: [AgentPromptAttachment]
+    let explicitRepoMode: AIComposerExplicitRepoMode
+    let webSearchEnabled: Bool
+}
+
 @MainActor
 @Observable
 final class AgentWorkspaceViewModel {
@@ -34,6 +44,7 @@ final class AgentWorkspaceViewModel {
     /// 否则实时运行期间只能看到空的“下一次输入”，历史记录与实时记录也会表现不一致。
     private(set) var currentRunContext: AgentRunContext?
     private var hasInitializedHistory = false
+    private var hasConfiguredWorkspace = false
     private var draftsByAgentID: [String: String] = [:]
     private var hasLoadedRepositoryCatalog = false
     private var isRepositoryCatalogLoading = false
@@ -368,6 +379,57 @@ final class AgentWorkspaceViewModel {
         availableModels.first(where: { $0.id == selectedModelID })?.name ?? "—"
     }
 
+    func composerDraft() -> AgentComposerDraft {
+        var prompts = draftsByAgentID
+        prompts[selectedAgentID] = prompt
+        return AgentComposerDraft(
+            selectedAgentID: selectedAgentID,
+            prompts: prompts.filter { !$0.value.isEmpty },
+            selectedRepos: selectedRepoContexts,
+            attachments: attachments,
+            explicitRepoMode: explicitRepoMode,
+            webSearchEnabled: webSearchEnabled
+        )
+    }
+
+    /// 只在分面首次装配时调用，定义和默认 Agent 已就绪后再恢复旧选择。
+    func restoreComposerDraft(_ draft: AgentComposerDraft) {
+        guard !isRunning else { return }
+        if let agent = agents.first(where: { $0.id == draft.selectedAgentID && $0.isEnabled }) {
+            selectAgent(agent)
+        }
+        draftsByAgentID = draft.prompts
+        prompt = draftsByAgentID[selectedAgentID] ?? ""
+        if selectedAgentID == draft.selectedAgentID {
+            selectedRepoContexts = Array(draft.selectedRepos.prefix(selectedAgent?.workflow.maximumSelectedRepositories ?? 0))
+            attachments = draft.attachments
+            explicitRepoMode = draft.explicitRepoMode
+            webSearchEnabled = draft.webSearchEnabled
+        }
+        handlePromptChanged()
+    }
+
+    func beginWorkspaceConfiguration() -> Bool {
+        guard !hasConfiguredWorkspace else { return false }
+        hasConfiguredWorkspace = true
+        return true
+    }
+
+    /// 已建立 run 时先发停止命令并让事件流收尾；早期上下文准备则直接取消。
+    func endWorkspaceSession() -> Task<Void, Never>? {
+        mentionTask?.cancel()
+        historySelectionGeneration += 1
+        guard let task = runTask else { return nil }
+        runTask = nil
+        let runtime = runtime
+        let runID = isRunning ? activeRunID : nil
+        if runID == nil { task.cancel() }
+        return Task {
+            if let runID { await runtime.send(.cancel(runID: runID)) }
+            await task.value
+        }
+    }
+
     func selectAgent(_ agent: AgentDefinition) {
         guard !isRunning, agent.id != selectedAgentID else { return }
         historySelectionGeneration += 1
@@ -628,6 +690,7 @@ final class AgentWorkspaceViewModel {
                 definition: selectedAgent,
                 input: input
             )
+            guard !Task.isCancelled else { return }
             await MainActor.run {
                 self?.currentRunContext = context
             }

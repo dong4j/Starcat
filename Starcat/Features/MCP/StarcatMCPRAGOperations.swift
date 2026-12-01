@@ -13,6 +13,7 @@ extension AppDependencies {
     /// 复用已打开工作台以保留取消、标题和草稿生命周期；无窗口时创建仅执行业务的实例。
     func publicRAGWorkspace() -> KnowledgeRAGWorkspaceViewModel {
         if let activeKnowledgeRAGWorkspace { return activeKnowledgeRAGWorkspace }
+        loadWorkspaceRAGDrafts()
         let home = HomeViewModel(
             repository: repoRepository, tagRepository: tagRepository, repoTagRepository: repoTagRepository,
             repoNoteRepository: repoNoteRepository, repoHealthRepository: repoHealthRepository,

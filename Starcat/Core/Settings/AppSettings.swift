@@ -95,7 +95,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 ///
 /// 设计：把"字段 + 方向"合并成枚举 case，UI 用单层 Picker 就能列全，无需嵌套 Menu。
 /// 默认 `.starredAtDesc` — 最近 star 的在最前，与之前隐式行为一致。
-enum RepoSortOption: String, CaseIterable, Identifiable {
+enum RepoSortOption: String, CaseIterable, Identifiable, Codable {
     /// 最近 Star 在前（All Stars / 星标列表默认）。
     case starredAtDesc
     /// 最早 star 在前。

@@ -14,6 +14,7 @@ private enum SkillWorkspacePage { case library, comparison, scan, market }
 /// 两条原生分隔条用于导航、目录与阅读区，复用 Starcat 的窗口与栏宽偏好。
 struct SkillWorkspaceView: View {
     @Environment(\.starcatReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @Bindable var viewModel: SkillWorkspaceViewModel
     @Bindable var chromeState: WorkspaceChromeState
     @State private var columnWidths: WorkspaceColumnWidthPersistence
@@ -137,6 +138,10 @@ struct SkillWorkspaceView: View {
                 page = .library
                 chromeState.isRightColumnPresented = true
             }
+        }
+        .onAppear { viewModel.startLibrary() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { viewModel.refreshLibrary() }
         }
         .onDisappear {
             columnWidths.persistLastMeasuredWidths()

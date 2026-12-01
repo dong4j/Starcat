@@ -19,6 +19,7 @@ import SwiftUI
 struct MainWindowContentOverlay<Overlay: View>: NSViewRepresentable {
     let isPresented: Bool
     let reduceMotion: Bool
+    var isCovered = false
     @ViewBuilder var content: () -> Overlay
 
     func makeCoordinator() -> Coordinator {
@@ -43,7 +44,8 @@ struct MainWindowContentOverlay<Overlay: View>: NSViewRepresentable {
                 environment: context.environment,
                 content: content
             ),
-            isPresented: isPresented
+            isPresented: isPresented && !isCovered,
+            isCovered: isCovered
         )
         // SwiftUI 先更新 representable、后完成分栏布局；下一轮再读取实际坐标，
         // 避免侧栏拖动时使用上一帧的 origin。这里不回写 State，不触发布局循环。
@@ -64,7 +66,12 @@ struct MainWindowContentOverlay<Overlay: View>: NSViewRepresentable {
         private var hostingView: MainContentHostingView<MainWindowContentOverlayBody<Overlay>>?
 
         /// 跨宿主完整传递环境（含依赖、语言、字号和主题），但不重新创建已打开的工作区。
-        func update(from probe: ProbeView, rootView: MainWindowContentOverlayBody<Overlay>, isPresented: Bool) {
+        func update(
+            from probe: ProbeView,
+            rootView: MainWindowContentOverlayBody<Overlay>,
+            isPresented: Bool,
+            isCovered: Bool
+        ) {
             if let hostingView {
                 hostingView.rootView = rootView
             } else {
@@ -76,6 +83,7 @@ struct MainWindowContentOverlay<Overlay: View>: NSViewRepresentable {
             }
             hostingView?.interceptsEvents = isPresented
             hostingView?.setAccessibilityHidden(!isPresented)
+            hostingView?.isHidden = isCovered
             attach(from: probe)
         }
 

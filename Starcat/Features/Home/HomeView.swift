@@ -59,6 +59,7 @@ struct HomeView: View {
     @Environment(AppDependencies.self) private var dependencies
     /// 主窗口向菜单和 Settings Scene 发布当前可执行的快捷键动作。
     @Environment(StarcatCommandRouter.self) private var commandRouter
+    @Environment(MainWindowWorkspaceSession.self) private var mainWorkspaceSession
 
     /// HOM-47：Release 时间线 sheet 显示状态。
     @State private var showReleaseTimeline: Bool = false
@@ -342,6 +343,15 @@ struct HomeView: View {
 
     var body: some View {
         navigationWithLifecycle
+            .overlay {
+                MainWindowWorkspaceView(
+                    session: mainWorkspaceSession,
+                    dependencies: dependencies,
+                    onSelect: { openMainWorkspace($0) },
+                    onClose: collapseMainWorkspace
+                )
+                .allowsHitTesting(mainWorkspaceSession.isPresented)
+            }
             .modifier(DailyRecommendationHost(
                 isPresented: $showsDailyRecommendations,
                 preparationMessage: $dailyRecommendationPreparationMessage
@@ -349,6 +359,10 @@ struct HomeView: View {
             .background {
                 WorkspaceSceneWindowReader(reference: mainWindowReference, minimumContentSize: nil)
                     .frame(width: 0, height: 0)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notice in
+                guard let window = notice.object as? NSWindow, window === mainWindowReference.window else { return }
+                mainWorkspaceSession.close(dependencies: dependencies)
             }
     }
 
@@ -378,7 +392,7 @@ struct HomeView: View {
             }
         }
         .overlayPreferenceValue(GettingStartedAnchorPreferenceKey.self) { anchors in
-            if !isContentWorkspacePresented {
+            if !isContentWorkspacePresented && !mainWorkspaceSession.isPresented {
                 gettingStartedOverlay(anchors: anchors)
             }
         }
@@ -441,8 +455,9 @@ struct HomeView: View {
     /// 不改整窗 chrome / safe area，也不使用固定侧栏宽度或 toolbar 高度。
     private var navigationWithContentWorkspace: AnyView {
         AnyView(baseNavigation
-            .disabled(isGraphOverlayPresented)
-            .accessibilityHidden(isGraphOverlayPresented)
+            .disabled(isGraphOverlayPresented || mainWorkspaceSession.isPresented)
+            .allowsHitTesting(!mainWorkspaceSession.isPresented)
+            .accessibilityHidden(isGraphOverlayPresented || mainWorkspaceSession.isPresented)
             .background {
                 FollowGraphWindowOverlay(isPresented: showsFollowGraph, onEscape: {
                     if !followGraphModel.search.isEmpty { followGraphModel.search = "" }
@@ -485,7 +500,8 @@ struct HomeView: View {
                         let bounds = proxy[content].union(proxy[detail])
                         MainWindowContentOverlay(
                             isPresented: isContentWorkspacePresented,
-                            reduceMotion: reduceMotion
+                            reduceMotion: reduceMotion,
+                            isCovered: mainWorkspaceSession.isPresented
                         ) {
                             contentWorkspace
                         }
@@ -766,6 +782,36 @@ struct HomeView: View {
         navigationWithResetPresentation
     }
 
+    /// 主菜单、状态栏及页面入口共用门禁；旧窗仍有焦点时也将动作落到主窗。
+    private func openMainWorkspace(_ pane: MainWindowWorkspacePane) {
+        guard mainWorkspaceSession.open(
+            pane, dependencies: dependencies, homeViewModel: viewModel,
+            window: mainWindowReference.window
+        ) else { return }
+        searchCenterViewModel.dismiss()
+        showsFollowGraph = false
+        showsTagGraph = false
+        showsStarHistory = false
+        if pane == .rag { gettingStartedStore.markCompleted(.useRAGWorkspace) }
+    }
+
+    private func collapseMainWorkspace() {
+        mainWorkspaceSession.collapse(in: mainWindowReference.window)
+    }
+
+    private func openMainWorkspaceSuccessfully() -> Bool {
+        guard mainWorkspaceSession.open(
+            .rag, dependencies: dependencies, homeViewModel: viewModel,
+            window: mainWindowReference.window
+        ) else { return false }
+        searchCenterViewModel.dismiss()
+        showsFollowGraph = false
+        showsTagGraph = false
+        showsStarHistory = false
+        gettingStartedStore.markCompleted(.useRAGWorkspace)
+        return true
+    }
+
     private var navigationWithStartupLifecycle: AnyView {
         AnyView(navigationWithSheets
         // HOM-47：登录后启动后台 Release 轮询；登出时停。
@@ -955,6 +1001,9 @@ struct HomeView: View {
             registerMainWindowCommandActions()
         }
         .onChange(of: dependencies.mainWindowNavigationDispatcher.pendingRequest) { _, _ in
+            consumePendingMainWindowNavigation()
+        }
+        .onChange(of: dependencies.databaseScopeRevision) { _, _ in
             consumePendingMainWindowNavigation()
         }
         .onChange(of: mainWindowReference.window != nil) { _, _ in
@@ -1416,12 +1465,9 @@ struct HomeView: View {
     }
 
     private func openKnowledgeRAGWorkspaceForGettingStarted() {
-        searchCenterViewModel.dismiss()
-        NotificationCenter.default.post(name: .gettingStartedDidOpenRAGWorkspace, object: nil)
-        KnowledgeRAGWorkspaceWindowController.show(
-            dependencies: dependencies,
-            homeViewModel: viewModel
-        )
+        if openMainWorkspaceSuccessfully() {
+            NotificationCenter.default.post(name: .gettingStartedDidOpenRAGWorkspace, object: nil)
+        }
     }
 
     private func openRepoHomepageForGettingStarted() {
@@ -1997,12 +2043,13 @@ struct HomeView: View {
             }
 
         case .knowledgeRAGWorkspace:
-            openKnowledgeRAGWorkspaceForGettingStarted()
+            openMainWorkspace(.rag)
 
         case .agentWorkspace:
-            if dependencies.distributionGate.isAvailable(.externalAgentRuntime) {
-                AgentWorkspaceWindowController.show(dependencies: dependencies)
-            }
+            openMainWorkspace(.agent)
+
+        case .skillWorkspace:
+            openMainWorkspace(.skills)
 
         case .explore(let mode):
             selectSidebarRootPage(.trending)

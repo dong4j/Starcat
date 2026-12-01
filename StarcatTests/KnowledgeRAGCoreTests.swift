@@ -13,6 +13,36 @@ import Testing
 
 @Suite("Knowledge RAG Core")
 struct KnowledgeRAGCoreTests {
+    @Test("工作区草稿文件跟随账号路径，并可在新工作区恢复原会话")
+    func workspaceDraftIsScopedToDatabasePath() throws {
+        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let firstFile = MainWindowWorkspaceDraftFile.rag.url(
+            databasePath: temporary.appendingPathComponent("users/42/starcat.sqlite").path
+        )
+        let secondFile = MainWindowWorkspaceDraftFile.rag.url(
+            databasePath: temporary.appendingPathComponent("users/81/starcat.sqlite").path
+        )
+        let conversationID = UUID()
+        let draft = RAGComposerDraftSnapshot(
+            draftQuestion: "未发送的问题",
+            attachments: [.init(
+                id: UUID(), filename: "context.txt", contentType: "text/plain", sizeInBytes: 10,
+                localURL: temporary.appendingPathComponent("context.txt"), handling: .textContext
+            )],
+            explicitRepoMode: .prefer
+        )
+        var store = RAGComposerDraftStore()
+        store.save(draft, for: conversationID)
+        store.lastConversationID = conversationID
+        MainWindowWorkspaceDraftFile.save(store, to: firstFile)
+        let restored = try #require(MainWindowWorkspaceDraftFile.load(RAGComposerDraftStore.self, from: firstFile))
+        #expect(restored.lastConversationID == conversationID)
+        #expect(restored.draft(for: conversationID) == draft)
+        #expect(MainWindowWorkspaceDraftFile.load(RAGComposerDraftStore.self, from: secondFile) == nil)
+        #expect(MainWindowWorkspaceDraftFile.rag.url(databasePath: nil) == nil)
+    }
+
     @Test("索引状态读模型统一空态、覆盖率与问题计数")
     func indexStatusProjectionMapsCoverage() {
         #expect(RAGIndexStatusProjection.empty.isKnowledgeBaseEmpty)

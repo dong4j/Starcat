@@ -43,8 +43,7 @@
 //  关键约束：
 //  - `Canvas` 在 List/ScrollView 中要给定 `frame(height:)` 否则尺寸坍缩。
 //  - 不要加 `drawingGroup()`：Canvas 本身是 immediate 模式，再叠 MTL renderer 反而拖慢。
-//  - `TimelineView(.animation)` 在 window 不在前台时自动暂停，但 macOS Sheet 不会让
-//    宿主窗口退出前台；Sheet 展示期间必须由宿主注入暂停状态，避免后台 Canvas 抢占转场预算。
+//  - 草坪由后台任务驱动，不会因 AppKit 窗口失焦自动停表；不可见和 Sheet 暂停由宿主传入。
 //
 
 import AppKit
@@ -249,7 +248,14 @@ struct ContributionGraphView: View {
             transitionToSelectedStyle()
         }
         .onChange(of: isInspecting) { _, _ in rebuildAnimator() }
-        .onChange(of: continuousAnimationsPaused) { _, _ in rebuildAnimator() }
+        .onChange(of: continuousAnimationsPaused) { _, paused in
+            if paused && isStyleFadingOut {
+                // 淡出期间暂不重建画面，但不可见时不能等转场结束才停后台任务。
+                renderService.stop()
+            } else {
+                rebuildAnimator()
+            }
+        }
         .onChange(of: renderService.readyRevision) { _, _ in
             guard isAwaitingStyleFrame, !isStyleFadingOut else { return }
             isAwaitingStyleFrame = false

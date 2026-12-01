@@ -248,6 +248,9 @@ final class HomeViewModel {
     /// 数据库 OFFSET 和内存切片使用同一中栏页大小。
     static let pageSize = ListPaginationPolicy.repoCardPageSize
 
+    /// 中栏首屏专用数量；页大小继续保留 20，用于兼容既有页码/定位语义。
+    static let initialPageSize = ListPaginationPolicy.repoCardInitialCount
+
     /// Manage 普通分类的数据库分页模式。
     ///
     /// 旧路径会保留 `rawItems -> filteredSorted -> items` 的全量数组派生；这对智能集合/
@@ -3490,17 +3493,32 @@ final class HomeViewModel {
         let queryLimit: Int
         let queryOffset: Int
         if isAppend {
-            requestedLimit = Self.pageSize
-            queryLimit = Self.pageSize + 1
+            // OFFSET 已经是上一批的真实边界；新批大小只依据当前已加载行数决定。
+            // 这样浅层保持 40 行跟手，深层切换到 120 行，减少主线程发布次数。
+            requestedLimit = ListPaginationPolicy.repoCardAppendCount(
+                afterLoadedCount: databasePageOffset
+            )
+            queryLimit = requestedLimit + 1
             queryOffset = databasePageOffset
         } else {
             switch reason {
             case .refreshPreservingPage:
-                requestedLimit = max(pageWindows[listQuery], items.count)
+                requestedLimit = max(
+                    ListPaginationPolicy.repoCardInitialCount,
+                    pageWindows[listQuery],
+                    items.count
+                )
             case .jump(let targetCount):
-                requestedLimit = max(pageWindows[listQuery], targetCount)
+                requestedLimit = max(
+                    ListPaginationPolicy.repoCardInitialCount,
+                    pageWindows[listQuery],
+                    targetCount
+                )
             case .reset, .append:
-                requestedLimit = pageWindows[listQuery]
+                requestedLimit = max(
+                    ListPaginationPolicy.repoCardInitialCount,
+                    pageWindows[listQuery]
+                )
             }
             queryLimit = requestedLimit + 1
             queryOffset = 0
@@ -3625,7 +3643,9 @@ final class HomeViewModel {
                         let newRows = pageRows.filter { self.databasePageIDs.insert($0.id).inserted }
                         self.databasePageOffset += pageRows.count
                         self.items.append(contentsOf: newRows)
-                        self.pageWindows.remember(queryOffset + requestedLimit, for: requestedListQuery)
+                        // 记录真实加载边界，而不是“计划请求的数量”。尾批不足 40/120 时，
+                        // 后台刷新只能恢复实际已读前缀，否则数据增长后会意外多发布几十行。
+                        self.pageWindows.remember(queryOffset + pageRows.count, for: requestedListQuery)
                         self.rawItems = self.items
                         self.filteredSorted = self.items
                         self.visibleRepoTotalCount = queryTotalCount
@@ -4376,7 +4396,11 @@ final class HomeViewModel {
             }
             reloadCoordinator.installActionTask(task, generation: actionGeneration)
         } else {
-            currentPage += 1
+            // 内存路径与 DB 路径使用同一增长曲线。40/120 都是旧页大小 20 的整数倍，
+            // 因此 currentPage 仍表达“20 行页数”，既有排序/定位逻辑不需要重写。
+            currentPage += ListPaginationPolicy.repoCardAppendCount(
+                afterLoadedCount: items.count
+            ) / Self.pageSize
             pageWindows.remember(currentPage * Self.pageSize, for: listQuery)
             sliceToCurrentPage(reason: .append)
         }

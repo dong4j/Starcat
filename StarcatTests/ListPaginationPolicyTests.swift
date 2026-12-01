@@ -26,6 +26,32 @@ struct ListPaginationPolicyTests {
         ))
     }
 
+    @Test("中栏首屏 48 行，浅层小步追加、深层大步追加")
+    func repoCardUsesProgressiveAppendSize() {
+        #expect(ListPaginationPolicy.repoCardInitialCount == 48)
+        #expect(ListPaginationPolicy.repoCardAppendCount(afterLoadedCount: 47) == 40)
+        #expect(ListPaginationPolicy.repoCardAppendCount(afterLoadedCount: 48) == 40)
+        #expect(ListPaginationPolicy.repoCardAppendCount(afterLoadedCount: 128) == 40)
+        #expect(ListPaginationPolicy.repoCardAppendCount(afterLoadedCount: 168) == 120)
+        #expect(ListPaginationPolicy.repoCardAppendCount(afterLoadedCount: 2_000) == 120)
+    }
+
+    @Test("中栏剩余 35 行时预取，过滤窗口补齐到同一阈值")
+    func repoCardUsesLargeViewportPrefetchDistance() {
+        #expect(ListPaginationPolicy.shouldPrefetchRepoCard(
+            appearingIndex: 132, itemCount: 168, hasMore: true
+        ))
+        #expect(!ListPaginationPolicy.shouldPrefetchRepoCard(
+            appearingIndex: 131, itemCount: 168, hasMore: true
+        ))
+        #expect(ListPaginationPolicy.shouldFillRepoCardVisibleWindow(
+            visibleItemCount: 34, hasMore: true
+        ))
+        #expect(!ListPaginationPolicy.shouldFillRepoCardVisibleWindow(
+            visibleItemCount: 35, hasMore: true
+        ))
+    }
+
     @Test("可滚动的首批停在顶部时不追加，筛选补页保留预算")
     func prefetchRequiresScrollOrAFullUnscrollableWindow() {
         #expect(!ListPaginationPolicy.canPrefetchFromViewport(
@@ -35,7 +61,7 @@ struct ListPaginationPolicyTests {
             offsetFromTop: 20, documentHeight: 1_400, viewportHeight: 1_000, visibleItemCount: 20
         ))
         #expect(ListPaginationPolicy.canPrefetchFromViewport(
-            offsetFromTop: 0, documentHeight: 1_400, viewportHeight: 1_500, visibleItemCount: 20
+            offsetFromTop: 0, documentHeight: 1_400, viewportHeight: 1_500, visibleItemCount: 48
         ))
         #expect(!ListPaginationPolicy.canPrefetchFromViewport(
             offsetFromTop: 0, documentHeight: 280, viewportHeight: 1_000, visibleItemCount: 3
@@ -46,19 +72,20 @@ struct ListPaginationPolicyTests {
     @MainActor
     func claimsOneRequestPerPage() {
         let gate = RepoCardPaginationGate()
-        let first = RepoCardPaginationPage(identity: "query", visibleItemCount: 20, loadedItemCount: 20, hasMore: true)
+        let first = RepoCardPaginationPage(identity: "query", visibleItemCount: 168, loadedItemCount: 168, hasMore: true)
         let second = RepoCardPaginationPage(identity: "query", visibleItemCount: 40, loadedItemCount: 40, hasMore: true)
         gate.update(first, isLoading: false)
-        #expect(!gate.claim(first, appearingIndex: 8))
-        #expect(gate.claim(first, appearingIndex: 9))
-        #expect(!gate.claim(first, appearingIndex: 19))
+        #expect(!gate.claim(first, appearingIndex: 131))
+        #expect(gate.claim(first, appearingIndex: 132))
+        #expect(!gate.claim(first, appearingIndex: 167))
 
         gate.update(second, isLoading: true)
         #expect(!gate.claim(second, appearingIndex: 39))
         gate.update(second, isLoading: false)
-        #expect(!gate.claim(first, appearingIndex: 19))
-        #expect(!gate.claim(second, appearingIndex: 19))
-        #expect(gate.claim(second, appearingIndex: 39))
+        #expect(!gate.claim(first, appearingIndex: 39))
+        #expect(!gate.claim(second, appearingIndex: 3))
+        #expect(gate.claim(second, appearingIndex: 4))
+        #expect(!gate.claim(second, appearingIndex: 39))
     }
 
     @Test("过滤补页消费同一页，失败后忙闲切换不会自动重试")
@@ -83,12 +110,14 @@ struct ListPaginationPolicyTests {
     @MainActor
     func retriesFailedPageAndAdvancesCursor() {
         let gate = RepoCardPaginationGate()
+        // RepoCardPaginationGate 已切换为中栏 35 行窗口；通用列表的失败重试语义
+        // 仍由同名页快照承载，这里按仓库卡片边界验证。
         let page = RepoCardPaginationPage(
-            identity: "weekly", visibleItemCount: 20, loadedItemCount: 20, hasMore: true, position: 1
+            identity: "weekly", visibleItemCount: 48, loadedItemCount: 48, hasMore: true, position: 1
         )
         gate.update(page, isLoading: false)
-        #expect(gate.claim(page, appearingIndex: 19))
-        #expect(!gate.claim(page, appearingIndex: 19))
+        #expect(gate.claim(page, appearingIndex: 47))
+        #expect(!gate.claim(page, appearingIndex: 47))
         #expect(gate.claimRetry(page))
         #expect(!gate.claimRetry(page))
         gate.finishRetry(page)
@@ -98,7 +127,7 @@ struct ListPaginationPolicyTests {
         gate.update(next, isLoading: false)
         gate.finishRetry(page)
         #expect(!gate.claimRetry(page))
-        #expect(gate.claim(next, appearingIndex: 19))
+        #expect(gate.claim(next, appearingIndex: 47))
     }
 
     @Test("同查询留住卡片偏移，行消失时沿用幸存邻项原位置")

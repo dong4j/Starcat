@@ -344,7 +344,7 @@ struct UnifiedRepoRow: View {
     @ViewBuilder
     private var avatarWithKindBadge: some View {
         ZStack(alignment: .bottomTrailing) {
-            RemoteAvatar(urlString: RepoAvatarURL.from(owner: card.owner), size: 40)
+            RemoteAvatar(urlString: card.avatarURL?.absoluteString ?? RepoAvatarURL.from(owner: card.owner), size: 40)
             if case .activityKind(let category) = card.badge {
                 // 角标只在「全部分类」有辨识价值；尺寸刻意压到头像 ~1/4，避免抢 owner 头像。
                 // Lucide 资产在 8pt 级别笔画易糊，画布放大约一档做光学补偿。

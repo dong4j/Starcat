@@ -866,7 +866,11 @@ private struct ActivityRowView: View {
         } else if item.kind == .announcement, let announcement = item.announcement {
             announcementIcon(source: announcement.source, size: size)
         } else if let repo = item.repo {
-            RemoteAvatar(urlString: RepoAvatarURL.from(owner: repo.owner), size: size, showBorder: size > 24)
+            RemoteAvatar(
+                urlString: repo.ownerAvatar ?? RepoAvatarURL.from(owner: repo.owner),
+                size: size,
+                showBorder: size > 24
+            )
         } else {
             ZStack {
                 Circle()

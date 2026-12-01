@@ -307,7 +307,9 @@ extension Repo {
             fullName: self.fullName,
             owner: self.owner,
             repo: self.name,
-            avatarURL: nil,                  // Repo 表暂未存 avatar；UI 层可由 owner login 拼
+            // v8 已回填 owner_avatar；优先复用 GitHub CDN 原地址，Kingfisher 仍按显示
+            // 尺寸改写查询参数并复用既有内存 / 磁盘缓存。owner.png 只留给旧数据兜底。
+            avatarURL: self.ownerAvatar.flatMap(URL.init(string:)),
             description: self.description,
             language: self.language,
             starsCount: self.starsCount,

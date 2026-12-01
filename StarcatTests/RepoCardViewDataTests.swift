@@ -72,6 +72,17 @@ struct RepoCardViewDataTests {
         }
     }
 
+    @Test("Repo.asCardData(): 优先携带已入库 owner_avatar CDN 地址")
+    func repoToCardDataUsesStoredOwnerAvatar() {
+        let card = sampleRepo(
+            id: 2,
+            isStarred: true,
+            ownerAvatar: "https://avatars.githubusercontent.com/u/42"
+        ).asCardData()
+
+        #expect(card.avatarURL?.absoluteString == "https://avatars.githubusercontent.com/u/42")
+    }
+
     // MARK: - 2. DTO → CardData，isStarred 来自 registry
 
     @Test("DTO.asCardData(registry:): registry 命中 → isStarred = true")
@@ -357,7 +368,11 @@ struct RepoCardViewDataTests {
 
     // MARK: - Helpers
 
-    private func sampleRepo(id: Int64, isStarred: Bool) -> Repo {
+    private func sampleRepo(
+        id: Int64,
+        isStarred: Bool,
+        ownerAvatar: String? = nil
+    ) -> Repo {
         Repo(
             id: id, owner: "alice", name: "foo", fullName: "alice/foo",
             description: nil, language: nil,
@@ -367,7 +382,8 @@ struct RepoCardViewDataTests {
             isPrivate: false, isFork: false, isArchived: false,
             isStarred: isStarred,
             pushedAt: nil, createdAt: nil, updatedAt: nil,
-            starredAt: nil, cachedAt: nil
+            starredAt: nil, cachedAt: nil,
+            ownerAvatar: ownerAvatar
         )
     }
 }

@@ -11,10 +11,21 @@ import AppKit
 import SwiftUI
 
 struct GitHubNotificationInboxView: View {
-    private enum ContentPhase: Equatable {
+    enum ContentPhase: Equatable {
         case readingLocalPage
         case skeleton
         case ready
+
+        init(hasReadLocalPage: Bool, hasRows: Bool, isLoading: Bool) {
+            guard hasReadLocalPage else {
+                self = .readingLocalPage
+                return
+            }
+            self = !hasRows && isLoading ? .skeleton : .ready
+        }
+
+        /// 首批读库时也占用占位层，但不画骨架；这样命中缓存同样会触发内容淡入。
+        var showsPlaceholder: Bool { self != .ready }
     }
 
     @Namespace private var selectionSpace
@@ -47,11 +58,11 @@ struct GitHubNotificationInboxView: View {
     }
 
     private var contentPhase: ContentPhase {
-        guard hasReadLocalFirstPage else { return .readingLocalPage }
-        if rows.isEmpty && (!hasFinishedInitialLoad || isLoadingPage || inbox.isSyncing) {
-            return .skeleton
-        }
-        return .ready
+        ContentPhase(
+            hasReadLocalPage: hasReadLocalFirstPage,
+            hasRows: !rows.isEmpty,
+            isLoading: !hasFinishedInitialLoad || isLoadingPage || inbox.isSyncing
+        )
     }
 
     /// 首次页面仍在加载时提交搜索，待行数或游标状态变化后需要自动重试补页。
@@ -64,13 +75,13 @@ struct GitHubNotificationInboxView: View {
         VStack(spacing: 0) {
             toolbar
             Divider()
-            MiddleListPresentation(
-                showsSkeleton: phase == .skeleton
-            ) {
-                ListLoadingSkeleton(rowHeight: 76, showsSectionHeader: true)
-                    .padding(.horizontal, 12)
+            MiddleListPresentation(showsSkeleton: phase.showsPlaceholder) {
+                if phase == .skeleton {
+                    ListLoadingSkeleton(rowHeight: 76, showsSectionHeader: true)
+                        .padding(.horizontal, 12)
+                }
             } content: {
-                content(for: phase)
+                content
             }
         }
         .task {
@@ -254,15 +265,10 @@ struct GitHubNotificationInboxView: View {
     }
 
     @ViewBuilder
-    private func content(for phase: ContentPhase) -> some View {
+    private var content: some View {
         // 同一次列表更新只计算一次搜索快照。懒加载行不能为分页数量再次扫描整张时间线。
         let visibleRows = visibleRows
-        if phase == .readingLocalPage {
-            Color.clear
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        } else if rows.isEmpty {
+        if rows.isEmpty {
             if inbox.missingScope {
                 missingScopeEmpty
             } else if filter.isActive {

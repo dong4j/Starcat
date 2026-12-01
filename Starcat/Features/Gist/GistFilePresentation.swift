@@ -109,3 +109,17 @@ enum GistFileSyntax {
         byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
     }
 }
+
+extension GistWorkspace {
+    /// 右侧 Hero、中栏顶部和侧栏头像区共用同一份 Gist 选中色。
+    /// 详情未加载完成时先沿用列表快照，避免切换条目时短暂退回系统蓝。
+    var heroAccent: Color? {
+        guard let hero = heroDocument else { return nil }
+        let fileName = selectedFileName ?? hero.fileNames.first ?? ""
+        return GistFileIcon.accent(
+            fileName: fileName,
+            language: hero.files[fileName]?.language,
+            fallback: .accentColor
+        )
+    }
+}

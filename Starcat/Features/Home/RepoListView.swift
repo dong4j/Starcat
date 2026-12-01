@@ -943,6 +943,10 @@ struct RepoListView: View {
     /// Explore weekly 走 `WeeklySelectionService` 真源。
     private var listColumnTintColor: Color {
         if selectedPage == .insights { return .accentColor }
+        if selectedPage == .activity, selectedActivityCategory == .gist {
+            // Gist 的强调色来自当前文件，不走 Repo/ActivityItem 的语言字段。
+            return dependencies.gistWorkspace.heroAccent ?? .accentColor
+        }
         if selectedPage == .trending, selectedExploreMode == .recommendations {
             guard let language = recommendationHistoryModel.selectedEntry?.item?.language else { return .accentColor }
             return LanguageColor.color(for: language)

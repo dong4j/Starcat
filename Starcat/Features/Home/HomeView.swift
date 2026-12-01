@@ -2497,6 +2497,9 @@ struct HomeView: View {
     /// 内被读取时 SwiftUI Observation 框架自动订阅 `selectedProject` 变化 → 重新计算 →
     /// SidebarHeaderView 收到新 tint → 头像背景平滑过渡。
     private var derivedActivityTintColor: Color? {
+        if selectedSidebarPage == .activity, selectedActivityCategory == .gist {
+            return dependencies.gistWorkspace.heroAccent
+        }
         if selectedSidebarPage == .trending, selectedExploreMode == .weekly,
            let project = dependencies.weeklySelectionService.selectedItem {
             if let language = project.language, !language.isEmpty {

@@ -101,7 +101,9 @@ def cloudkit_issues(entitlements: dict, container: str, environment: str, *, pro
     if profile:
         environment_matches = environment in strings(environments)
     issues = []
-    if "CloudKit" not in strings(entitlements.get(CLOUD_SERVICES)):
+    services = entitlements.get(CLOUD_SERVICES)
+    # Apple 的 profile 可用 "*" 许可服务，App 的最终签名仍须显式声明 CloudKit。
+    if "CloudKit" not in strings(services) and not (profile and services == "*"):
         issues.append(f"{scope}缺少 CloudKit 服务")
     if container not in strings(allowed_containers):
         issues.append(f"{scope}不包含指定容器")

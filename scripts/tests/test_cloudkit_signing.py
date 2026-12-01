@@ -118,6 +118,27 @@ class CloudKitSigningTests(unittest.TestCase):
         self.assertIn("需要 Developer ID Application 签名", report)
         self.assertIn("签名未显式授权 Production 环境", report)
 
+    def test_development_profile_accepts_apple_service_wildcard(self):
+        store = self.make_app("store", "Development")
+        direct = self.make_app("direct", "Development")
+        for app in (store, direct):
+            app["profile"]["Entitlements"][signing.CLOUD_SERVICES] = "*"
+        status, report = self.check("Development")
+        self.assertEqual(status, 0)
+        self.assertEqual(report.count("签名预检通过"), 2)
+
+    def test_service_wildcard_in_profile_still_requires_cloudkit_in_app_signatures(self):
+        store = self.make_app("store", "Development")
+        direct = self.make_app("direct", "Development")
+        for app in (store, direct):
+            app["profile"]["Entitlements"][signing.CLOUD_SERVICES] = "*"
+        del store["entitlements"][signing.CLOUD_SERVICES]
+        direct["entitlements"][signing.CLOUD_SERVICES] = "*"
+        status, report = self.check("Development")
+        self.assertEqual(status, 1)
+        self.assertEqual(report.count("签名缺少 CloudKit 服务"), 2)
+        self.assertNotIn("profile缺少 CloudKit 服务", report)
+
     def test_wrong_container_in_profile_blocks_even_when_signed_entitlement_matches(self):
         self.make_app("store")
         direct = self.make_app("direct")

@@ -8,8 +8,7 @@
 #
 # 关键约束：
 # - 非沙箱模式不等价于 App Store 行为；不要用它判断 security-scoped bookmark。
-# - 使用 Apple Development 签名并保留 StarcatDirect.entitlements，确保 Direct
-#   签名边界和 App Store target 分离。
+# - 使用 Apple Development 签名，重签主 App 时保留 Xcode 实际签入的 Debug 权限。
 # - 显式关闭 ENABLE_DEBUG_DYLIB，避免需要构建后 deep re-sign。
 
 set -euo pipefail
@@ -21,7 +20,6 @@ DERIVED_DATA="$PROJECT_ROOT/build/DerivedData-NoSandbox"
 APP_PATH="$DERIVED_DATA/Build/Products/Debug/Starcat.app"
 APP_EXECUTABLE="$APP_PATH/Contents/MacOS/Starcat"
 WIDGET_EXTENSION_PATH="$APP_PATH/Contents/PlugIns/StarcatDirectWidgets.appex"
-DIRECT_DEBUG_ENTITLEMENTS="$PROJECT_ROOT/Starcat/StarcatDirectDebug.entitlements"
 LOCAL_AI_APP_GROUP="8WCUMGCWMB.com.starcat.app.localai"
 DIRECT_DEBUG_BUNDLE_ID="com.starcat.app.direct.debug"
 DIRECT_RELEASE_BUNDLE_ID="com.starcat.app.direct"
@@ -265,8 +263,9 @@ for COMPONENT_PATH in "${SPARKLE_NESTED_CODE[@]}"; do
   fi
 done
 codesign --force --sign "$DEBUG_SIGN_IDENTITY" --timestamp=none "$SPARKLE_FRAMEWORK_PATH" >/dev/null
+# Xcode 会按 profile 补齐 App ID 和 Team 标识。直接使用源文件会丢掉这部分权限。
 codesign --force --sign "$DEBUG_SIGN_IDENTITY" --timestamp=none \
-  --entitlements "$DIRECT_DEBUG_ENTITLEMENTS" "$APP_PATH" >/dev/null
+  --preserve-metadata=entitlements "$APP_PATH" >/dev/null
 
 if ! codesign --verify --deep --strict "$APP_PATH"; then
   echo "ERROR: Direct App 或内嵌 Widget Extension 签名校验失败，拒绝启动。"

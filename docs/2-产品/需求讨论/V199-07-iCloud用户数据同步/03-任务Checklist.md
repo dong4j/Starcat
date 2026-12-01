@@ -36,6 +36,9 @@
 2026-12-01 本机盘点已取得已有签名和 profile 的只读证据。现有候选样本与匹配的 profile 均缺 CloudKit 授权，双向读写待提供可用测试件。[盘点与预检命令](02-实现方案.md#首关本机盘点与只读预检2026-12-01)
 
 - [ ] 记录 Store、Developer ID 各自 Bundle ID、签名类型、有效容器和环境；检查最终签名与适用 profile、Direct 重签及 Debug 与分发路径，区分 Development／Production 的结果。[首关取证方法](02-实现方案.md)
+
+  2026-12-02 Mac Studio 已安装两份授权使用 `iCloud.com.starcat.app.debug` 的 Debug profile。Store 构建通过临时 xcconfig 为主目标指定新版 profile，随后在依赖资源包签名时报 `errSecInternalComponent`。重新打开钥匙串后，使用同一 Apple Development 身份给临时可执行文件签名仍报相同错误。该构建会话为 `Background`，`SecKeychainGetStatus` 对默认登录钥匙串返回 `0x2`，解锁位为 0。两渠道均未取得最终主 App。Store 和 Direct 的内嵌 profile、最终签名、Direct 重签前后对照及 Development 预检待补。
+
 - [ ] 用同一测试 iCloud 账号在同一私有容器执行 Store 写 → Direct 读改 → Store 读回，再做反向新建与读改，核对标记值并清理本次测试记录。记录两个方向各自的成功或错误，签名可读或单端本地测试不能勾选此项。
 
 ### 2　本地数据与账号

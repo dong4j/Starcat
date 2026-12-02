@@ -62,3 +62,14 @@
 - 本地提交：`80c223df` 每日推荐范围，`a0cad331` 周刊范围，`d5379c94` 公共只读设置。
 - 已验证：`make test` 定向运行 164 个核心测试通过；`scripts/check-public-capabilities.py` 通过。测试命令因本机 CodeSign 返回 `errSecInternalComponent` 而附加 `CODE_SIGNING_ALLOWED=NO`，不影响上述测试结论。
 - 双渠道 `make build-direct` 与 `make build-appstore` 均在依赖 bundle CodeSign 阶段失败，错误为 `errSecInternalComponent`；源码编译阶段未报 Swift 错误。需维护者在可解锁 Keychain 的环境重跑并做 GUI 验收。
+
+## 2026-12-02 范围切换性能修复（待人工验收）
+
+- 隔离副本 `dong4j/v199-04-scope-latency-review` 基于 `b0d023fa`。`ExploreHistoryRequest` 统一后台投影、取消和代次校验；周刊继续用异步 SQLite，内存 bulk 的日期解析、筛选、分组及摘要都在后台生成。推荐中栏与侧栏读取窗口内同一份后台投影，切范围不重读原始推荐记录。范围切换只读本地；周刊首次无缓存仍照原入口获取完整 bulk，已有页面没有可用的本地结果时保留旧画面和失败提示，需显式刷新。
+- 侧栏读目录摘要，中栏分别读当前查询的真实命中数；未完整核验的周刊附加全局筛选不报精确计数。周刊来源描述符只提供全量来源数，有限范围隐藏该数字，不把它误标为范围计数。临时展开和恢复只改变有效范围，不改已保存偏好。
+- 对拍边界单列：周刊内存取跨来源最新代表日期、SQLite 逐来源 `EXISTS`，同仓有窗内和未来事件时可能异结果；D4/A4 需求示例允许已知与未知分组同时可见，但现有测试只在无已知命中时展示未知。此修不变更这两项业务裁决，后续应以固定时钟、同仓跨来源和 K/U 混合夹具验证，再独立确认口径。
+- 隔离副本定向测试：`make test` 选择 `ExploreHistoryScopeTests`、`RecommendationHistoryListTests`、`RecommendationHistoryTests`、`WeeklyBulkRepositoryTests`、`ListPaginationPolicyTests`、`AppSettingsTests`、`StarcatMCPPublicCapabilityTests`，附加 `CODE_SIGNING_ALLOWED=NO`，167 项全部通过。新增夹具覆盖真实后台线程、A→B→A 拒绝旧结果、热 SQLite 与 bulk 内存的 85 仓切换/精确计数/后页搜索/完整分页及无新增网络请求、推荐 4,000 仓的日期与完整分页；另复跑原有 10,050 仓推荐分页及范围边界用例。
+- 最终源码的 `make build-direct` 与 `make build-appstore` 均构建通过，并完成各自产物签名校验；均为 `build-only`，未停止或启动 App。
+- 合成 SQLite 3.53.2 内存样本（每仓 3 来源，前后交替各 12 次，P50）：去掉重复目录 `COUNT` 后，4,000 仓 34.88 → 26.84 ms，16,000 仓 122.99 → 101.01 ms。仅比较 SQL 阶段，不包含真实库、SwiftUI 或主线程上屏；不作为彩虹圈现场结论。
+- CLI/MCP：读取本机偏好沿用 `get_public_settings`；既有周刊查询和全局搜索未改变，不新增外部读写动作。后台投影与窗口临时查看不暴露。公共契约脚本在本隔离副本因缺少未检出的 `supports/starcat-cli/AGENTS.md` 未完成；未为检查改动配套仓库。
+- 人工复验：同一测试账号、同一来源快照热身；在周刊 SQLite 热缓存、显式刷新后的内存 bulk、每日推荐分别切三档并快切 A→B→A，移动鼠标或继续操作窗口；对照侧栏、后页关键词命中、全量翻页、临时展开/恢复、未勾选分类和全局搜索。推荐 4k/5k 仓、周刊 4k/16k 仓进行 20 次对照，记录下一帧反馈、主线程最长连续占用、就绪 P95；另测冷启和断网。GUI、真实数据和 Instruments 未实测，保留人工验收项。

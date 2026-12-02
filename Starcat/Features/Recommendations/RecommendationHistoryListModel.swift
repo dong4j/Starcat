@@ -26,10 +26,26 @@ final class RecommendationHistoryListModel {
     private var lastQuery = ""
     private var pageWindows = RepoCardPageWindows<String>()
     private var didPrepareHistory = false
+    private let request = ExploreHistoryRequest()
+    private var filteredIDs: [Int64] = []
+    private var entriesByID: [Int64: RecommendationHistoryEntry] = [:]
+    private(set) var dates: RecommendationHistoryDates?
+    private(set) var catalogCount: Int?
+    private(set) var isPreparing = false
 
     var hasMore: Bool { visibleLimit < filtered.count }
     var publishedQuery: String { lastQuery }
-    var selectedEntry: RecommendationHistoryEntry? { filtered.first { $0.id == selectedID } }
+    var selectedEntry: RecommendationHistoryEntry? { selectedID.flatMap { entriesByID[$0] } }
+
+    private struct Projection: Sendable {
+        let dates: RecommendationHistoryDates
+        let catalogCount: Int
+        let matches: [RecommendationHistoryEntry]
+        let rows: [RecommendationHistoryEntry]
+        let ids: [Int64]
+        let entriesByID: [Int64: RecommendationHistoryEntry]
+        let changedOrder: Bool
+    }
 
     func hasPreparedHistory(for scope: String) -> Bool {
         self.scope == scope && didPrepareHistory
@@ -38,6 +54,7 @@ final class RecommendationHistoryListModel {
     /// 切账号即清查询和选择；不让旧详情留到新库返回后才消失。
     func activate(scope: String) {
         guard self.scope != scope else { return }
+        request.begin()
         self.scope = scope
         search = ""
         filter = .all
@@ -49,60 +66,85 @@ final class RecommendationHistoryListModel {
         lastQuery = ""
         pageWindows = RepoCardPageWindows()
         didPrepareHistory = false
+        filteredIDs = []
+        entriesByID = [:]
+        dates = nil
+        catalogCount = nil
+        isPreparing = false
         paginationIdentity = UUID()
         revision &+= 1
     }
 
-    /// 首次推荐日、搜索与反馈共同筛选；保持仓储顺序，不混入其它探索模式的语言/分类。
+    /// 日期摘要与分类搜索基于同一份账号快照；视图不再各自扫描历史。
     func rebuild(
         entries: [RecommendationHistoryEntry],
         starredIDs: Set<Int64>,
-        historyPreference: ExploreHistoryPreference? = nil
-    ) {
-        let previousIDs = filtered.map(\.id)
+        historyPreference: ExploreHistoryPreference? = nil,
+        now: Date = Date(),
+        timeZone: TimeZone = .current,
+        isCurrent: () -> Bool = { true }
+    ) async {
+        guard !Task.isCancelled else { return }
+        let token = request.begin()
+        let previousIDs = filteredIDs
         let query = QuickSearchTextMatcher.normalized(search)
-        let scopeIdentity = historyPreference.map { "scope:\($0.identity)" } ?? "scope:off"
+        let preference = historyPreference.flatMap { ExploreHistoryScope.preference($0, for: .recommendations) }
+        let dateScope = self.dateScope
+        let filter = self.filter
+        let scopeIdentity = preference?.dateRange.rawValue ?? "off"
         let identity = "\(scopeIdentity)|\(dateScope.identity)|\(filter.rawValue)|\(query)"
+        let limit = lastQuery == identity ? visibleLimit : pageWindows[identity]
+        isPreparing = true
+        defer { if request.owns(token) { isPreparing = false } }
+        guard let projection = await request.derive(for: token, {
+            let scopedEntries = preference.map {
+                ExploreHistoryScope.filterRecommendations(entries, preference: $0, now: now, timeZone: timeZone).visible
+            } ?? entries
+            let dates = RecommendationHistoryDates(entries: scopedEntries, now: now, timeZone: timeZone)
+            var matches: [RecommendationHistoryEntry] = []
+            var ids: [Int64] = []
+            var index: [Int64: RecommendationHistoryEntry] = [:]
+            for (offset, entry) in scopedEntries.enumerated() {
+                if offset.isMultiple(of: 64), Task.isCancelled { break }
+                guard dateScope.includes(entry, timeZone: timeZone),
+                      filter == .all || entry.feedback(starredIDs: starredIDs) == filter else { continue }
+                if !query.isEmpty {
+                    let text = [entry.item?.fullName, entry.item?.description, entry.item?.language, String(entry.id)]
+                        .compactMap { $0 }.joined(separator: " ")
+                    guard text.localizedStandardContains(query) else { continue }
+                }
+                matches.append(entry)
+                ids.append(entry.id)
+                index[entry.id] = entry
+            }
+            return Projection(dates: dates, catalogCount: scopedEntries.count, matches: matches,
+                              rows: Array(matches.prefix(limit)), ids: ids, entriesByID: index,
+                              changedOrder: previousIDs != ids)
+        }), isCurrent() else { return }
+
         if lastQuery != identity {
-            visibleLimit = pageWindows[identity]
+            visibleLimit = limit
             lastQuery = identity
             paginationIdentity = UUID()
         }
-        // 历史范围先于反馈和搜索收窄全集；无已知命中时把未知日期单独作为当前结果。
-        let scopedEntries: [RecommendationHistoryEntry]
-        if let preference = historyPreference.flatMap({
-            ExploreHistoryScope.preference($0, for: .recommendations)
-        }) {
-            let result = ExploreHistoryScope.filterRecommendations(entries, preference: preference)
-            scopedEntries = result.visible
-        } else {
-            scopedEntries = entries
-        }
-        filtered = scopedEntries.filter { entry in
-            guard dateScope.includes(entry) else { return false }
-            guard filter == .all || entry.feedback(starredIDs: starredIDs) == filter else { return false }
-            guard !query.isEmpty else { return true }
-            let text = [entry.item?.fullName, entry.item?.description, entry.item?.language, String(entry.id)]
-                .compactMap { $0 }.joined(separator: " ")
-            return text.localizedStandardContains(query)
-        }
-        if let selectedID, !filtered.contains(where: { $0.id == selectedID }) { self.selectedID = nil }
-        if filtered.map(\.id) != previousIDs { revision &+= 1 }
+        dates = projection.dates
+        catalogCount = projection.catalogCount
+        filtered = projection.matches
+        filteredIDs = projection.ids
+        entriesByID = projection.entriesByID
+        if let selectedID, entriesByID[selectedID] == nil { self.selectedID = nil }
+        if projection.changedOrder { revision &+= 1 }
         // ID 相同也可能更新简介或反馈，不能只按 ID 变化刷新页面内容。
-        refreshRows()
+        rows = projection.rows
         didPrepareHistory = true
     }
 
     /// 追加当前筛选的下一页，保留选择和分页身份。
     func loadMore() {
-        guard hasMore else { return }
+        guard hasMore, !isPreparing else { return }
         let nextRows = filtered.dropFirst(rows.count).prefix(ListPaginationPolicy.repoCardPageSize)
         visibleLimit += ListPaginationPolicy.repoCardPageSize
         pageWindows.remember(visibleLimit, for: lastQuery)
         rows.append(contentsOf: nextRows)
-    }
-
-    private func refreshRows() {
-        rows = Array(filtered.prefix(visibleLimit))
     }
 }

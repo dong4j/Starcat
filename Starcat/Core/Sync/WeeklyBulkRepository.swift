@@ -308,23 +308,9 @@ actor WeeklyBulkRepository: WeeklyBulkRepositoryProtocol {
                     )
                 }
                 let catalogTotal: Int
-                if let historyPreference = query.historyPreference,
-                   ExploreHistoryScope.preference(historyPreference, for: .weekly) != nil {
-                    let catalogQuery = Self.catalogProjection(of: query)
-                    let catalogKnownFilter = Self.makeSQLFilter(for: catalogQuery, historyScope: .known)
-                    let catalogKnown = try Int.fetchOne(
-                        db, sql: "SELECT COUNT(*) FROM weekly_bulk_repos" + catalogKnownFilter.whereSQL,
-                        arguments: catalogKnownFilter.arguments
-                    ) ?? 0
-                    if catalogKnown > 0 {
-                        catalogTotal = catalogKnown
-                    } else {
-                        let catalogUnknownFilter = Self.makeSQLFilter(for: catalogQuery, historyScope: .unknown)
-                        catalogTotal = try Int.fetchOne(
-                            db, sql: "SELECT COUNT(*) FROM weekly_bulk_repos" + catalogUnknownFilter.whereSQL,
-                            arguments: catalogUnknownFilter.arguments
-                        ) ?? 0
-                    }
+                if let scopedLanguageAggregates {
+                    // 每仓只属于一个语言组（含未分类）；同一投影的分组计数即可给出目录总数。
+                    catalogTotal = scopedLanguageAggregates.reduce(0) { $0 + $1.count }
                 } else {
                     let scope = Self.sourceScope(excluding: query.hiddenSources)
                     catalogTotal = query.hiddenSources.isEmpty ? meta.total : try Int.fetchOne(

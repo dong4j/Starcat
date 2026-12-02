@@ -116,10 +116,8 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
     let xProjectsStore: XProjectsStore
     let xProjectsListModel: XProjectsListModel
     let trendingLanguageStore: TrendingLanguageStore
-    let weeklyLanguageStore: WeeklyLanguageStore
-    let weeklySelectionService: WeeklySelectionService
+    let weeklyViewModel: WeeklyContentViewModel?
     let awesomeStore: AwesomeStore
-    let recommendationHistoryStore: DailyRecommendationStore
     let recommendationHistoryModel: RecommendationHistoryListModel
     let activityCategoryCountService: ActivityCategoryCountService
     let gistWorkspace: GistWorkspace
@@ -206,9 +204,15 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
         if selectedExploreMode == .recommendations {
             // 历史有自己的反馈/关键词筛选，不继承其它探索页面的许可证筛选状态。
             let current = recommendationHistoryModel.filtered.count
-            let total = recommendationHistoryStore.historyEntries.count
+            guard let total = recommendationHistoryModel.catalogCount else { return "" }
             return current == total ? repoCountSubtitle(current)
                 : String(format: String.l10n("list.filteredRepoCountFormat"), current, total)
+        }
+        if selectedExploreMode == .weekly {
+            // 目录语言数不含中栏搜索。用已发布的查询总数，不把页长或尚未取到的目录当成 0。
+            guard let weeklyViewModel, weeklyViewModel.publishedPresentationQuery != nil,
+                  !settings.repoCardNeedsLocalFiltering else { return "" }
+            return repoCountSubtitle(weeklyViewModel.total)
         }
         // 来源 summary 是未过滤目录总数；许可证激活时分子改用完整派生结果，分母保留来源总量。
         if settings.licenseFilter.isActive {
@@ -248,8 +252,9 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
     /// 后端 summary 没有交叉维度，只能使用列表 ViewModel 已发布的真实交集数量。
     private var exploreRepoCounts: (current: Int, total: Int?) {
         switch selectedExploreMode {
-        case .recommendations:
-            return (recommendationHistoryModel.filtered.count, recommendationHistoryStore.historyEntries.count)
+        case .recommendations, .weekly:
+            // 两个历史入口使用自己的已发布查询快照，见 exploreRepoCountSubtitle。
+            return (0, nil)
         case .discover:
             // Linux.do 是独立目录，不能沿用普通 Discover 的 total，否则标题会显示
             // 与当前列表无关的全站发现数量。
@@ -287,14 +292,6 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
                 ? (total ?? metrics.trendingRepoCount)
                 : (aggregates.first { $0.key == selectedTrendingLanguage.rawValue }?.count
                     ?? metrics.trendingRepoCount)
-            return (current, total)
-        case .weekly:
-            let aggregates = weeklyLanguageStore.displayList
-            let aggregateTotal = aggregates.reduce(0) { $0 + $1.count }
-            let total = weeklySelectionService.total ?? (aggregateTotal > 0 ? aggregateTotal : nil)
-            let current = selectedWeeklyLanguage.flatMap { selectedLanguage in
-                aggregates.first { $0.key == selectedLanguage }?.count
-            } ?? total ?? 0
             return (current, total)
         case .awesome:
             return (
@@ -815,10 +812,8 @@ struct RepoListView: View {
                 xProjectsStore: dependencies.xProjectsStore,
                 xProjectsListModel: xProjectsListModel,
                 trendingLanguageStore: dependencies.trendingLanguageStore,
-                weeklyLanguageStore: dependencies.weeklyLanguageStore,
-                weeklySelectionService: dependencies.weeklySelectionService,
+                weeklyViewModel: weeklyViewModel,
                 awesomeStore: dependencies.awesomeStore,
-                recommendationHistoryStore: dependencies.dailyRecommendationStore,
                 recommendationHistoryModel: recommendationHistoryModel,
                 activityCategoryCountService: dependencies.activityCategoryCountService,
                 gistWorkspace: dependencies.gistWorkspace

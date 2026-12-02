@@ -9,7 +9,7 @@
 import Foundation
 
 /// 日期筛选与反馈、搜索正交，不复用其它探索分类的语言或主题选择。
-enum RecommendationHistoryDateScope: Hashable {
+enum RecommendationHistoryDateScope: Hashable, Sendable {
     case all
     case day(String)
     case unknown
@@ -22,11 +22,11 @@ enum RecommendationHistoryDateScope: Hashable {
         }
     }
 
-    func includes(_ entry: RecommendationHistoryEntry) -> Bool {
+    func includes(_ entry: RecommendationHistoryEntry, timeZone: TimeZone = .current) -> Bool {
         switch self {
         case .all: true
-        case .day(let day): entry.historyDay == day
-        case .unknown: entry.historyDay == nil
+        case .day(let day): entry.historyDay(timeZone: timeZone) == day
+        case .unknown: entry.historyDay(timeZone: timeZone) == nil
         }
     }
 
@@ -41,8 +41,8 @@ enum RecommendationHistoryDateScope: Hashable {
 }
 
 /// 只有存在历史的日期才占侧栏行，最近五天不被误解为只保留五天历史。
-struct RecommendationHistoryDates {
-    struct Group: Identifiable {
+struct RecommendationHistoryDates: Sendable {
+    struct Group: Identifiable, Sendable {
         let day: String
         let count: Int
         var id: String { day }
@@ -59,7 +59,8 @@ struct RecommendationHistoryDates {
         let today = RecommendationHistoryRepository.sortDay(DailyRecommendationState.dayKey(now, timeZone: timeZone))
         var counts: [String: Int] = [:]
         var unknown = 0
-        for entry in entries {
+        for (index, entry) in entries.enumerated() {
+            if index.isMultiple(of: 64), Task.isCancelled { break }
             if let day = entry.historyDay(timeZone: timeZone) { counts[day, default: 0] += 1 }
             else { unknown += 1 }
         }

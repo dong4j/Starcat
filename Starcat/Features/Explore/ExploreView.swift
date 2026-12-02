@@ -54,7 +54,6 @@ struct ExploreView: View {
                 RecommendationHistoryListView(
                     model: recommendationHistoryModel,
                     onShowDailyRecommendations: onShowDailyRecommendations,
-                    onCountChange: onRepoCountChange,
                     isHistoryScopeTemporarilyUnrestricted: isHistoryScopeTemporarilyUnrestricted,
                     onToggleHistoryScope: onToggleHistoryScope
                 )

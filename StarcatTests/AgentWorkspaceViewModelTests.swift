@@ -17,6 +17,19 @@ import Testing
 @MainActor
 @Suite("AgentWorkspaceViewModel")
 struct AgentWorkspaceViewModelTests {
+    @Test("新 Agent 工作区恢复未提交的指令和附件")
+    func restoresComposerDraftWithoutStartingRun() {
+        let original = AgentWorkspaceViewModel()
+        original.prompt = "下一次再发送"
+        original.attachments = [.init(name: "context.txt", content: "context")]
+        let restored = AgentWorkspaceViewModel()
+        restored.restoreComposerDraft(original.composerDraft())
+        #expect(restored.prompt == original.prompt)
+        #expect(restored.attachments == original.attachments)
+        #expect(restored.isRunning == false)
+        #expect(restored.executionRunID == nil)
+    }
+
 
     @Test("Agent Runtime 知识配置快照跟踪 SQLite 回退、检索与重排设置")
     func runtimeKnowledgeConfigurationSnapshotTracksRAGSettings() throws {

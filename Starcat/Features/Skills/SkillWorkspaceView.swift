@@ -2,7 +2,7 @@
 //  SkillWorkspaceView.swift
 //  Starcat
 //
-//  独立 Skill 管理窗口的三栏外壳。导航、目录与阅读区分别承担稳定职责，
+//  独立窗口与主窗内嵌 Skill 管理共用的三栏外壳。导航、目录与阅读区分别承担稳定职责，
 //  不复用项目详情安装 sheet 的会话状态，也不在视图求值时初始化本机存储。
 //
 
@@ -14,8 +14,10 @@ private enum SkillWorkspacePage { case library, comparison, scan, market }
 /// 两条原生分隔条用于导航、目录与阅读区，复用 Starcat 的窗口与栏宽偏好。
 struct SkillWorkspaceView: View {
     @Environment(\.starcatReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @Bindable var viewModel: SkillWorkspaceViewModel
     @Bindable var chromeState: WorkspaceChromeState
+    private let isEmbedded: Bool
     @State private var columnWidths: WorkspaceColumnWidthPersistence
     @State private var page = SkillWorkspacePage.library
 
@@ -23,105 +25,30 @@ struct SkillWorkspaceView: View {
     init(
         viewModel: SkillWorkspaceViewModel,
         chromeState: WorkspaceChromeState,
+        isEmbedded: Bool = false,
         columnWidths: WorkspaceColumnWidthPersistence? = nil
     ) {
         self.viewModel = viewModel
         self.chromeState = chromeState
+        self.isEmbedded = isEmbedded
         _columnWidths = State(initialValue: columnWidths ?? WorkspaceColumnWidthPersistence(
-            layout: SkillWorkspaceWindowMetrics.columnLayout
+            layout: SkillWorkspaceWindowMetrics.columnLayout, isEmbedded: isEmbedded
         ))
     }
 
-    var body: some View {
-        // NavigationSplitView 在 macOS 26 自动插入第二条侧栏工具栏。原生分隔条保留
-        // 拖拽与栏宽记忆，顶栏由每列自己提供；系统仍拥有窗口按钮和拖动区域。
-        HSplitView {
-            if !chromeState.isLeftColumnCollapsed {
-                GeometryReader { proxy in
-                    SkillLibrarySidebar(viewModel: viewModel, page: $page, toggleSidebar: toggleSidebar)
-                        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
-                        .clipped()
-                        .onChange(of: proxy.size.width, initial: true) { _, width in
-                            columnWidths.scheduleLeftWidthPersistence(width, isCollapsed: chromeState.isLeftColumnCollapsed)
-                        }
-                }
-                .frame(
-                    minWidth: columnWidths.layout.left.minimum,
-                    idealWidth: columnWidths.leftColumnWidthForPresentation,
-                    maxWidth: columnWidths.layout.left.maximum,
-                    minHeight: 0,
-                    maxHeight: .infinity
-                )
-                .background(SkillColumnWidthRestorer(preferredWidth: columnWidths.leftColumnWidthForPresentation, isSidebar: true))
-                .ignoresSafeArea(.container, edges: .top)
-            }
-            HSplitView {
-                GeometryReader { proxy in
-                    SkillLibraryList(viewModel: viewModel, chrome: chromeState,
-                                     showComparison: { page = .comparison }, showScan: { page = .scan }, toggleSidebar: toggleSidebar)
-                        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
-                        .clipped()
-                }
-                // 有限 maxWidth 会让目录把自己的内容高度报成窗口下限。
-                // 高度仍由窗口决定，避免把已声明的最小高度再垫上标题栏。
-                .frame(
-                    minWidth: SkillWorkspaceWindowMetrics.list.minimum,
-                    idealWidth: SkillWorkspaceWindowMetrics.list.ideal,
-                    maxWidth: SkillWorkspaceWindowMetrics.list.maximum,
-                    minHeight: 0,
-                    maxHeight: .infinity
-                )
-                .ignoresSafeArea(.container, edges: .top)
+    // 批处理仍借用阅读栏；宽度必须跟随实际插入的分栏，而不只看顶栏按钮状态。
+    private var showsReadingColumn: Bool { chromeState.isRightColumnPresented || viewModel.batch != nil }
+    private var avoidsWindowButtons: Bool { !isEmbedded && chromeState.isLeftColumnCollapsed }
 
-                if chromeState.isRightColumnPresented || viewModel.batch != nil {
-                    GeometryReader { proxy in
-                        SkillDetailView(viewModel: viewModel, chrome: chromeState, presentsBatch: page == .library,
-                                        showComparison: { page = .comparison })
-                            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
-                            .clipped()
-                    }
-                    .frame(
-                        minWidth: columnWidths.layout.right.minimum,
-                        idealWidth: columnWidths.rightColumnWidthForPresentation,
-                        maxWidth: columnWidths.layout.right.maximum,
-                        minHeight: 0,
-                        maxHeight: .infinity
-                    )
-                    .background {
-                        GeometryReader { proxy in
-                            Color.clear.onChange(of: proxy.size.width, initial: true) { _, width in
-                                columnWidths.scheduleRightWidthPersistence(
-                                    width, isCollapsed: chromeState.isRightColumnCollapsed
-                                )
-                            }
-                        }
-                    }
-                    .background(SkillColumnWidthRestorer(
-                        preferredWidth: columnWidths.rightColumnWidthForPresentation, isSidebar: false
-                    ))
-                    .ignoresSafeArea(.container, edges: .top)
-                }
-            }
-            .background(WorkspaceSplitCollapsePolicy(transition: chromeState.columnTransition))
-            .opacity(page == .library ? 1 : 0)
-            .accessibilityHidden(page != .library)
-            .allowsHitTesting(page == .library)
-            .overlay {
-                switch page {
-                case .comparison:
-                    SkillAssignmentMatrix(viewModel: viewModel, sidebarHidden: chromeState.isLeftColumnCollapsed) { page = .library }
-                case .scan, .market:
-                    SkillWorkspaceDirectoryPage(viewModel: viewModel, isMarket: page == .market,
-                                               sidebarHidden: chromeState.isLeftColumnCollapsed) { page = .library }
-                case .library: EmptyView()
-                }
-            }
-            .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.18), value: page)
-            // AppKit 给每个分栏单独创建 hosting view，窗口级设置无法消除这一层的标题栏避让。
-            .ignoresSafeArea(.container, edges: .top)
+    var body: some View {
+        // NavigationSplitView 在 macOS 26 自动附加工具栏；这里用原生分隔条保留拖拽和宽度记忆。
+        HSplitView {
+            if !chromeState.isLeftColumnCollapsed { sidebarColumn }
+            libraryColumns
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
+        .environment(\.skillWorkspaceIsEmbedded, isEmbedded)
         .defaultCursorShield()
         .onChange(of: chromeState.leftColumnVisibility) { _, _ in
             columnWidths.cancelPendingPersistence()
@@ -138,10 +65,101 @@ struct SkillWorkspaceView: View {
                 chromeState.isRightColumnPresented = true
             }
         }
+        .onAppear { viewModel.startLibrary() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { viewModel.refreshLibrary() }
+        }
         .onDisappear {
             columnWidths.persistLastMeasuredWidths()
             columnWidths.cancelPendingPersistence()
         }
+    }
+
+    private var sidebarColumn: some View {
+        let toggle: (() -> Void)? = isEmbedded ? nil : { toggleSidebar() }
+        return GeometryReader { proxy in
+            SkillLibrarySidebar(viewModel: viewModel, page: $page, toggleSidebar: toggle)
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                .clipped()
+                .onChange(of: proxy.size.width, initial: true) { _, width in
+                    columnWidths.scheduleLeftWidthPersistence(width, isCollapsed: chromeState.isLeftColumnCollapsed)
+                }
+        }
+        .frame(
+            minWidth: columnWidths.layout.left.minimum,
+            idealWidth: columnWidths.leftColumnWidthForPresentation,
+            maxWidth: columnWidths.layout.left.maximum,
+            minHeight: 0,
+            maxHeight: .infinity
+        )
+        .background(SkillColumnWidthRestorer(preferredWidth: columnWidths.leftColumnWidthForPresentation, isSidebar: true))
+        .ignoresSafeArea(.container, edges: .top)
+    }
+
+    private var libraryColumns: some View {
+        let fillsRemainingWidth = isEmbedded && !showsReadingColumn
+        return HSplitView {
+            GeometryReader { proxy in
+                SkillLibraryList(viewModel: viewModel, chrome: chromeState, isEmbedded: isEmbedded,
+                                 showComparison: { page = .comparison }, showScan: { page = .scan }, toggleSidebar: toggleSidebar)
+                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                    .clipped()
+            }
+            // 右栏移除后，目录分配剩余空间；展开时仍遵守原分隔条的拖拽范围。
+            .frame(
+                minWidth: SkillWorkspaceWindowMetrics.list.minimum,
+                idealWidth: SkillWorkspaceWindowMetrics.list.ideal,
+                maxWidth: fillsRemainingWidth ? .infinity : SkillWorkspaceWindowMetrics.list.maximum,
+                minHeight: 0,
+                maxHeight: .infinity
+            )
+            .ignoresSafeArea(.container, edges: .top)
+
+            if showsReadingColumn {
+                GeometryReader { proxy in
+                    SkillDetailView(viewModel: viewModel, chrome: chromeState, presentsBatch: page == .library,
+                                    showsColumnControl: !isEmbedded, showComparison: { page = .comparison })
+                        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                        .clipped()
+                }
+                .frame(
+                    minWidth: columnWidths.layout.right.minimum,
+                    idealWidth: columnWidths.rightColumnWidthForPresentation,
+                    maxWidth: columnWidths.layout.right.maximum,
+                    minHeight: 0,
+                    maxHeight: .infinity
+                )
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.onChange(of: proxy.size.width, initial: true) { _, width in
+                            columnWidths.scheduleRightWidthPersistence(width, isCollapsed: chromeState.isRightColumnCollapsed)
+                        }
+                    }
+                }
+                .background(SkillColumnWidthRestorer(
+                    preferredWidth: columnWidths.rightColumnWidthForPresentation, isSidebar: false
+                ))
+                .ignoresSafeArea(.container, edges: .top)
+            }
+        }
+        .frame(maxWidth: fillsRemainingWidth ? CGFloat.infinity : nil)
+        .background(WorkspaceSplitCollapsePolicy(transition: chromeState.columnTransition))
+        .opacity(page == .library ? 1 : 0)
+        .accessibilityHidden(page != .library)
+        .allowsHitTesting(page == .library)
+        .overlay {
+            switch page {
+            case .comparison:
+                SkillAssignmentMatrix(viewModel: viewModel, sidebarHidden: avoidsWindowButtons) { page = .library }
+            case .scan, .market:
+                SkillWorkspaceDirectoryPage(viewModel: viewModel, isMarket: page == .market,
+                                           sidebarHidden: avoidsWindowButtons) { page = .library }
+            case .library: EmptyView()
+            }
+        }
+        .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.18), value: page)
+        // AppKit 给每个分栏单独创建 hosting view，窗口级设置无法消除这一层的标题栏避让。
+        .ignoresSafeArea(.container, edges: .top)
     }
 
     private func toggleSidebar() {
@@ -214,7 +232,7 @@ private struct SkillLibrarySidebar: View {
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @Bindable var viewModel: SkillWorkspaceViewModel
     @Binding var page: SkillWorkspacePage
-    let toggleSidebar: () -> Void
+    let toggleSidebar: (() -> Void)?
     @Namespace private var selectionSpace
     @State private var showsMoreAgents = false
 
@@ -234,20 +252,27 @@ private struct SkillLibrarySidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Spacer()
-                SkillBarButton(title: "workspace.chrome.hideLeft", symbol: "sidebar.left", action: toggleSidebar)
-            }
-            .padding(.trailing, 12)
-            .frame(height: 58)
+            if let toggleSidebar {
+                HStack {
+                    Spacer()
+                    SkillBarButton(title: "workspace.chrome.hideLeft", symbol: "sidebar.left", action: toggleSidebar)
+                }
+                .padding(.trailing, 12)
+                .frame(height: 58)
 
-            Text("skills.workspace.title")
-                .font(interfaceScale.font(.workspaceTitle))
-                .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 25)
+                Text("skills.workspace.title")
+                    .font(interfaceScale.font(.workspaceTitle))
+                    .padding(.horizontal, 20)
+                    .padding(.top, 18)
+                    .padding(.bottom, 25)
+            } else {
+                embeddedHeader
+            }
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    sectionTitle("skills.workspace.library")
+                    // 内嵌标题已标出「Skill 库」，避免紧邻的分组标题再重复一次。
+                    if toggleSidebar != nil { sectionTitle("skills.workspace.library") }
                     scopeRow(.all, index: 0)
                     scopeRow(.attention, index: 1)
                     scopeRow(.updates, index: 2)
@@ -329,7 +354,26 @@ private struct SkillLibrarySidebar: View {
             .accessibilityAddTraits(page == .scan ? .isSelected : [])
             .disabled(viewModel.scanRoots.isEmpty)
         }
-        .background(SkillWorkspaceSurface.sidebar)
+        .background {
+            if toggleSidebar == nil {
+                SkillEmbeddedSidebarMaterial()
+                    .background(SkillEmbeddedWorkspaceSurface.catalog)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            } else {
+                SkillWorkspaceSurface.sidebar
+            }
+        }
+    }
+
+    /// 沿用 Agent/RAG 左栏的两行密度；最窄栏只截断文案，不增列宽或挤出图标。
+    private var embeddedHeader: some View {
+        WorkspaceRailHeader(title: "skills.workspace.title", subtitle: "skills.workspace.library") {
+            WorkspaceRailSymbol(name: "square.stack.3d.up")
+        } badge: {
+            EmptyView()
+        }
+        .padding(14)
     }
 
     /// 和「本机扫描」同一行，宽度让给标题；栏变窄时截断，不换到下一行。
@@ -396,6 +440,7 @@ private struct SkillLibraryList: View {
     @Environment(AppDependencies.self) private var dependencies: AppDependencies?
     @Bindable var viewModel: SkillWorkspaceViewModel
     @Bindable var chrome: WorkspaceChromeState
+    let isEmbedded: Bool
     let showComparison: () -> Void
     let showScan: () -> Void
     let toggleSidebar: () -> Void
@@ -410,14 +455,14 @@ private struct SkillLibraryList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SkillWorkspaceBar(compact: hasNarrowHeader && chrome.isLeftColumnCollapsed) {
-                if chrome.isLeftColumnCollapsed {
+                if !isEmbedded && chrome.isLeftColumnCollapsed {
                     SkillBarButton(title: "workspace.chrome.showLeft", symbol: "sidebar.left", action: toggleSidebar)
                         .padding(.leading, 70)
                 }
                 title.font(interfaceScale.font(.panelTitle))
                     .lineLimit(1).truncationMode(.tail).layoutPriority(1)
                 Spacer(minLength: 8)
-                if chrome.isRightColumnCollapsed {
+                if !isEmbedded && chrome.isRightColumnCollapsed {
                     SkillBarButton(title: "workspace.chrome.showRight", symbol: "sidebar.right") {
                         WorkspaceColumnVisibility.toggleRight(in: chrome, reduceMotion: reduceMotion)
                     }
@@ -551,7 +596,7 @@ private struct SkillLibraryList: View {
             }
         }
         .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.18), value: viewModel.items.isEmpty)
-        .background(SkillWorkspaceSurface.catalog)
+        .background(isEmbedded ? SkillEmbeddedWorkspaceSurface.catalog : SkillWorkspaceSurface.catalog)
         .onGeometryChange(for: Bool.self) { $0.size.width < 340 } action: { hasNarrowHeader = $0 }
     }
 

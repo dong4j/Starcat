@@ -10,6 +10,7 @@ import SwiftUI
 
 struct SkillWorkspaceDirectoryPage: View {
     @Environment(\.starcatInterfaceScale) private var interfaceScale
+    @Environment(\.skillWorkspaceIsEmbedded) private var isEmbedded
     let viewModel: SkillWorkspaceViewModel
     let isMarket: Bool
     let sidebarHidden: Bool
@@ -72,7 +73,7 @@ struct SkillWorkspaceDirectoryPage: View {
                 Button("skills.evaluation.back", action: close)
             }
         }
-        .background(SkillWorkspaceSurface.reading)
+        .background(isEmbedded ? SkillEmbeddedWorkspaceSurface.catalog : SkillWorkspaceSurface.reading)
     }
 
     @ViewBuilder

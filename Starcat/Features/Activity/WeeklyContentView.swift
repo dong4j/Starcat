@@ -713,7 +713,7 @@ struct WeeklyContentView: View {
             } label: {
                 EmptyView()
             }
-            .keyboardShortcut("a", modifiers: .command)
+            .mainWindowSelectAllShortcut()
             .disabled(!multiStore.isActive)
             .hidden()
         }

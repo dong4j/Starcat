@@ -9,7 +9,7 @@
 import Foundation
 import Observation
 
-/// 保留本机工作台会话，重复打开只激活同一个 SwiftUI Window Scene。
+/// 保留本机工作台会话，重复打开只复用同一个主窗分面。
 @MainActor
 @Observable
 final class SkillWorkspaceSceneCoordinator {
@@ -37,7 +37,13 @@ final class SkillWorkspaceSceneCoordinator {
     func openWindow(using action: (String) -> Void) throws {
         try distributionGate.requireDirect(.skillManagement)
         _ = session()
-        action(Self.sceneID)
+        action("")
+    }
+
+    /// 主窗宿主在渠道门禁通过后取同一模型；本方法不做菜单隐藏，供工作区直接建立分面。
+    func workspaceModel() throws -> SkillWorkspaceViewModel {
+        try distributionGate.requireDirect(.skillManagement)
+        return session()
     }
 
     func library() throws -> SkillLibraryEnvironment {
@@ -46,8 +52,9 @@ final class SkillWorkspaceSceneCoordinator {
     }
 
     func openPlacement(_ entryID: UUID, using action: (String) -> Void) throws {
-        try openWindow(using: action)
-        viewModel?.showPlacement(entryID: entryID)
+        try distributionGate.requireDirect(.skillManagement)
+        _ = session().showPlacement(entryID: entryID)
+        action("")
     }
 
     private func session() -> SkillWorkspaceViewModel {
@@ -59,7 +66,9 @@ final class SkillWorkspaceSceneCoordinator {
 
     /// 再次检查渠道；已打开的导入审核保留原请求，重复入口只激活工作台。
     func openRepositoryImport(_ request: SkillRepositoryImportRequest, using action: (String) -> Void) throws {
-        try openWindow(using: action)
+        try distributionGate.requireDirect(.skillManagement)
+        _ = session()
         if viewModel?.importPresentation == nil { viewModel?.importPresentation = .repository(request) }
+        action("")
     }
 }

@@ -87,6 +87,53 @@ struct WorkspaceColumns<Rail: View, RunSurface: View, Inspector: View>: View {
     }
 }
 
+/// 复用 RAG 的实际标题布局；差异只来自各分面的图标、文案和可选徽标。
+struct WorkspaceRailHeader<Icon: View, Badge: View>: View {
+    @Environment(\.starcatInterfaceScale) private var interfaceScale
+    @ScaledMetric(relativeTo: .body) private var iconSlot: CGFloat = 28
+    let title: LocalizedStringKey
+    let subtitle: LocalizedStringKey
+    @ViewBuilder let icon: () -> Icon
+    @ViewBuilder let badge: () -> Badge
+
+    var body: some View {
+        HStack(spacing: 9) {
+            icon()
+                .frame(width: iconSlot, height: iconSlot)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(title).font(interfaceScale.font(.panelTitle))
+                        .layoutPriority(1)
+                    badge()
+                }
+                Text(subtitle).font(interfaceScale.font(.caption))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// SF 图形的画布自带留白。用离屏像素对齐 RAG 的约 26pt 笔画，同时保留 28pt 图标槽。
+struct WorkspaceRailSymbol: View {
+    @ScaledMetric(relativeTo: .body) private var symbolCanvas: CGFloat = 29
+    let name: String
+
+    var body: some View {
+        Image(systemName: name)
+            .resizable()
+            .scaledToFit()
+            .frame(width: symbolCanvas, height: symbolCanvas)
+            .foregroundStyle(Color.accentColor)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
 /// 在中栏接入两层原生分栏，显隐只按约束重新分配内容空间，不采用默认的窗口扩张策略。
 ///
 /// SwiftUI 没有暴露 NSSplitViewItem.collapseBehavior。探针只沿自己的祖先链配置

@@ -64,9 +64,19 @@ struct AgentWorkspaceView: View {
     @Namespace private var agentSelectionSpace
     @Namespace private var historySelectionSpace
     /// 栏宽测量属于持久化缓存而不是渲染状态；引用对象内部变化不能让整棵工作台重新求值。
-    @State private var columnWidthPersistence = WorkspaceColumnWidthPersistence(layout: AgentWorkspaceLayoutMetrics.columnLayout)
+    @State private var columnWidthPersistence: WorkspaceColumnWidthPersistence
     @Bindable var chromeState: WorkspaceChromeState
     let restoreDraft: () -> AgentComposerDraft?
+
+    init(viewModel: AgentWorkspaceViewModel, chromeState: WorkspaceChromeState,
+         isEmbedded: Bool = false, restoreDraft: @escaping () -> AgentComposerDraft?) {
+        self.viewModel = viewModel
+        self.chromeState = chromeState
+        self.restoreDraft = restoreDraft
+        _columnWidthPersistence = State(initialValue: WorkspaceColumnWidthPersistence(
+            layout: AgentWorkspaceLayoutMetrics.columnLayout, isEmbedded: isEmbedded
+        ))
+    }
 
     var body: some View {
         WorkspaceColumns(chromeState: chromeState, columnWidths: columnWidthPersistence) {
@@ -122,26 +132,13 @@ struct AgentWorkspaceView: View {
     }
 
     private var railHeader: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: "sparkles.rectangle.stack")
-                    .font(agentIconFont(size: 18, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 28, height: 28)
-                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("agent.workspace.title")
-                            .font(agentFont(.headline))
-                        agentWorkspaceBadge("agent.workspace.badge.beta")
-                    }
-                    Text("agent.workspace.subtitle")
-                        .font(agentFont(.caption))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-
+        WorkspaceRailHeader(title: "agent.workspace.title", subtitle: "agent.workspace.subtitle") {
+            WorkspaceRailSymbol(name: "sparkles.rectangle.stack")
+        } badge: {
+            // 徽标保留可见底边，布局时由与 RAG 相同的标题文字决定行高。
+            agentWorkspaceBadge("agent.workspace.badge.beta")
+                .fixedSize()
+                .padding(.bottom, -1)
         }
         .padding(14)
     }

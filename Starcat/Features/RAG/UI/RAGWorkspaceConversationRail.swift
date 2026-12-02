@@ -33,19 +33,12 @@ struct RAGWorkspaceConversationRail: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 9) {
+                WorkspaceRailHeader(title: "rag.workspace.title", subtitle: "rag.workspace.subtitle") {
+                    // RAG 品牌色随系统主题切换，独立于系统强调色。
                     BusinessIcon(.ragWorkspace, pointSize: 28, weight: .semibold)
-                        // 左上角品牌标识走独立双主题色（light #0E9488 / dark #2DD4BF），
-                        // 不随系统强调色变蓝；其余 accent 高亮保持不变。
                         .foregroundStyle(Color("RAGWorkspaceBrand"))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("rag.workspace.title")
-                            .font(ragFont(.headline, weight: .semibold))
-                        Text("rag.workspace.subtitle")
-                            .font(ragFont(.caption))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                } badge: {
+                    EmptyView()
                 }
 
                 indexSummary

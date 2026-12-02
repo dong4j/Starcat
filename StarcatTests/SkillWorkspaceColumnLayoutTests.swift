@@ -71,17 +71,25 @@ struct SkillWorkspaceColumnLayoutTests {
                                       prototype: compact ? .dark : .light)
     }
 
+    @Test("内嵌目录在宽窗填满折叠空间，保留阅读栏宽度和批量页")
+    func embeddedColumnsFillAfterCollapsing() async throws {
+        try await verifyInitialLayout(
+            detailWidth: SkillWorkspaceWindowMetrics.columnLayout.right.ideal, inspectorPresented: true,
+            populated: true, exerciseEmbedded: true
+        )
+    }
+
     /// 对比 Inspector 可见性与恢复宽度，隔离尺寸反馈发生在哪条原生分栏路径。
     private func verifyInitialLayout(
         detailWidth: Double, inspectorPresented: Bool, populated: Bool = false, selected: Bool = false,
-        exerciseTransitions: Bool = false, exerciseDrag: Bool = false, prototype: ColorScheme? = nil
+        exerciseTransitions: Bool = false, exerciseDrag: Bool = false, prototype: ColorScheme? = nil,
+        exerciseEmbedded: Bool = false
     ) async throws {
         let suite = "SkillWorkspace.Layout.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.set(detailWidth, forKey: SkillWorkspaceWindowMetrics.columnLayout.right.defaultsKey)
-        let widths = WorkspaceColumnWidthPersistence(
-            layout: SkillWorkspaceWindowMetrics.columnLayout, defaults: defaults
-        )
+        let layout = SkillWorkspaceWindowMetrics.columnLayout
+        defaults.set(detailWidth, forKey: layout.right.defaultsKey)
+        let widths = WorkspaceColumnWidthPersistence(layout: layout, isEmbedded: exerciseEmbedded, defaults: defaults)
         let model = SkillWorkspaceViewModel()
         if populated {
             let items = SkillWorkspacePreviewFixtures.items()
@@ -103,7 +111,7 @@ struct SkillWorkspaceColumnLayoutTests {
         // 详情页的刷新命令修饰器会读取命令路由；用独立实例隔离，不污染进程级共享路由。
         let commandRouter = StarcatCommandRouter()
         let controller = NSHostingController(rootView: SkillWorkspaceView(
-            viewModel: model, chromeState: chromeState, columnWidths: widths
+            viewModel: model, chromeState: chromeState, isEmbedded: exerciseEmbedded, columnWidths: widths
         )
         .defaultAppStorage(defaults)
         .environment(settings)
@@ -210,6 +218,41 @@ struct SkillWorkspaceColumnLayoutTests {
             }
         }
 
+        if exerciseEmbedded {
+            let sidebar = try #require(contentSplit(in: controller.view, identifier: "skills.sidebarSplit"))
+            #expect(abs(sidebar.arrangedSubviews[0].frame.width - RAGWorkspaceLayoutMetrics.leftIdealWidth) < 1)
+            window.setContentSize(CGSize(width: 1720, height: 878))
+            let resizedFrame = window.frame
+            let content = controller.view
+            try await expectStableFrame(resizedFrame, window: window, content: content)
+            let openSplit = try #require(contentSplit(in: content))
+            let detailWidthBeforeCollapse = openSplit.arrangedSubviews[1].frame.width
+            for leftCollapsed in [false, true] {
+                WorkspaceColumnVisibility.leftBinding(for: chromeState, reduceMotion: true).wrappedValue =
+                    leftCollapsed ? .detailOnly : .all
+                WorkspaceColumnVisibility.rightBinding(for: chromeState, reduceMotion: true).wrappedValue = false
+                try await expectStableFrame(resizedFrame, window: window, content: content)
+                #expect(contentSplit(in: content) == nil)
+                // 右栏已移除，只有目录（及可选侧栏）包含滚动容器；最右的即目录。
+                let catalog = try #require(rightmostScrollFrame(in: content, relativeTo: content))
+                #expect(catalog.width > SkillWorkspaceWindowMetrics.list.maximum)
+                #expect(abs(catalog.maxX - content.bounds.maxX) < 2, "目录应一直铺到宿主右边缘")
+            }
+
+            model.batch = .update([])
+            try await expectStableFrame(resizedFrame, window: window, content: content)
+            #expect(contentSplit(in: content) != nil, "批处理借用右栏，不受折叠偏好影响")
+            #expect(chromeState.isRightColumnCollapsed)
+            model.batch = nil
+            try await expectStableFrame(resizedFrame, window: window, content: content)
+            #expect(contentSplit(in: content) == nil)
+
+            WorkspaceColumnVisibility.rightBinding(for: chromeState, reduceMotion: true).wrappedValue = true
+            try await expectStableFrame(resizedFrame, window: window, content: content)
+            let reopened = try #require(contentSplit(in: content))
+            #expect(abs(reopened.arrangedSubviews[1].frame.width - detailWidthBeforeCollapse) < 1)
+        }
+
         if exerciseDrag {
             window.setContentSize(CGSize(width: 1880, height: 900))
             let resizedFrame = window.frame
@@ -247,16 +290,22 @@ struct SkillWorkspaceColumnLayoutTests {
     }
 
     /// 左侧与阅读区都由原生分栏承载，通过实际阅读区的标识核对它的尺寸。
-    private func contentSplit(in view: NSView) -> NSSplitView? {
+    private func contentSplit(in view: NSView, identifier: String = "skills.readingSplit") -> NSSplitView? {
         if let split = view as? NSSplitView, split.isVertical, split.arrangedSubviews.count == 2,
-           split.identifier?.rawValue == "skills.readingSplit" {
+           split.identifier?.rawValue == identifier {
             return split
         }
-        return view.subviews.lazy.compactMap { contentSplit(in: $0) }.first
+        return view.subviews.lazy.compactMap { contentSplit(in: $0, identifier: identifier) }.first
     }
 
     private func readingContent(in view: NSView) -> NSView? {
         if view.identifier?.rawValue == "skills.readingContent" { return view }
         return view.subviews.lazy.compactMap { readingContent(in: $0) }.first
+    }
+
+    private func rightmostScrollFrame(in view: NSView, relativeTo root: NSView) -> CGRect? {
+        if view is NSScrollView { return view.convert(view.bounds, to: root) }
+        return view.subviews.compactMap { rightmostScrollFrame(in: $0, relativeTo: root) }
+            .max { $0.maxX < $1.maxX }
     }
 }

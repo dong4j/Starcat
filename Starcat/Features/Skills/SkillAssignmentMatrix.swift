@@ -11,6 +11,7 @@ import SwiftUI
 /// 同一个目录只显示一列。入口详情在矩阵内打开，保留表格滚动位置。
 struct SkillAssignmentMatrix: View {
     @Environment(\.starcatInterfaceScale) private var interfaceScale
+    @Environment(\.skillWorkspaceIsEmbedded) private var isEmbedded
     let viewModel: SkillWorkspaceViewModel
     let sidebarHidden: Bool
     let close: () -> Void
@@ -62,7 +63,7 @@ struct SkillAssignmentMatrix: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(SkillWorkspaceSurface.reading)
+        .background(isEmbedded ? SkillEmbeddedWorkspaceSurface.catalog : SkillWorkspaceSurface.reading)
     }
 
     private var table: some View {
@@ -91,7 +92,7 @@ struct SkillAssignmentMatrix: View {
                             }
                             .font(.headline)
                             .padding(.vertical, 10)
-                            .background(SkillWorkspaceSurface.reading)
+                            .background(isEmbedded ? SkillEmbeddedWorkspaceSurface.catalog : SkillWorkspaceSurface.reading)
                         }
                     }
                 }

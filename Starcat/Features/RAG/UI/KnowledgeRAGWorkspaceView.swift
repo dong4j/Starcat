@@ -13,7 +13,7 @@ import SwiftUI
 /// 避免旧版本、手工修改 defaults 或未来范围调整后恢复出不可用布局。
 enum RAGWorkspaceLayoutMetrics {
     static let leftMinimumWidth: CGFloat = 250
-    static let leftIdealWidth: CGFloat = 318
+    static let leftIdealWidth = WorkspaceColumnLayout.embeddedLeftIdealWidth
     static let leftMaximumWidth: CGFloat = 380
 
     // 这是窗口级宽度预算，不直接作为 Answer Surface 的 frame 下限。NavigationSplitView

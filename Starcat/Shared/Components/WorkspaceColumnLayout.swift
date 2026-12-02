@@ -9,6 +9,9 @@ import Foundation
 
 /// 每个工作台独立提供配置，共享分栏不依赖具体功能的尺寸常量。
 struct WorkspaceColumnLayout {
+    /// 主窗三个分面以 RAG 的原始宽度对齐；不共用持久化键。
+    static let embeddedLeftIdealWidth: CGFloat = 318
+
     /// 一个侧栏的可拖动范围、默认值与既有持久化键。
     struct Column {
         let minimum: CGFloat

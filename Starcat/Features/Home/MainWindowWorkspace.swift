@@ -249,7 +249,7 @@ struct MainWindowWorkspaceView: View {
             }
             if let model = session.agent {
                 AgentWorkspaceView(
-                    viewModel: model, chromeState: session.agentChrome,
+                    viewModel: model, chromeState: session.agentChrome, isEmbedded: true,
                     restoreDraft: { session.savedAgentDraft }
                 )
                 .id(ObjectIdentifier(model))
@@ -296,7 +296,7 @@ private struct SkillWorkspaceContentHost: View {
     @Bindable var chromeState: WorkspaceChromeState
 
     var body: some View {
-        SkillWorkspaceView(viewModel: viewModel, chromeState: chromeState)
+        SkillWorkspaceView(viewModel: viewModel, chromeState: chromeState, isEmbedded: true)
             .sheet(item: $viewModel.importPresentation) { presentation in
                 SkillImportSheet(viewModel: viewModel, presentation: presentation)
                     .appLocaleEnvironment()

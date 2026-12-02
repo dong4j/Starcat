@@ -12,6 +12,9 @@ import Foundation
 enum ExploreHistoryCategory: String, Codable, CaseIterable, Identifiable, Sendable {
     case recommendations
     case weekly
+    case linuxDo
+    case xProjects
+    case allStars
 
     var id: String { rawValue }
 }
@@ -72,6 +75,27 @@ struct ExploreHistoryPreference: Codable, Equatable, Sendable {
     /// 列表查询身份必须包含范围，否则改偏好后旧分页窗口会冒充新条件结果。
     var identity: String {
         "\(dateRange.rawValue)|\(categories.map(\.rawValue).sorted().joined(separator: ","))"
+    }
+}
+
+/// 单次查询使用固定的本地自然日边界；Hashable 值同时用作分页和摘要身份。
+struct ExploreHistoryWindow: Hashable, Sendable {
+    let start: Date
+    let end: Date
+
+    init?(range: ExploreHistoryDateRange?, now: Date = Date(), timeZone: TimeZone = .current) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        guard let start = range?.startDate(now: now, calendar: calendar),
+              let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else { return nil }
+        self.start = start
+        self.end = end
+    }
+
+    /// Stars 使用记录上的 Star 时间；日期缺失不改写，解除范围仍可读取原行。
+    func containsStar(_ date: String?) -> Bool {
+        guard let date = ISO8601DateFormatter.githubDate(from: date) else { return false }
+        return date >= start && date < end
     }
 }
 

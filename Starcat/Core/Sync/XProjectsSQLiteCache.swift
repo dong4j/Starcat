@@ -35,6 +35,7 @@ struct XProjectsQuery: Hashable, Sendable {
     var search = ""
     /// 侧栏点了还没有目录记录的关注账号。空 `authorIDs` 仍表示全部，不能用空集合表示「这个账号没有项目」。
     var pendingHandle: String? = nil
+    var historyWindow: ExploreHistoryWindow? = nil
 
     var hasFilters: Bool { !authorIDs.isEmpty || !languages.isEmpty || pendingHandle != nil }
 
@@ -64,6 +65,12 @@ struct XProjectsPage: Sendable {
     let limit: Int
     let offset: Int
     var nextOffset: Int? { offset + rows.count < matchedTotal && !rows.isEmpty ? offset + rows.count : nil }
+}
+
+/// 限定后的公开目录计数；账号数逐人按仓去重，不能相加推导父计数。
+struct XProjectsHistoryCounts: Sendable {
+    let total: Int
+    let byAuthor: [String: Int]
 }
 
 /// Actor-owned cache; every replacement clears source lists and old index entries in the same transaction.
@@ -183,6 +190,23 @@ struct XProjectsSQLiteCache {
         }
     }
 
+    /// 只统计已采集证据，不能拿核验时间或未读取的 X 历史补数。
+    func historyCounts(key: XProjectsCatalogKey, window: ExploreHistoryWindow) throws -> XProjectsHistoryCounts? {
+        try reader.read { db in
+            guard try Self.checkedMetadata(db, key: key, providerID: key.providerID) != nil else { return nil }
+            let args: StatementArguments = [key.providerID, window.start.timeIntervalSince1970, window.end.timeIntervalSince1970]
+            let scope = "FROM evidence WHERE provider = ? AND " + Self.historyPredicate("evidence")
+            let total = try Int.fetchOne(db, sql: "SELECT COUNT(DISTINCT repo_id) " + scope, arguments: args) ?? 0
+            let rows = try Row.fetchAll(db, sql: "SELECT author_id, COUNT(DISTINCT repo_id) AS count " + scope + " GROUP BY author_id", arguments: args)
+            let counts = Dictionary(uniqueKeysWithValues: rows.map { ($0["author_id"] as String, $0["count"] as Int) })
+            return XProjectsHistoryCounts(total: total, byAuthor: counts)
+        }
+    }
+
+    private static func historyPredicate(_ evidence: String) -> String {
+        "\(evidence).published_at >= ? AND \(evidence).published_at < ?"
+    }
+
     /// Match author on evidence before picking the newest row. For pagination only the current page's DTOs are decoded.
     func page(key: XProjectsCatalogKey?, providerID: String, query: XProjectsQuery, limit: Int, offset: Int, repoID: Int64?) throws -> XProjectsPage? {
         try reader.read { db in
@@ -209,17 +233,22 @@ struct XProjectsSQLiteCache {
             let authorIDs = query.authorIDs.sorted()
             let authorPlaceholders = Array(repeating: "?", count: authorIDs.count).joined(separator: ",")
             // 在挑选最新原帖前限制作者，卡片作者、排序和计数才会使用同一组匹配结果。
-            let authorWhere = authorIDs.isEmpty ? "" : " AND e.author_id IN (\(authorPlaceholders))"
+            var evidenceWhere = authorIDs.isEmpty ? "" : " AND e.author_id IN (\(authorPlaceholders))"
+            var evidenceArgs = StatementArguments(authorIDs)
+            if let window = query.historyWindow {
+                evidenceWhere += " AND " + Self.historyPredicate("e")
+                evidenceArgs += [window.start.timeIntervalSince1970, window.end.timeIntervalSince1970]
+            }
             let matched = """
                 FROM repos r
                 JOIN evidence e ON e.provider = r.provider AND e.repo_id = r.repo_id AND e.post_id = (
                     SELECT e.post_id FROM evidence e
-                    WHERE e.provider = r.provider AND e.repo_id = r.repo_id\(authorWhere)
+                    WHERE e.provider = r.provider AND e.repo_id = r.repo_id\(evidenceWhere)
                     ORDER BY e.published_at DESC, e.post_id DESC LIMIT 1
                 )
                 WHERE \(repoWhere)
                 """
-            let args = StatementArguments(authorIDs) + repoArgs
+            let args = evidenceArgs + repoArgs
             let total = try Int.fetchOne(db, sql: "SELECT COUNT(*) \(matched)", arguments: args) ?? 0
             let rows = try Row.fetchAll(db, sql: """
                 SELECT selected.body, selected.post_id, selected.published_at, selected.source_count, a.handle

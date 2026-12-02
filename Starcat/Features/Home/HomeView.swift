@@ -166,6 +166,7 @@ struct HomeView: View {
     /// 历史查询与选择由窗口持有，打开卡片或切换分类不重建。
     @State private var recommendationHistoryModel = RecommendationHistoryListModel()
     @State private var recommendationCalendarRevision = 0
+    @State private var historyReferenceDate = Date()
     /// 只有探索侧栏需要投影，即使推荐中栏没有挂载也能显示与同一范围相符的摘要。
     private var recommendationProjectionIdentity: String? {
         let store = dependencies.dailyRecommendationStore
@@ -180,6 +181,25 @@ struct HomeView: View {
     private var recommendationHistoryPreference: ExploreHistoryPreference? {
         if selectedExploreMode == .recommendations, isHistoryScopeTemporarilyUnrestricted { return nil }
         return ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .recommendations)
+    }
+
+    private var starredHistoryWindow: ExploreHistoryWindow? {
+        if selectedSidebarPage == .manage, viewModel.selection == .allStars, isHistoryScopeTemporarilyUnrestricted { return nil }
+        let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .allStars)?.dateRange
+        return ExploreHistoryWindow(range: range, now: historyReferenceDate)
+    }
+
+    private var xProjectsHistoryWindow: ExploreHistoryWindow? {
+        if isHistoryScopeTemporarilyUnrestricted, selectedExploreMode == .xProjects { return nil }
+        let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .xProjects)?.dateRange
+        return ExploreHistoryWindow(range: range, now: historyReferenceDate)
+    }
+
+    private var linuxDoHistoryWindow: ExploreHistoryWindow? {
+        if isHistoryScopeTemporarilyUnrestricted, selectedExploreMode == .discover,
+           dependencies.linuxDoStore.selectedSource == .linuxDo { return nil }
+        let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .linuxDo)?.dateRange
+        return ExploreHistoryWindow(range: range, now: historyReferenceDate)
     }
 
     /// 临时查看只作用于当前窗口的日期条件，离开探索分类或换账号后自动恢复。
@@ -839,6 +859,13 @@ struct HomeView: View {
         ) { _ in
             // 日期分组改为缓存投影后，不能再靠视图重绘偶然刷新自然日边界。
             recommendationCalendarRevision &+= 1
+            historyReferenceDate = Date()
+        }
+        .task(id: starredHistoryWindow) {
+            await viewModel.applyStarredHistoryWindow(starredHistoryWindow)
+        }
+        .onChange(of: viewModel.selection) { _, selection in
+            if selectedSidebarPage == .manage, selection != .allStars { isHistoryScopeTemporarilyUnrestricted = false }
         }
         .task(id: recommendationProjectionIdentity) {
             guard let identity = recommendationProjectionIdentity, !Task.isCancelled else { return }
@@ -1043,7 +1070,7 @@ struct HomeView: View {
         }
         // Manage ↔ Trending 切换时，记住各自的上次选择，切换回来时恢复
         .onChange(of: selectedSidebarPage) { oldPage, newPage in
-            if newPage != .trending { isHistoryScopeTemporarilyUnrestricted = false }
+            isHistoryScopeTemporarilyUnrestricted = false
             commandRouter.activate(.list)
             handleSidebarPageChange(oldPage: oldPage, newPage: newPage)
         }
@@ -1139,6 +1166,7 @@ struct HomeView: View {
             reconcileDailyRadarPreferences()
         }
         .onChange(of: dependencies.linuxDoStore.selectedSource) { _, _ in
+            isHistoryScopeTemporarilyUnrestricted = false
             reconcileExploreCatalogPreferences()
         }
         .onChange(of: selectedTrendingLanguage) { _, language in
@@ -1591,6 +1619,9 @@ struct HomeView: View {
             currentActivityTintColor: derivedActivityTintColor,
             dailyRadarPreviewPresentation: dailyRadarPreviewPresentation,
             dailyRadarModel: dailyRadarModel,
+            starredHistoryWindow: starredHistoryWindow,
+            xProjectsHistoryWindow: xProjectsHistoryWindow,
+            linuxDoHistoryWindow: linuxDoHistoryWindow,
             recommendationHistoryModel: recommendationHistoryModel,
             xProjectsListModel: xProjectsListModel,
             newFeatureBadgeStore: newFeatureBadgeStore,
@@ -1634,6 +1665,9 @@ struct HomeView: View {
             selectedPage: selectedSidebarPage,
             recommendationHistoryModel: recommendationHistoryModel,
             onShowDailyRecommendations: { showsDailyRecommendations = true },
+            starredHistoryWindow: starredHistoryWindow,
+            xProjectsHistoryWindow: xProjectsHistoryWindow,
+            linuxDoHistoryWindow: linuxDoHistoryWindow,
             isHistoryScopeTemporarilyUnrestricted: isHistoryScopeTemporarilyUnrestricted,
             onToggleHistoryScope: { isHistoryScopeTemporarilyUnrestricted.toggle() },
             selectedExploreMode: $selectedExploreMode,

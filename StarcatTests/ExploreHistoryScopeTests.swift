@@ -45,6 +45,21 @@ struct ExploreHistoryScopeTests {
         #expect(await oldest.value == nil)
     }
 
+    @Test("旧安装选项可解码，新分类稳定标识各自独立且默认仍不限")
+    func expandedCategoryPreferencesRoundTrip() throws {
+        let decoder = JSONDecoder()
+        let old = try decoder.decode(ExploreHistoryPreference.self, from: Data(#"{"categories":["weekly","recommendations"],"dateRange":"pastYear"}"#.utf8))
+        #expect(old.categories == [.weekly, .recommendations])
+        #expect(ExploreHistoryScope.preference(old, for: .linuxDo) == nil)
+        #expect(ExploreHistoryScope.preference(old, for: .xProjects) == nil)
+        #expect(ExploreHistoryScope.preference(old, for: .allStars) == nil)
+        let updated = ExploreHistoryPreference(categories: [.linuxDo, .xProjects, .allStars], dateRange: .currentYear)
+        #expect(try decoder.decode(ExploreHistoryPreference.self, from: JSONEncoder().encode(updated)) == updated)
+        #expect(Set(ExploreHistoryCategory.allCases.map(\.rawValue)) == ["weekly", "recommendations", "linuxDo", "xProjects", "allStars"])
+        #expect(ExploreHistoryPreference().dateRange == .unlimited)
+        #expect(ExploreHistoryPreference().categories.isEmpty)
+    }
+
     @Test("滚动一年按参考日计算并包含起日和今天，自然年从一月一日开始")
     func dateRangeBoundaries() throws {
         let now = date(2026, month: 3, day: 15)

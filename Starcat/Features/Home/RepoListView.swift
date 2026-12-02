@@ -117,6 +117,9 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
     let xProjectsListModel: XProjectsListModel
     let trendingLanguageStore: TrendingLanguageStore
     let weeklyViewModel: WeeklyContentViewModel?
+    let linuxDoListModel: LinuxDoListModel
+    let linuxDoHistoryWindow: ExploreHistoryWindow?
+    let xProjectsHistoryWindow: ExploreHistoryWindow?
     let awesomeStore: AwesomeStore
     let recommendationHistoryModel: RecommendationHistoryListModel
     let activityCategoryCountService: ActivityCategoryCountService
@@ -194,9 +197,16 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
 
     private var exploreRepoCountSubtitle: String {
         if selectedExploreMode == .xProjects {
-            guard let total = xProjectsStore.summary?.metadata.total else { return "" }
-            guard let request = xProjectsListModel.request, request.query == xProjectsListModel.query,
-                  request.key == xProjectsStore.summary?.metadata.key else { return repoCountSubtitle(total) }
+            let catalog = xProjectsStore.summary?.metadata
+            var expectedQuery = xProjectsListModel.query
+            expectedQuery.historyWindow = xProjectsHistoryWindow
+            let isCurrent = xProjectsListModel.request?.query == expectedQuery && xProjectsListModel.request?.key == catalog?.key
+            // 有限范围尚未返回时，既不能复用上一范围的命中数，也不能展示全量目录数。
+            if xProjectsHistoryWindow != nil {
+                return isCurrent ? repoCountSubtitle(xProjectsListModel.matchedTotal) : ""
+            }
+            guard let total = catalog?.total else { return "" }
+            guard isCurrent else { return repoCountSubtitle(total) }
             let matched = xProjectsListModel.matchedTotal
             return matched == total && !xProjectsListModel.hasActiveFilters ? repoCountSubtitle(total)
                 : String(format: String.l10n("list.filteredRepoCountFormat"), locale: locale, matched, total)
@@ -207,6 +217,15 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
             guard let total = recommendationHistoryModel.catalogCount else { return "" }
             return current == total ? repoCountSubtitle(current)
                 : String(format: String.l10n("list.filteredRepoCountFormat"), current, total)
+        }
+        if selectedExploreMode == .discover, linuxDoStore.selectedSource == .linuxDo {
+            let displayed = linuxDoListModel.request
+            if let linuxDoHistoryWindow {
+                guard displayed?.key == linuxDoStore.catalogKey,
+                      displayed?.query.base.historyWindow == linuxDoHistoryWindow else { return "" }
+                return repoCountSubtitle(linuxDoListModel.total)
+            }
+            if displayed?.query.base.historyWindow != nil { return "" }
         }
         if selectedExploreMode == .weekly {
             // 目录语言数不含中栏搜索。用已发布的查询总数，不把页长或尚未取到的目录当成 0。
@@ -508,6 +527,9 @@ struct RepoListView: View {
     let selectedPage: SidebarRootPage
     let recommendationHistoryModel: RecommendationHistoryListModel
     let onShowDailyRecommendations: () -> Void
+    var starredHistoryWindow: ExploreHistoryWindow?
+    var xProjectsHistoryWindow: ExploreHistoryWindow?
+    var linuxDoHistoryWindow: ExploreHistoryWindow?
     var isHistoryScopeTemporarilyUnrestricted = false
     var onToggleHistoryScope: (() -> Void)?
     @Binding var selectedExploreMode: ExploreMode
@@ -813,6 +835,9 @@ struct RepoListView: View {
                 xProjectsListModel: xProjectsListModel,
                 trendingLanguageStore: dependencies.trendingLanguageStore,
                 weeklyViewModel: weeklyViewModel,
+                linuxDoListModel: linuxDoListModel,
+                linuxDoHistoryWindow: linuxDoHistoryWindow,
+                xProjectsHistoryWindow: xProjectsHistoryWindow,
                 awesomeStore: dependencies.awesomeStore,
                 recommendationHistoryModel: recommendationHistoryModel,
                 activityCategoryCountService: dependencies.activityCategoryCountService,
@@ -1532,6 +1557,8 @@ struct RepoListView: View {
                     githubAPIClient: githubAPIClient,
                     discoveryViewModel: discoveryViewModel,
                     linuxDoListModel: linuxDoListModel,
+                    linuxDoHistoryWindow: linuxDoHistoryWindow,
+                    xProjectsHistoryWindow: xProjectsHistoryWindow,
                     xProjectsListModel: xProjectsListModel,
                     recommendationHistoryModel: recommendationHistoryModel,
                     onShowDailyRecommendations: onShowDailyRecommendations,
@@ -1815,6 +1842,12 @@ struct RepoListView: View {
                 Spacer()
                     .layoutPriority(AdaptiveToolbarStatusText.spacerPriority)
 
+                if viewModel.selection == .allStars,
+                   ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .allStars) != nil {
+                    Button(isHistoryScopeTemporarilyUnrestricted ? "recommendations.history.restoreScope" : "recommendations.history.viewEarlier") {
+                        onToggleHistoryScope?()
+                    }
+                }
                 if let text = manageSyncDescription {
                     AdaptiveToolbarStatusText(text: text)
                         .font(.caption)
@@ -2418,6 +2451,11 @@ struct RepoListView: View {
         // **R-07.2 修订**：DB 分页模式下 filteredSorted 只镜像已加载前缀，标题数量
         // 必须读 ViewModel 的真实查询总数，避免 1800+ 仓库首屏只显示 20。
         let currentCount = viewModel.visibleRepoTotalCount
+        if viewModel.selection == .allStars {
+            guard viewModel.starredHistoryWindow == starredHistoryWindow,
+                  viewModel.publishedListQuery == viewModel.listQuery else { return "" }
+            if starredHistoryWindow != nil { return repoCountSubtitle(currentCount) }
+        }
         if manageNavigationPresentation.isFilteredScope || viewModel.hasActiveFilter {
             return String(
                 format: String.l10n("list.filteredRepoCountFormat"),

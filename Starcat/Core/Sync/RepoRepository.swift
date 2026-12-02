@@ -954,6 +954,10 @@ struct GRDBRepoRepository {
             }
         case .allStars:
             whereClauses.append("r.is_starred = 1")
+            if let window = filters.starredHistoryWindow {
+                whereClauses.append("unixepoch(r.starred_at) >= ? AND unixepoch(r.starred_at) < ?")
+                args.append(contentsOf: [window.start.timeIntervalSince1970, window.end.timeIntervalSince1970])
+            }
         case .library:
             joins.append("JOIN repo_notes rn_scope ON rn_scope.repo_id = r.id AND rn_scope.library_state = 'in_library'")
             whereClauses.append("1 = 1")

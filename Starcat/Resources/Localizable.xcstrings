@@ -606049,6 +606049,27 @@
         }
       }
     },
+    "settings.general.historyScope.categories" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Kategorien für den Zeitraum" } },
+        "en" : { "stringUnit" : { "state" : "needs_review", "value" : "Categories using this range" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Categorías que usan este intervalo" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Catégories concernées" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Kategori yang memakai rentang ini" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Categorie a cui si applica l’intervallo" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "期間を適用するカテゴリ" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "기간을 적용할 카테고리" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Categorieën die dit bereik gebruiken" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kategorie objęte zakresem" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Categorias que usam este período" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Категории, к которым применяется период" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Aralığın uygulanacağı kategoriler" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Категорії, до яких застосовується період" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Danh mục áp dụng khoảng thời gian này" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "适用分类" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "適用分類" } }
+      }
+    },
     "settings.general.historyScope.currentYear" : {
       "extractionState" : "manual",
       "localizations" : {

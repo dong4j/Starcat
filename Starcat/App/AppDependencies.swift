@@ -215,11 +215,22 @@ final class AppDependencies {
     @ObservationIgnored var ragComposerDraftStore = RAGComposerDraftStore()
     @ObservationIgnored private var workspaceRAGDraftFile: URL?
 
-    func loadWorkspaceRAGDrafts() {
-        let file = MainWindowWorkspaceDraftFile.rag.url(databasePath: database.databasePath)
-        guard let file, workspaceRAGDraftFile != file else { return }
-        ragComposerDraftStore = MainWindowWorkspaceDraftFile.load(RAGComposerDraftStore.self, from: file) ?? .init()
+    /// 冻结账号和会话身份；盘上 JSON 的读取、解码不能挡住工作区外壳的首帧。
+    func loadWorkspaceRAGDrafts(while isCurrent: () -> Bool) async -> Bool {
+        guard !isChangingWorkspaceAccount, isCurrent() else { return false }
+        let revision = databaseScopeRevision
+        let account = database.currentUserId
+        guard let file = MainWindowWorkspaceDraftFile.rag.url(databasePath: database.databasePath),
+              workspaceRAGDraftFile != file else { return true }
+        let beforeRead = ragComposerDraftStore
+        let restored = await MainWindowWorkspaceDraftFile.readRAGDrafts(from: file)
+        guard !Task.isCancelled, isCurrent(), !isChangingWorkspaceAccount,
+              databaseScopeRevision == revision, database.currentUserId == account else { return false }
+        // 同一账号的迟到读取不重复合并，也不得覆盖在此期间已经产生的新草稿。
+        guard workspaceRAGDraftFile != file else { return true }
+        if let restored { ragComposerDraftStore.restore(restored, keepingChangesSince: beforeRead) }
         workspaceRAGDraftFile = file
+        return true
     }
 
     func saveWorkspaceRAGDrafts() {

@@ -773,7 +773,7 @@ struct RepoListView: View {
         } label: {
             EmptyView()
         }
-        .keyboardShortcut("a", modifiers: .command)
+        .mainWindowSelectAllShortcut()
         .disabled(!store.isActive || selectedPage != .manage)
         .hidden()
     }

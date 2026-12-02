@@ -11,9 +11,11 @@ import MCP
 
 extension AppDependencies {
     /// 复用已打开工作台以保留取消、标题和草稿生命周期；无窗口时创建仅执行业务的实例。
-    func publicRAGWorkspace() -> KnowledgeRAGWorkspaceViewModel {
+    func publicRAGWorkspace() async throws -> KnowledgeRAGWorkspaceViewModel {
         if let activeKnowledgeRAGWorkspace { return activeKnowledgeRAGWorkspace }
-        loadWorkspaceRAGDrafts()
+        guard await loadWorkspaceRAGDrafts(while: { true }) else { throw CancellationError() }
+        // 等待读盘时主窗可能已经挂载工作台。更新后的实例继续负责会话运行。
+        if let activeKnowledgeRAGWorkspace { return activeKnowledgeRAGWorkspace }
         let home = HomeViewModel(
             repository: repoRepository, tagRepository: tagRepository, repoTagRepository: repoTagRepository,
             repoNoteRepository: repoNoteRepository, repoHealthRepository: repoHealthRepository,
@@ -56,7 +58,7 @@ extension StarcatMCPPublicFacade {
         }
         if name == "get_rag_conversation" { return Self.ragDetail(detail, limit: limit, offset: offset) }
         if dryRun { return preview(name, target: Self.ragSummary(detail.summary)) }
-        let workspace = app.publicRAGWorkspace()
+        let workspace = try await app.publicRAGWorkspace()
         switch name {
         case "delete_rag_conversation":
             try await workspace.deleteConversationOperation(id)

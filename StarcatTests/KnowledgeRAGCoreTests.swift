@@ -14,15 +14,15 @@ import Testing
 @Suite("Knowledge RAG Core")
 struct KnowledgeRAGCoreTests {
     @Test("工作区草稿文件跟随账号路径，并可在新工作区恢复原会话")
-    func workspaceDraftIsScopedToDatabasePath() throws {
+    func workspaceDraftIsScopedToDatabasePath() async throws {
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: temporary) }
-        let firstFile = MainWindowWorkspaceDraftFile.rag.url(
+        let firstFile = try #require(MainWindowWorkspaceDraftFile.rag.url(
             databasePath: temporary.appendingPathComponent("users/42/starcat.sqlite").path
-        )
-        let secondFile = MainWindowWorkspaceDraftFile.rag.url(
+        ))
+        let secondFile = try #require(MainWindowWorkspaceDraftFile.rag.url(
             databasePath: temporary.appendingPathComponent("users/81/starcat.sqlite").path
-        )
+        ))
         let conversationID = UUID()
         let draft = RAGComposerDraftSnapshot(
             draftQuestion: "未发送的问题",
@@ -36,11 +36,35 @@ struct KnowledgeRAGCoreTests {
         store.save(draft, for: conversationID)
         store.lastConversationID = conversationID
         MainWindowWorkspaceDraftFile.save(store, to: firstFile)
-        let restored = try #require(MainWindowWorkspaceDraftFile.load(RAGComposerDraftStore.self, from: firstFile))
+        let restored = try #require(await MainWindowWorkspaceDraftFile.readRAGDrafts(from: firstFile))
         #expect(restored.lastConversationID == conversationID)
         #expect(restored.draft(for: conversationID) == draft)
-        #expect(MainWindowWorkspaceDraftFile.load(RAGComposerDraftStore.self, from: secondFile) == nil)
+        #expect(await MainWindowWorkspaceDraftFile.readRAGDrafts(from: secondFile) == nil)
         #expect(MainWindowWorkspaceDraftFile.rag.url(databasePath: nil) == nil)
+    }
+
+    @Test("迟到的磁盘草稿补全未打开的会话，保留新编辑与删除")
+    func restoringWorkspaceDraftsPreservesInMemoryChanges() {
+        let edited = UUID()
+        let deleted = UUID()
+        let untouched = UUID()
+        var disk = RAGComposerDraftStore()
+        disk.save(.init(draftQuestion: "旧盘内容"), for: edited)
+        disk.save(.init(draftQuestion: "已删除"), for: deleted)
+        disk.save(.init(draftQuestion: "待恢复"), for: untouched)
+        disk.lastConversationID = untouched
+        var current = RAGComposerDraftStore()
+        current.save(.init(draftQuestion: "已删除"), for: deleted)
+        current.lastConversationID = deleted
+        let beforeRead = current
+        current.remove(deleted)
+        current.save(.init(draftQuestion: "新编辑"), for: edited)
+        current.restore(disk, keepingChangesSince: beforeRead)
+
+        #expect(current.draft(for: edited)?.draftQuestion == "新编辑")
+        #expect(current.draft(for: deleted) == nil)
+        #expect(current.draft(for: untouched)?.draftQuestion == "待恢复")
+        #expect(current.lastConversationID == nil)
     }
 
     @Test("索引状态读模型统一空态、覆盖率与问题计数")

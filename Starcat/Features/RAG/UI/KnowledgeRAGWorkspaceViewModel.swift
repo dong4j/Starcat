@@ -282,7 +282,7 @@ struct RAGConversationPresentationCache {
 /// 切换会话或关闭 RAG 工作台时暂存的 Composer 草稿。
 ///
 /// 只保存未发送的输入。附件保存文件引用，发送时仍由原处理器校验实际大小和读取权限。
-struct RAGComposerDraftSnapshot: Equatable, Codable {
+struct RAGComposerDraftSnapshot: Equatable, Codable, Sendable {
     var draftQuestion: String = ""
     var selectedRepoContexts: [Repo] = []
     var attachments: [RAGComposerAttachment] = []
@@ -297,9 +297,22 @@ struct RAGComposerDraftSnapshot: Equatable, Codable {
 }
 
 /// 按会话隔离 Composer 草稿。文件仅在真正关窗或退出账号时写入账号目录。
-struct RAGComposerDraftStore: Codable {
+struct RAGComposerDraftStore: Codable, Sendable {
     var lastConversationID: UUID?
     private var draftsByID: [UUID: RAGComposerDraftSnapshot] = [:]
+
+    /// 首开读盘期间若另一入口已经改过会话，只恢复未被新状态替换的值。
+    mutating func restore(_ disk: Self, keepingChangesSince beforeRead: Self) {
+        let current = self
+        self = disk
+        for (id, _) in beforeRead.draftsByID where current.draftsByID[id] == nil {
+            draftsByID[id] = nil
+        }
+        draftsByID.merge(current.draftsByID) { _, current in current }
+        if current.lastConversationID != beforeRead.lastConversationID || current.lastConversationID != nil {
+            lastConversationID = current.lastConversationID
+        }
+    }
 
     var count: Int { draftsByID.count }
 

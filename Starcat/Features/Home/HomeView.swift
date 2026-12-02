@@ -36,6 +36,15 @@
 import AppKit
 import SwiftUI
 
+extension View {
+    /// 图谱沿用原来的禁用策略。工作区由同窗 cover 拦截鼠标，此处只隔离辅助功能：
+    /// 在 NavigationSplitView 根切换 allowsHitTesting 会让三栏内容上移一个原生工具栏高度。
+    func mainWindowNavigationInteraction(graphPresented: Bool, workspaceBlocksInput: Bool) -> some View {
+        disabled(graphPresented)
+            .accessibilityHidden(graphPresented || workspaceBlocksInput)
+    }
+}
+
 struct HomeView: View {
 
     private enum ListPreferenceKey {
@@ -343,14 +352,24 @@ struct HomeView: View {
 
     var body: some View {
         navigationWithLifecycle
-            .overlay {
-                MainWindowWorkspaceView(
-                    session: mainWorkspaceSession,
-                    dependencies: dependencies,
-                    onSelect: { openMainWorkspace($0) },
-                    onClose: collapseMainWorkspace
-                )
-                .allowsHitTesting(mainWorkspaceSession.isPresented)
+            .background {
+                MainWindowWorkspaceOverlay(
+                    isPresented: mainWorkspaceSession.isPresented,
+                    blocksInteraction: mainWorkspaceSession.blocksMainWindowInteraction,
+                    reduceMotion: reduceMotion,
+                    onReveal: mainWorkspaceSession.didBeginReveal,
+                    onCollapse: { mainWorkspaceSession.didFinishCollapse(in: mainWindowReference.window) }
+                ) { nativeControls in
+                    MainWindowWorkspaceView(
+                        session: mainWorkspaceSession,
+                        dependencies: dependencies,
+                        homeViewModel: viewModel,
+                        nativeWindowControls: nativeControls,
+                        onSelect: { openMainWorkspace($0) },
+                        onClose: collapseMainWorkspace
+                    )
+                }
+                .frame(width: 0, height: 0)
             }
             .modifier(DailyRecommendationHost(
                 isPresented: $showsDailyRecommendations,
@@ -392,8 +411,9 @@ struct HomeView: View {
             }
         }
         .overlayPreferenceValue(GettingStartedAnchorPreferenceKey.self) { anchors in
-            if !isContentWorkspacePresented && !mainWorkspaceSession.isPresented {
+            if !isContentWorkspacePresented {
                 gettingStartedOverlay(anchors: anchors)
+                    .accessibilityHidden(mainWorkspaceSession.blocksMainWindowInteraction)
             }
         }
         .onChange(of: searchCenterViewModel.isPresented) { _, isPresented in
@@ -455,9 +475,8 @@ struct HomeView: View {
     /// 不改整窗 chrome / safe area，也不使用固定侧栏宽度或 toolbar 高度。
     private var navigationWithContentWorkspace: AnyView {
         AnyView(baseNavigation
-            .disabled(isGraphOverlayPresented || mainWorkspaceSession.isPresented)
-            .allowsHitTesting(!mainWorkspaceSession.isPresented)
-            .accessibilityHidden(isGraphOverlayPresented || mainWorkspaceSession.isPresented)
+            .mainWindowNavigationInteraction(graphPresented: isGraphOverlayPresented,
+                                             workspaceBlocksInput: mainWorkspaceSession.blocksMainWindowInteraction)
             .background {
                 FollowGraphWindowOverlay(isPresented: showsFollowGraph, onEscape: {
                     if !followGraphModel.search.isEmpty { followGraphModel.search = "" }
@@ -501,7 +520,7 @@ struct HomeView: View {
                         MainWindowContentOverlay(
                             isPresented: isContentWorkspacePresented,
                             reduceMotion: reduceMotion,
-                            isCovered: mainWorkspaceSession.isPresented
+                            blocksInteraction: mainWorkspaceSession.blocksMainWindowInteraction
                         ) {
                             contentWorkspace
                         }
@@ -783,33 +802,21 @@ struct HomeView: View {
     }
 
     /// 主菜单、状态栏及页面入口共用门禁；旧窗仍有焦点时也将动作落到主窗。
-    private func openMainWorkspace(_ pane: MainWindowWorkspacePane) {
-        guard mainWorkspaceSession.open(
-            pane, dependencies: dependencies, homeViewModel: viewModel,
-            window: mainWindowReference.window
-        ) else { return }
+    @discardableResult
+    private func openMainWorkspace(_ pane: MainWindowWorkspacePane) -> Bool {
+        guard mainWorkspaceSession.open(pane, dependencies: dependencies, window: mainWindowReference.window) else {
+            return false
+        }
         searchCenterViewModel.dismiss()
         showsFollowGraph = false
         showsTagGraph = false
         showsStarHistory = false
         if pane == .rag { gettingStartedStore.markCompleted(.useRAGWorkspace) }
+        return true
     }
 
     private func collapseMainWorkspace() {
-        mainWorkspaceSession.collapse(in: mainWindowReference.window)
-    }
-
-    private func openMainWorkspaceSuccessfully() -> Bool {
-        guard mainWorkspaceSession.open(
-            .rag, dependencies: dependencies, homeViewModel: viewModel,
-            window: mainWindowReference.window
-        ) else { return false }
-        searchCenterViewModel.dismiss()
-        showsFollowGraph = false
-        showsTagGraph = false
-        showsStarHistory = false
-        gettingStartedStore.markCompleted(.useRAGWorkspace)
-        return true
+        mainWorkspaceSession.collapse()
     }
 
     private var navigationWithStartupLifecycle: AnyView {
@@ -1465,7 +1472,7 @@ struct HomeView: View {
     }
 
     private func openKnowledgeRAGWorkspaceForGettingStarted() {
-        if openMainWorkspaceSuccessfully() {
+        if openMainWorkspace(.rag) {
             NotificationCenter.default.post(name: .gettingStartedDidOpenRAGWorkspace, object: nil)
         }
     }

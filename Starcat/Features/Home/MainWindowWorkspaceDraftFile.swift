@@ -21,6 +21,11 @@ enum MainWindowWorkspaceDraftFile: String {
             .appendingPathComponent("\(rawValue).json", isDirectory: false)
     }
 
+    /// 只把冻结的文件路径交给后台；实际应用由主线程按账号／会话身份校验。
+    static func readRAGDrafts(from file: URL) async -> RAGComposerDraftStore? {
+        await Task.detached(priority: .userInitiated) { load(RAGComposerDraftStore.self, from: file) }.value
+    }
+
     static func load<Snapshot: Decodable>(_ type: Snapshot.Type, from file: URL?) -> Snapshot? {
         guard let file else { return nil }
         do {

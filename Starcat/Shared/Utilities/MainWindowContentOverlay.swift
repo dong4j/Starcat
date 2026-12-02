@@ -19,7 +19,7 @@ import SwiftUI
 struct MainWindowContentOverlay<Overlay: View>: NSViewRepresentable {
     let isPresented: Bool
     let reduceMotion: Bool
-    var isCovered = false
+    var blocksInteraction = false
     @ViewBuilder var content: () -> Overlay
 
     func makeCoordinator() -> Coordinator {
@@ -44,8 +44,7 @@ struct MainWindowContentOverlay<Overlay: View>: NSViewRepresentable {
                 environment: context.environment,
                 content: content
             ),
-            isPresented: isPresented && !isCovered,
-            isCovered: isCovered
+            interceptsEvents: isPresented && !blocksInteraction
         )
         // SwiftUI 先更新 representable、后完成分栏布局；下一轮再读取实际坐标，
         // 避免侧栏拖动时使用上一帧的 origin。这里不回写 State，不触发布局循环。
@@ -69,8 +68,7 @@ struct MainWindowContentOverlay<Overlay: View>: NSViewRepresentable {
         func update(
             from probe: ProbeView,
             rootView: MainWindowContentOverlayBody<Overlay>,
-            isPresented: Bool,
-            isCovered: Bool
+            interceptsEvents: Bool
         ) {
             if let hostingView {
                 hostingView.rootView = rootView
@@ -81,9 +79,9 @@ struct MainWindowContentOverlay<Overlay: View>: NSViewRepresentable {
                 view.safeAreaRegions = []
                 hostingView = view
             }
-            hostingView?.interceptsEvents = isPresented
-            hostingView?.setAccessibilityHidden(!isPresented)
-            hostingView?.isHidden = isCovered
+            // 整窗工作区滑过时，这两栏继续绘制，输入和辅助功能由上层接管。
+            hostingView?.interceptsEvents = interceptsEvents
+            hostingView?.setAccessibilityHidden(!interceptsEvents)
             attach(from: probe)
         }
 
@@ -96,7 +94,8 @@ struct MainWindowContentOverlay<Overlay: View>: NSViewRepresentable {
                 return
             }
             if hostingView.superview !== container {
-                container.addSubview(hostingView, positioned: .above, relativeTo: nil)
+                let workspaceCover = container.subviews.first { $0 is MainWindowWorkspaceCoverView }
+                container.addSubview(hostingView, positioned: workspaceCover == nil ? .above : .below, relativeTo: workspaceCover)
             }
             let columns = probe.convert(probe.bounds, to: container)
             let frame = CGRect(

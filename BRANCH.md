@@ -60,7 +60,6 @@ Sharing API 的本地与远端 `dev/main` 已对齐 `fdf70c1`；经 dong4j 确�
 | 分支 | 位置 | 用途 | 当前状态 | 下一步 |
 |---|---|---|---|---|
 | `feature/1.9.9` | 本地 Starcat 根目录 worktree 与 `origin/feature/1.9.9`（配套仓目录见计划） | 从 `dev@33248ea1` 启动 1.9.9：主窗口工作区、Skill 商店、官网与手册更新。 | `开发中`；29 仓均从已核对的各自 `dev` 基线创建并切换；主仓版本分支已推送。 | 按 [1.9.9 Checklist](docs/4-工程进度/版本迭代/1.9.9-迭代计划.md) 逐项实施，验收后分别合回各自 `dev`。 |
-| `dong4j/v199-01-main-workspace` | `/Users/dong4j/orca/workspaces/fix-release-tests/v199-01-main-workspace` | 从本地 `feature/1.9.9@7700bd56` 规划 RAG、Agent 与 Skill 的主窗口工作区。 | `开发中`（文档阶段） | 需求、实现方案和 Checklist 单独确认后实施，验收后合回 `feature/1.9.9`。 |
 | `dong4j/v199-02-skill-store` | `/Users/dong4j/orca/workspaces/fix-release-tests/v199-02-skill-store` | 从本地 `feature/1.9.9@7700bd56` 规划 Direct Skill 商店。 | `开发中`（文档阶段） | 需求、实现方案和 Checklist 单独确认后实施，验收后合回 `feature/1.9.9`。 |
 | `dong4j/v199-04-history-scope` | `/Users/dong4j/orca/workspaces/fix-release-tests/v199-04-history-scope` | 从本地 `feature/1.9.9@7700bd56` 规划按分类设置历史浏览范围。 | `开发中`（文档阶段） | 需求、实现方案和 Checklist 单独确认后实施，验收后合回 `feature/1.9.9`。 |
 | `dong4j/v199-07-icloud-sync` | `/Users/dong4j/orca/workspaces/fix-release-tests/v199-07-icloud-sync` | 从本地 `feature/1.9.9@7700bd56` 规划双渠道 iCloud 用户数据同步。 | `开发中`（文档阶段） | 需求、实现方案和 Checklist 单独确认后实施，验收后合回 `feature/1.9.9`。 |
@@ -134,6 +133,7 @@ worktree 干净且无独有本地数据，以非强制方式删除后端专项 w
 
 | 分支 | 处理结论 | 清理依据 |
 |---|---|---|
+| `dong4j/v199-01-main-workspace`、`dong4j/v199-01-layout-review` | 已合入本地 `feature/1.9.9`；保留原实施和验收 worktree，未推送、未删除。 | 2026-12-03 dong4j 验收通过。两分支从版本基线 `7700bd56` 交付统一主窗 `03e294a9` 和布局复验 `b095ab95`、`5e5b1c55`，经 `6d291154` 合并。工作区分别为 `~/orca/workspaces/fix-release-tests/v199-01-main-workspace` 和 `~/orca/workspaces/Starcat/v199-01-layout-review`。 |
 | `dong4j/fix-release-tests` | 已合入 `dev`，已删除本地分支及 `/Users/dong4j/orca/workspaces/Starcat/fix-release-tests` worktree。 | 2026-12-02 按 dong4j 授权清理。1.9.8 的 README 指标与 Skill 窗口测试修复（`3516fad9`、`50ff6fc4`）、迁移收口、构建告警修复与验收登记均随分支头 `b90c1225` 保留在 `dev@33248ea1`。清理前确认独有提交为 0、worktree 干净、本机配置与主工作区一致。定向 18 项及全量 4964 项测试通过，1 项 fixture 已知问题。 |
 | `prototype/annual-report-210` | 已归档到 `feature/1.9.9` 并删除远端分支。 | 2026-12-01，`b4deb4fe` 合入原始提交 `1bf93729`，保留 [年度报告 HTML 原型](docs/prototypes/Starcat-Wrapped.html)；[Issue #210 交接评论](https://github.com/starcat-app/Starcat/issues/210#issuecomment-7209816273) 已改用归档提交的永久链接。 |
 | `dong4j/review-session-01a20e02` | 已合入本地 `dev`；保留分支及 Orca `gurnard` worktree。 | 2026-11-29 将 `18444f48` 的 X 提及收藏需求、技术方案与外部平台集成决策合入；主仓 `main` 和远端未改动。 |

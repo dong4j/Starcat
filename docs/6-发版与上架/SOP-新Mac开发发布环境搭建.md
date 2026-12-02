@@ -12,7 +12,8 @@
 | 能力 | Starcat App Store | Starcat Direct |
 |---|---|---|
 | 本地 Debug | `Starcat` scheme | `StarcatDirect` scheme |
-| Bundle ID | `com.starcat.app.store` | `com.starcat.app.direct` |
+| Debug Bundle ID | `com.starcat.app.store.debug` | `com.starcat.app.direct.debug` |
+| Release Bundle ID | `com.starcat.app.store` | `com.starcat.app.direct` |
 | 本地开发签名 | `Apple Development` | `Apple Development` |
 | 正式分发签名 | `Apple Distribution` | `Developer ID Application` |
 | Sandbox | 必须开启 | 必须关闭 |
@@ -39,7 +40,8 @@ Starcat 的完整环境不是一个目录可以覆盖的。迁移前先区分配
 | `sparkle-private-key` 导出文件 | 临时传输文件 | 否 | 只用于导入，导入后移入加密存储 |
 | Sparkle EdDSA 私钥 | login Keychain | 否 | 从原 Mac 导出同一私钥，再导入新 Mac |
 | Apple 签名证书 + 私钥 | login Keychain | 否 | 导入受密码保护的 `.p12`，或在 Xcode 创建允许的新证书 |
-| Provisioning Profiles | Xcode 缓存 | 否 | Automatic Signing 重新下载，不建议直接复制缓存 |
+| 两份主 App Debug 描述文件 | `secrets/provisioning/`（仓库根目录下） | 否 | 从 Apple Developer 下载；文件名和安装方法见 §7.4 |
+| Xcode 安装的 provisioning profiles | Xcode 缓存 | 否 | 由 Xcode 获取，不迁移整份缓存 |
 | `starcat-notary` | Keychain generic password | 否 | 每台 Mac 单独执行 `notarytool store-credentials` |
 | GitHub / 发布服务器 SSH key | `~/.ssh` | 否 | 安全迁移私钥与 `config`，权限设为 `600` |
 | `supports/starcat-site` 等项目 | `supports/` 下独立 Git 仓库 | 不属于主仓库 | 保留各自 `.git`，逐个 clone 或全量复制 |
@@ -313,16 +315,33 @@ security find-identity -v -p codesigning
 
 ### 7.4 Provisioning Profiles
 
-Starcat 使用 `CODE_SIGN_STYLE = Automatic`。正常流程是：
+工程使用 `CODE_SIGN_STYLE = Automatic`。下表两份 **macOS Development** 描述文件用于主 App 的 Debug 签名，共用测试容器 `iCloud.com.starcat.app.debug`。在 [Apple Developer → Profiles](https://developer.apple.com/account/resources/profiles/list) 选择 Team `8WCUMGCWMB`，按 **App ID** 确认渠道，不要只看名称里的 `m4`。
 
-1. 登录 Xcode Account。
-2. 确保项目 Team 为 `8WCUMGCWMB`。
-3. 第一次 build/archive 时让 Xcode 分别下载匹配以下 Bundle ID 的 profiles：
-   - App Store：`com.starcat.app.store`。
-   - Direct：`com.starcat.app.direct`。
-4. Direct Development Profile 必须授权 `com.apple.developer.associated-domains`，否则源码里的 entitlement 无法进入最终签名。
+| Scheme | Debug Bundle ID | Portal 中的 profile 名称 | 仓库本地文件名 |
+|---|---|---|---|
+| `Starcat` | `com.starcat.app.store.debug` | `Starcat App Store Debug m4` | `Starcat-Store-Debug.provisionprofile` |
+| `StarcatDirect` | `com.starcat.app.direct.debug` | `Starcat Direct Debug m4` | `Starcat-Direct-Debug.provisionprofile` |
 
-不要把旧 Mac 的 `~/Library/MobileDevice/Provisioning Profiles` 当作必须迁移资产；它们是可重建缓存。只有 Automatic Signing 无法恢复时，才到 Apple Developer 后台人工下载并排查 App ID/capability。
+1. **确认设备和证书。** 在新 Mac 的「系统信息 → 硬件」中查看 **Provisioning UDID**（不是 Hardware UUID），与 Team 的 Devices 登记核对。当前两份文件覆盖 `dong4js.mbp`、`m4`、`studio`。换到未覆盖的 Mac 时，由团队管理员登记设备，在**两份** profile 中追加它并保留原有设备。按 §7.2–7.3 准备 profile 选中的 `Apple Development` 证书及其私钥；若新 Mac 改用另一张开发证书，两份 profile 也要包含它。
+2. **下载并留存。** 如果设备或证书有变，先在 Portal 重新生成两份 profile，再下载；过期文件也要更新。在仓库根目录创建 `secrets/provisioning/`，按表中本地文件名保存两份下载文件。该目录已被 Git 忽略，重新 clone 不会带回这些文件。不要将它们加入 Git 或 App 的 Resources。
+3. **让 Xcode 获取描述文件。** 在新 Mac 的 Xcode → Settings → Accounts（Apple Accounts）登录同一 Team，选择 **Download Manual Profiles**。仓库里的文件只是留存副本，复制到目录不等于安装或选中；不需要迁移旧 Mac 的 Xcode 缓存，也不要将 profile UUID 写死在 `project.yml` 中。
+
+在仓库根目录运行以下只读检查。它逐份报告当前 Mac 是否在设备清单中，不打印 UDID：
+
+```bash
+udid=$(system_profiler SPHardwareDataType -json | jq -er '.SPHardwareDataType[0].provisioning_UDID')
+for file in secrets/provisioning/Starcat-{Store,Direct}-Debug.provisionprofile; do
+  if [ -n "$udid" ] && security cms -D -i "$file" \
+      | plutil -extract ProvisionedDevices xml1 -o - - \
+      | grep -Fiq "<string>$udid</string>"; then
+    echo "${file}：包含当前 Mac"
+  else
+    echo "${file}：请检查文件及当前 Mac 的设备登记"
+  fi
+done
+```
+
+这两份文件不适用于 Widget 或正式分发。核对设备后，还需检查实际构建的 `.app` 的签名权限（见 §7.5）；例如 Direct 的签名须包含 `com.apple.developer.associated-domains` 才能使用 Universal Links。描述文件允许 CloudKit Development 不代表已验证真机同步。
 
 ### 7.5 Universal Links / Associated Domains 的开发签名与设备注册
 

@@ -9,6 +9,30 @@
 import AppKit
 import SwiftUI
 
+extension EnvironmentValues {
+    /// 只在工作区的 Skill 内容树内换用系统表面；独立窗口、审核与导入保留旧配色。
+    @Entry var skillWorkspaceIsEmbedded = false
+}
+
+/// 内嵌分栏和 RAG、Agent 一样以系统窗口底为正文、以轻控制底区分 Inspector。
+enum SkillEmbeddedWorkspaceSurface {
+    static let catalog = Color(nsColor: .windowBackgroundColor)
+    static let reading = Color(nsColor: .controlBackgroundColor).opacity(0.26)
+}
+
+/// HSplitView 不提供 NavigationSplitView 的侧栏底；用同类系统材质，不采样旧主窗内容。
+struct SkillEmbeddedSidebarMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .withinWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
 /// 三个区域各有自己的底色，窗口失焦或切换深色时仍能辨认分隔。
 enum SkillWorkspaceSurface {
     static let sidebar = color(light: 0xF0F2F5, dark: 0x25292F)
@@ -35,6 +59,7 @@ enum SkillWorkspaceBarMetrics {
 
 /// 标题栏和底部操作栏不属于滚动正文，三栏各自保持与相邻分栏一致的基线。
 struct SkillWorkspaceBar<Content: View>: View {
+    @Environment(\.skillWorkspaceIsEmbedded) private var isEmbedded
     var compact = false
     /// 底部状态栏。标题栏继续用较高的一行，避免和窗口按钮挤在一起。
     var status = false
@@ -44,7 +69,7 @@ struct SkillWorkspaceBar<Content: View>: View {
             .padding(.horizontal, compact ? 10 : (status ? 14 : 18))
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(minHeight: status ? SkillWorkspaceBarMetrics.statusHeight : SkillWorkspaceBarMetrics.titleHeight)
-            .background(SkillWorkspaceSurface.bar)
+            .background(isEmbedded ? Color.clear : SkillWorkspaceSurface.bar)
     }
 }
 

@@ -281,9 +281,8 @@ struct RAGConversationPresentationCache {
 
 /// 切换会话或关闭 RAG 工作台时暂存的 Composer 草稿。
 ///
-/// 只活在 App 进程内存里：未发送的 `@repo` / 附件 / 输入文案 / 联网与深度思考开关在工作台关闭重开后仍可恢复，
-/// 但不能写成第二套持久化真源；App 退出或切换用户库后丢弃。
-struct RAGComposerDraftSnapshot: Equatable {
+/// 只保存未发送的输入。附件保存文件引用，发送时仍由原处理器校验实际大小和读取权限。
+struct RAGComposerDraftSnapshot: Equatable, Codable, Sendable {
     var draftQuestion: String = ""
     var selectedRepoContexts: [Repo] = []
     var attachments: [RAGComposerAttachment] = []
@@ -297,9 +296,23 @@ struct RAGComposerDraftSnapshot: Equatable {
     var mentionFilters: RAGComposerMentionFilters = .empty
 }
 
-/// 按会话隔离 Composer 草稿的 App 级内存字典。
-struct RAGComposerDraftStore {
+/// 按会话隔离 Composer 草稿。文件仅在真正关窗或退出账号时写入账号目录。
+struct RAGComposerDraftStore: Codable, Sendable {
+    var lastConversationID: UUID?
     private var draftsByID: [UUID: RAGComposerDraftSnapshot] = [:]
+
+    /// 首开读盘期间若另一入口已经改过会话，只恢复未被新状态替换的值。
+    mutating func restore(_ disk: Self, keepingChangesSince beforeRead: Self) {
+        let current = self
+        self = disk
+        for (id, _) in beforeRead.draftsByID where current.draftsByID[id] == nil {
+            draftsByID[id] = nil
+        }
+        draftsByID.merge(current.draftsByID) { _, current in current }
+        if current.lastConversationID != beforeRead.lastConversationID || current.lastConversationID != nil {
+            lastConversationID = current.lastConversationID
+        }
+    }
 
     var count: Int { draftsByID.count }
 
@@ -319,10 +332,12 @@ struct RAGComposerDraftStore {
 
     mutating func remove(_ conversationID: UUID) {
         draftsByID[conversationID] = nil
+        if lastConversationID == conversationID { lastConversationID = nil }
     }
 
     mutating func removeAll() {
         draftsByID.removeAll(keepingCapacity: true)
+        lastConversationID = nil
     }
 
     /// 知识库边界变化后，草稿里已离开知识库的仓库不能继续作为显式上下文。
@@ -367,7 +382,7 @@ final class KnowledgeRAGWorkspaceViewModel {
     }
     private let dependencies: AppDependencies
     /// 打开独立详情窗需要共享主窗 HomeViewModel（star 状态 / registry）。
-    private let homeViewModel: HomeViewModel
+    private var homeViewModel: HomeViewModel
     private let conversationStore: any RAGConversationStoring
     /// Debug 历史是可随时删除的辅助文件，刻意与主会话 SQLite 解耦。
     private let debugFileStore: RAGDebugFileStore
@@ -1001,6 +1016,7 @@ final class KnowledgeRAGWorkspaceViewModel {
     }
 
     func bootstrap() async {
+        guard selectedConversationID == nil else { return }
         do {
             async let loadedConversations = conversationStore.listConversations()
             async let loadedGroups = conversationStore.listGroups()
@@ -1016,9 +1032,10 @@ final class KnowledgeRAGWorkspaceViewModel {
             applyInitialMentionPage(try await loadedMentions)
             try await refreshIndexCoverage()
             await refreshKnowledgeBaseMetadataSnapshot()
-            if let first = conversations.first {
-                await selectConversation(first.id)
-                scheduleConversationPrefetch(excluding: first.id)
+            if let target = conversations.first(where: { $0.id == dependencies.ragComposerDraftStore.lastConversationID })
+                ?? conversations.first {
+                await selectConversation(target.id)
+                scheduleConversationPrefetch(excluding: target.id)
             } else {
                 await newConversation()
             }
@@ -1792,9 +1809,24 @@ final class KnowledgeRAGWorkspaceViewModel {
         clearRemoteContextState(for: conversationID)
     }
 
-    /// 关闭 RAG 工作台前把当前会话 Composer 落盘；用户未切会话就关窗时也要保留草稿。
+    /// 工作台关闭时保留当前 Composer，磁盘文件由账号所属的宿主保存。
     func persistCurrentComposerDraft() {
         saveComposerDraft(for: selectedConversationID)
+        dependencies.ragComposerDraftStore.lastConversationID = selectedConversationID
+    }
+
+    func updateWorkspaceHome(_ model: HomeViewModel) {
+        homeViewModel = model
+    }
+
+    /// 等待旧账号的回答和标题退出后才允许切库，避免旧 store 读取到新 writer。
+    func endWorkspaceSession() -> [Task<Void, Never>] {
+        let pending = answerGenerations.values.map(\.task) + conversationTitleGenerations.values.map(\.task)
+        dismissCitationChunkPopover()
+        _ = conversationSelectionGate.begin()
+        linkDetectionTask?.cancel()
+        cancelAllAnswers()
+        return pending
     }
 
     /// 关闭窗口或切换用户数据库时，所有进行中的请求都必须停止，避免旧账户结果落入新库。
@@ -2795,6 +2827,14 @@ final class KnowledgeRAGWorkspaceViewModel {
         citationChunkPopoverCitationID = nil
         _ = citationChunkPopoverGate.begin()
         RAGCitationChunkNSPopoverPresenter.shared.dismiss()
+    }
+
+    func dismissWorkspaceTransientPresentation() -> Bool {
+        if citationChunkPopoverCitationID != nil {
+            dismissCitationChunkPopover()
+            return true
+        }
+        return handleContextPickerEscape()
     }
 
     /// 证据列表手风琴：再点同一条则收起。

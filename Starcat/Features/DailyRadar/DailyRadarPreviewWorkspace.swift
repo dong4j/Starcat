@@ -13,6 +13,7 @@ import SwiftUI
 struct DailyRadarPreviewWorkspace: View {
     let onExit: () -> Void
     @Bindable var model: DailyRadarWorkspaceViewModel
+    let historyBounds: DailyRadarHistoryBounds?
     @Environment(AppDependencies.self) private var dependencies
     @Environment(\.locale) private var locale
     @Environment(\.starcatInterfaceScale) private var scale
@@ -31,9 +32,11 @@ struct DailyRadarPreviewWorkspace: View {
     init(
         readmeTranslationService: ReadmeTranslationService,
         model: DailyRadarWorkspaceViewModel,
+        historyBounds: DailyRadarHistoryBounds? = nil,
         onExit: @escaping () -> Void
     ) {
         self.model = model
+        self.historyBounds = historyBounds
         self.onExit = onExit
         _translationVM = State(initialValue: ReadmeTranslationViewModel(service: readmeTranslationService))
     }
@@ -52,7 +55,7 @@ struct DailyRadarPreviewWorkspace: View {
     /// scope 配置前后必须改变身份，否则先启动的 task 退出后不会重新拉取。
     /// 不包含日历选择，周报专题始终展示最近几期，不能跟着日报日期变空。
     private var weeklyTopicIdentity: String {
-        "\(workspaceScope)|\(model.scope)|\(model.category ?? "")|\(isWeeklyTopicVisible)"
+        "\(workspaceScope)|\(model.scope)|\(model.category ?? "")|\(isWeeklyTopicVisible)|\(model.historyIdentity)"
     }
     private var isRefreshingHome: Bool {
         model.isLoading || (showsWeeklyTopic && model.weeklyTopicIsLoading)
@@ -126,9 +129,10 @@ struct DailyRadarPreviewWorkspace: View {
         .focusEffectDisabled()
         .focused($workspaceFocused)
         .onAppear { workspaceFocused = true }
-        .task(id: workspaceScope) {
+        .task(id: workspaceScope + (historyBounds.map { "|\($0.from)|\($0.to)" } ?? "")) {
+            guard !Task.isCancelled else { return }
             project = nil
-            model.configure(repository: dependencies.dailyRadarRepository, scope: workspaceScope, locale: locale)
+            model.configure(repository: dependencies.dailyRadarRepository, scope: workspaceScope, locale: locale, historyBounds: historyBounds)
         }
         .task(id: model.identity) {
             guard !model.scope.isEmpty else { return }

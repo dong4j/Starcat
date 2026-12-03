@@ -424,7 +424,7 @@ struct UndoStarContentView: View {
                 }
                 store.selectAll(snapshots)
             } label: { EmptyView() }
-            .keyboardShortcut("a", modifiers: .command)
+            .mainWindowSelectAllShortcut()
             .disabled(!store.isActive)
             .hidden()
         }

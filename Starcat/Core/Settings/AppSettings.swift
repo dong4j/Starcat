@@ -95,7 +95,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 ///
 /// 设计：把"字段 + 方向"合并成枚举 case，UI 用单层 Picker 就能列全，无需嵌套 Menu。
 /// 默认 `.starredAtDesc` — 最近 star 的在最前，与之前隐式行为一致。
-enum RepoSortOption: String, CaseIterable, Identifiable {
+enum RepoSortOption: String, CaseIterable, Identifiable, Codable {
     /// 最近 Star 在前（All Stars / 星标列表默认）。
     case starredAtDesc
     /// 最早 star 在前。
@@ -936,6 +936,11 @@ final class AppSettings {
     /// 长期探索内容偏好，与当前列表筛选分开保存，重置列表不应取消用户的来源选择。
     var exploreCatalogPreferences: ExploreCatalogPreferences {
         didSet { persistJSON(key: Keys.exploreCatalogPreferences, value: exploreCatalogPreferences) }
+    }
+
+    /// 分类历史浏览范围。只保存在本机 UserDefaults，不进入账号数据库或 iCloud 同步。
+    var exploreHistoryPreference: ExploreHistoryPreference {
+        didSet { persistJSON(key: Keys.exploreHistoryPreference, value: exploreHistoryPreference) }
     }
 
     /// toolbar 全局语言筛选当前选中的语言。空数组表示不过滤语言。
@@ -1962,6 +1967,9 @@ final class AppSettings {
         self.exploreCatalogPreferences = Self.decodeJSON(
             ExploreCatalogPreferences.self, key: Keys.exploreCatalogPreferences, defaults: defaults
         ) ?? ExploreCatalogPreferences()
+        self.exploreHistoryPreference = Self.decodeJSON(
+            ExploreHistoryPreference.self, key: Keys.exploreHistoryPreference, defaults: defaults
+        ) ?? ExploreHistoryPreference()
         self.globalFilterLanguages = Self.decodeJSON(
             [String].self,
             key: Keys.globalFilterLanguages,
@@ -2486,6 +2494,7 @@ final class AppSettings {
         repoLanguageFilter = .all
         interestedLanguages = []
         exploreCatalogPreferences = ExploreCatalogPreferences()
+        exploreHistoryPreference = ExploreHistoryPreference()
         globalFilterLanguages = []
         globalFilterLicenses = []
         skillFilter = .any
@@ -3129,6 +3138,7 @@ final class AppSettings {
         static let repoLanguageFilter = "settings.repoLanguageFilter"
         static let interestedLanguages = "settings.filters.interestedLanguages.v1"
         static let exploreCatalogPreferences = "settings.explore.catalogPreferences.v1"
+        static let exploreHistoryPreference = "settings.explore.historyScope.v1"
         static let globalFilterLanguages = "settings.filters.global.languages.v1"
         static let globalFilterLicenses = "settings.filters.global.licenses.v1"
         static let skillFilter = "settings.filters.global.skills.v1"
@@ -3256,6 +3266,7 @@ final class AppSettings {
             repoLanguageFilter,
             interestedLanguages,
             exploreCatalogPreferences,
+            exploreHistoryPreference,
             globalFilterLanguages,
             globalFilterLicenses,
             skillFilter,

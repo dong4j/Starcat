@@ -14,6 +14,7 @@ struct LinuxDoView: View {
     @Binding var selectedRepoID: Int64?
     @Binding var selectedRepo: DiscoveryRepoDTO?
     let onRepoCountChange: (Int) -> Void
+    var historyWindow: ExploreHistoryWindow?
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSettings.self) private var settings
     @Environment(AuthSession.self) private var authSession
@@ -223,14 +224,14 @@ struct LinuxDoView: View {
             interestedLanguages: store.selectedLanguage == TrendingLanguage.otherRawValue ? settings.interestedLanguages : [],
             globalLanguages: settings.globalFilterLanguages.sorted(),
             license: settings.licenseFilter, hideArchived: settings.hideArchived, hideForks: settings.hideForks,
-            search: search, recentPromotionFirst: model.recentPromotionFirst
+            search: search, recentPromotionFirst: model.recentPromotionFirst, historyWindow: historyWindow
         )
         let query = LinuxDoListQuery(base: base, star: settings.starFilter, library: settings.libraryFilter,
                                      wiki: settings.wikiAvailabilityFilter, health: settings.healthAvailabilityFilter,
                                      openSSF: settings.openSSFAvailabilityFilter, databaseScope: dependencies.databaseScopeRevision)
         // 未启用的信号不进入查询身份；当页胶囊变化不会重跑常规列表查询。
         let revisions = [
-            query.star == .all ? 0 : dependencies.starredRegistry.ids.hashValue,
+            query.star == .all ? 0 : Int(truncatingIfNeeded: dependencies.starredRegistry.idsRevision),
             query.library == .all ? 0 : model.libraryRevision,
             query.health == .unknown ? 0 : Set(dependencies.repoHealthStore.snapshots.keys).hashValue,
             query.openSSF == .unknown ? 0 : Set(dependencies.openSSFScoreStore.records.compactMap { $0.value.badgeData == nil ? nil : $0.key }).hashValue,

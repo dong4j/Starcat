@@ -104,7 +104,11 @@ final class StarredRegistry {
     /// 当前已 star 的 gh_repo_id 集合。
     ///
     /// 对外只读（`private(set)`）；SwiftUI Observation 监听这个字段即可触发跨场景刷新。
-    private(set) var ids: Set<Int64> = []
+    private(set) var ids: Set<Int64> = [] {
+        didSet { idsRevision &+= 1 }
+    }
+    /// 投影请求使用版本而不是在 View 上对比整份 Star 集合。
+    private(set) var idsRevision: UInt64 = 0
 
     /// 本次会话里 star / unstar 后的展示用星标数。
     ///

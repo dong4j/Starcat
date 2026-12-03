@@ -255,6 +255,8 @@ extension FocusedValues {
 /// 把页面已有刷新闭包登记到菜单路由，并记录用户最后明确点击的列。
 private struct StarcatRefreshCommandModifier: ViewModifier {
     @Environment(StarcatCommandRouter.self) private var router
+    @Environment(\.isEnabled) private var isViewEnabled
+    @Environment(MainWindowWorkspaceSession.self) private var workspaceSession: MainWindowWorkspaceSession?
     @State private var ownerID = UUID()
 
     let pane: StarcatRefreshPane
@@ -263,8 +265,13 @@ private struct StarcatRefreshCommandModifier: ViewModifier {
     let isEnabled: Bool
     let action: @MainActor @Sendable () -> Void
 
+    // 主窗仍以原样绘制，菜单从对应动作读取覆盖状态，避免重设整棵视图的 isEnabled。
+    private var isCommandEnabled: Bool {
+        isEnabled && isViewEnabled && workspaceSession?.blocksMainWindowInteraction != true
+    }
+
     func body(content: Content) -> some View {
-        let command = StarcatCommandAction(title: title, isEnabled: isEnabled, perform: action)
+        let command = StarcatCommandAction(title: title, isEnabled: isCommandEnabled, perform: action)
 
         content
             .focusedValue(\.starcatRefreshAction, command)
@@ -277,7 +284,7 @@ private struct StarcatRefreshCommandModifier: ViewModifier {
             .onChange(of: identity) { _, _ in
                 router.registerRefreshAction(command, pane: pane, ownerID: ownerID)
             }
-            .onChange(of: isEnabled) { _, _ in
+            .onChange(of: isCommandEnabled) { _, _ in
                 router.registerRefreshAction(command, pane: pane, ownerID: ownerID)
             }
             .onDisappear {
@@ -290,16 +297,22 @@ private struct StarcatRefreshCommandModifier: ViewModifier {
 /// 因而快捷键不会绕过登录或 Star 状态门禁。
 private struct StarcatRepositoryAICommandModifier: ViewModifier {
     @Environment(StarcatCommandRouter.self) private var router
+    @Environment(\.isEnabled) private var isViewEnabled
+    @Environment(MainWindowWorkspaceSession.self) private var workspaceSession: MainWindowWorkspaceSession?
     @State private var ownerID = UUID()
 
     let identity: String
     let isEnabled: Bool
     let action: @MainActor @Sendable () -> Void
 
+    private var isCommandEnabled: Bool {
+        isEnabled && isViewEnabled && workspaceSession?.blocksMainWindowInteraction != true
+    }
+
     func body(content: Content) -> some View {
         let command = StarcatCommandAction(
             title: String.l10n("commands.actions.openSelectedRepoAI"),
-            isEnabled: isEnabled,
+            isEnabled: isCommandEnabled,
             perform: action
         )
 
@@ -314,7 +327,7 @@ private struct StarcatRepositoryAICommandModifier: ViewModifier {
             .onChange(of: identity) { _, _ in
                 router.registerRepositoryAIAction(command, ownerID: ownerID)
             }
-            .onChange(of: isEnabled) { _, _ in
+            .onChange(of: isCommandEnabled) { _, _ in
                 router.registerRepositoryAIAction(command, ownerID: ownerID)
             }
             .onDisappear {
@@ -326,16 +339,22 @@ private struct StarcatRepositoryAICommandModifier: ViewModifier {
 /// README 页内查找。滚动仍记为详情栏，供 `⌘R` 判断刷新目标。
 private struct StarcatReadmeFindCommandModifier: ViewModifier {
     @Environment(StarcatCommandRouter.self) private var router
+    @Environment(\.isEnabled) private var isViewEnabled
+    @Environment(MainWindowWorkspaceSession.self) private var workspaceSession: MainWindowWorkspaceSession?
     @State private var ownerID = UUID()
 
     let identity: String
     let isEnabled: Bool
     let action: @MainActor @Sendable () -> Void
 
+    private var isCommandEnabled: Bool {
+        isEnabled && isViewEnabled && workspaceSession?.blocksMainWindowInteraction != true
+    }
+
     func body(content: Content) -> some View {
         let command = StarcatCommandAction(
             title: String.l10n("commands.actions.findInReadme"),
-            isEnabled: isEnabled,
+            isEnabled: isCommandEnabled,
             perform: action
         )
 
@@ -347,7 +366,7 @@ private struct StarcatReadmeFindCommandModifier: ViewModifier {
             .onChange(of: identity) { _, _ in
                 router.registerReadmeFindAction(command, ownerID: ownerID)
             }
-            .onChange(of: isEnabled) { _, _ in
+            .onChange(of: isCommandEnabled) { _, _ in
                 router.registerReadmeFindAction(command, ownerID: ownerID)
             }
             .onDisappear {
@@ -356,7 +375,21 @@ private struct StarcatReadmeFindCommandModifier: ViewModifier {
     }
 }
 
+private struct MainWindowSelectAllShortcut: ViewModifier {
+    @Environment(MainWindowWorkspaceSession.self) private var workspaceSession: MainWindowWorkspaceSession?
+
+    func body(content: Content) -> some View {
+        // 只禁用隐藏的全选按钮，避免原窗口的可见控件在工作区滑动时变灰。
+        content
+            .keyboardShortcut("a", modifiers: .command)
+            .disabled(workspaceSession?.blocksMainWindowInteraction == true)
+    }
+}
+
 extension View {
+    func mainWindowSelectAllShortcut() -> some View {
+        modifier(MainWindowSelectAllShortcut())
+    }
     /// 注入应用级命令路由；SwiftUI Scene 与 AppKit hosting root 必须统一走这里。
     ///
     /// 参数主要用于隔离测试；生产根视图省略参数时始终使用进程内共享实例。

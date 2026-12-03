@@ -34,12 +34,14 @@ final class WorkspaceColumnWidthPersistence {
     }
 
     /// 一个缓存实例对应一个窗口生命周期，下一次打开窗口才读取本次保存的宽度。
-    init(layout: WorkspaceColumnLayout, defaults: UserDefaults = .standard) {
+    init(layout: WorkspaceColumnLayout, isEmbedded: Bool = false, defaults: UserDefaults = .standard) {
         self.layout = layout
         self.defaults = defaults
+        // 内嵌布局只改变无偏好时的起点；显式保存的旧默认值也是有效的用户宽度。
+        let leftDefault = isEmbedded ? WorkspaceColumnLayout.embeddedLeftIdealWidth : layout.left.ideal
         initialLeftColumnWidth = layout.left.clampedWidth(
             (defaults.object(forKey: layout.left.defaultsKey) as? NSNumber)?
-                .doubleValue ?? Double(layout.left.ideal)
+                .doubleValue ?? Double(leftDefault)
         )
         initialRightColumnWidth = layout.right.clampedWidth(
             (defaults.object(forKey: layout.right.defaultsKey) as? NSNumber)?

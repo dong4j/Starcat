@@ -44,7 +44,7 @@ final class WeeklySelectionService {
     ///
     /// 不要在 sidebar 自己再发请求拉 total —— 详情列表既然要拉，复用即可，
     /// 一来省一次 API 调用，二来保证 sidebar 与列表数据口径一致。
-    func applyTotal(_ value: Int) {
+    func applyTotal(_ value: Int?) {
         total = value
     }
 

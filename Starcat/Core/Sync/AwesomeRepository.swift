@@ -19,12 +19,22 @@ protocol AwesomeAPIProtocol: Sendable {
 
 extension DiscoveryAPI: AwesomeAPIProtocol {}
 
+/// 限定结果的父节点按仓去重，各来源分别计数。
+struct AwesomeHistoryCounts: Sendable {
+    let total: Int
+    let bySource: [String: Int]
+}
+
 protocol AwesomeRepositoryProtocol: Sendable {
     func sources() async -> [AwesomeSource]
     func enabledSources() async -> [AwesomeSource]
     func repositories(sourceID: String?) async -> [AwesomeRepositoryItem]
     func repositoryPage(sourceID: String?, limit: Int, offset: Int) async -> AwesomeRepositoryPage
     func repositorySections(sourceID: String?) async -> [String]
+    func repositories(sourceID: String?, historyWindow: ExploreHistoryWindow) async -> [AwesomeRepositoryItem]
+    func repositoryPage(sourceID: String?, limit: Int, offset: Int, historyWindow: ExploreHistoryWindow) async -> AwesomeRepositoryPage
+    func repositorySections(sourceID: String?, historyWindow: ExploreHistoryWindow) async -> [String]
+    func historyCounts(_ window: ExploreHistoryWindow) async -> AwesomeHistoryCounts?
     func resources(sourceID: String?) async -> [AwesomeResourceItem]
     func hasCompletedSourceSetup() async -> Bool
     func refreshCatalog(policy: AwesomeRefreshPolicy) async throws -> [AwesomeSource]
@@ -83,6 +93,15 @@ extension AwesomeRepositoryProtocol {
             return section
         }
     }
+
+    func repositories(sourceID: String?, historyWindow: ExploreHistoryWindow) async -> [AwesomeRepositoryItem] { [] }
+
+    func repositoryPage(sourceID: String?, limit: Int, offset: Int, historyWindow: ExploreHistoryWindow) async -> AwesomeRepositoryPage {
+        AwesomeRepositoryPage(repositories: [], totalCount: 0, hasMore: false, readFailed: true)
+    }
+
+    func repositorySections(sourceID: String?, historyWindow: ExploreHistoryWindow) async -> [String] { [] }
+    func historyCounts(_ window: ExploreHistoryWindow) async -> AwesomeHistoryCounts? { nil }
 
     func resources(sourceID _: String? = nil) async -> [AwesomeResourceItem] { [] }
 
@@ -153,6 +172,14 @@ actor AwesomeRepository: AwesomeRepositoryProtocol {
     }
 
     func repositories(sourceID: String? = nil) async -> [AwesomeRepositoryItem] {
+        await readRepositories(sourceID: sourceID, window: nil)
+    }
+
+    func repositories(sourceID: String?, historyWindow: ExploreHistoryWindow) async -> [AwesomeRepositoryItem] {
+        await readRepositories(sourceID: sourceID, window: historyWindow)
+    }
+
+    private func readRepositories(sourceID: String?, window: ExploreHistoryWindow?) async -> [AwesomeRepositoryItem] {
         do {
             return try await database.writer.read { db in
                 let sources = try Self.readSources(db: db, enabledOnly: true)
@@ -160,8 +187,10 @@ actor AwesomeRepository: AwesomeRepositoryProtocol {
                 guard !visibleSources.isEmpty else { return [] }
                 let sourceMap = Dictionary(uniqueKeysWithValues: visibleSources.map { ($0.id, $0) })
                 let sourceIDs = visibleSources.map(\.id)
-                let records = try AwesomeEntryRecord
-                    .filter(sourceIDs.contains(Column("source_id")))
+                var query = AwesomeEntryRecord.filter(sourceIDs.contains(Column("source_id")))
+                let bounds = Self.historyFilter(window)
+                if window != nil { query = query.filter(sql: bounds.sql, arguments: bounds.args) }
+                let records = try query
                     .order(Column("entry_order").asc, Column("gh_repo_id").asc)
                     .fetchAll(db)
                 return Self.aggregate(records: records, sourceMap: sourceMap)
@@ -174,6 +203,36 @@ actor AwesomeRepository: AwesomeRepositoryProtocol {
     }
 
     func repositoryPage(sourceID: String?, limit: Int, offset: Int) async -> AwesomeRepositoryPage {
+        await readPage(sourceID: sourceID, limit: limit, offset: offset, window: nil)
+    }
+
+    func repositoryPage(sourceID: String?, limit: Int, offset: Int, historyWindow: ExploreHistoryWindow) async -> AwesomeRepositoryPage {
+        await readPage(sourceID: sourceID, limit: limit, offset: offset, window: historyWindow)
+    }
+
+    /// Managed and custom snapshots both store GitHub updated_at here. NULL or invalid timestamps never match.
+    private static func historyFilter(_ window: ExploreHistoryWindow?) -> (sql: String, args: StatementArguments) {
+        guard let window else { return ("1", []) }
+        // A GitHub timestamp carries a date and time; reject SQLite shorthand such as `now`.
+        return ("repo_updated_at GLOB ? AND unixepoch(repo_updated_at) >= ? AND unixepoch(repo_updated_at) < ?",
+                ["????-??-??T??:??:??*", window.start.timeIntervalSince1970, window.end.timeIntervalSince1970])
+    }
+
+    func historyCounts(_ window: ExploreHistoryWindow) async -> AwesomeHistoryCounts? {
+        try? await database.writer.read { db in
+            let bounds = Self.historyFilter(window)
+            let ids = try Self.readSources(db: db, enabledOnly: true).map(\.id)
+            guard !ids.isEmpty else { return AwesomeHistoryCounts(total: 0, bySource: [:]) }
+            let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ", ")
+            let filter = "FROM awesome_entries WHERE source_id IN (\(placeholders)) AND \(bounds.sql)"
+            let args = StatementArguments(ids) + bounds.args
+            let rows = try Row.fetchAll(db, sql: "SELECT source_id, COUNT(DISTINCT gh_repo_id) AS count \(filter) GROUP BY source_id", arguments: args)
+            let total = try Int.fetchOne(db, sql: "SELECT COUNT(DISTINCT gh_repo_id) \(filter)", arguments: args) ?? 0
+            return AwesomeHistoryCounts(total: total, bySource: Dictionary(uniqueKeysWithValues: rows.map { ($0["source_id"] as String, $0["count"] as Int) }))
+        }
+    }
+
+    private func readPage(sourceID: String?, limit: Int, offset: Int, window: ExploreHistoryWindow?) async -> AwesomeRepositoryPage {
         let safeLimit = max(1, limit)
         let safeOffset = max(0, offset)
         do {
@@ -186,14 +245,15 @@ actor AwesomeRepository: AwesomeRepositoryProtocol {
 
                 let sourceIDs = visibleSources.map(\.id)
                 let sourcePlaceholders = Array(repeating: "?", count: sourceIDs.count).joined(separator: ", ")
+                let bounds = Self.historyFilter(window)
                 let totalCount = try Int.fetchOne(
                     db,
                     sql: """
                         SELECT COUNT(DISTINCT gh_repo_id)
                         FROM awesome_entries
-                        WHERE source_id IN (\(sourcePlaceholders))
+                        WHERE source_id IN (\(sourcePlaceholders)) AND \(bounds.sql)
                         """,
-                    arguments: StatementArguments(sourceIDs)
+                    arguments: StatementArguments(sourceIDs) + bounds.args
                 ) ?? 0
 
                 // “全部 Awesome”需要先按 Repo ID 去重再分页。sourceRank 复用 readSources 的
@@ -205,8 +265,6 @@ actor AwesomeRepository: AwesomeRepositoryProtocol {
                     return "WHEN ? THEN ?"
                 }.joined(separator: " ")
                 pageArguments.append(contentsOf: sourceIDs)
-                pageArguments.append(safeLimit)
-                pageArguments.append(safeOffset)
                 let pageIDs = try Int64.fetchAll(
                     db,
                     sql: """
@@ -214,7 +272,7 @@ actor AwesomeRepository: AwesomeRepositoryProtocol {
                             SELECT gh_repo_id, source_id, entry_order,
                                    CASE source_id \(sourceRankSQL) ELSE 2147483647 END AS source_rank
                             FROM awesome_entries
-                            WHERE source_id IN (\(sourcePlaceholders))
+                            WHERE source_id IN (\(sourcePlaceholders)) AND \(bounds.sql)
                         ), ranked AS (
                             SELECT gh_repo_id, source_id, entry_order, source_rank,
                                    ROW_NUMBER() OVER (
@@ -229,23 +287,21 @@ actor AwesomeRepository: AwesomeRepositoryProtocol {
                         ORDER BY source_rank, entry_order, source_id, gh_repo_id
                         LIMIT ? OFFSET ?
                         """,
-                    arguments: StatementArguments(pageArguments)
+                    arguments: StatementArguments(pageArguments) + bounds.args + [safeLimit, safeOffset]
                 )
                 guard !pageIDs.isEmpty else {
                     return AwesomeRepositoryPage(repositories: [], totalCount: totalCount, hasMore: false)
                 }
 
-                var recordArguments: [any DatabaseValueConvertible] = sourceIDs
-                recordArguments.append(contentsOf: pageIDs)
                 let repoPlaceholders = Array(repeating: "?", count: pageIDs.count).joined(separator: ", ")
                 let records = try AwesomeEntryRecord.fetchAll(
                     db,
                     sql: """
                         SELECT * FROM awesome_entries
-                        WHERE source_id IN (\(sourcePlaceholders))
+                        WHERE source_id IN (\(sourcePlaceholders)) AND \(bounds.sql)
                           AND gh_repo_id IN (\(repoPlaceholders))
                         """,
-                    arguments: StatementArguments(recordArguments)
+                    arguments: StatementArguments(sourceIDs) + bounds.args + StatementArguments(pageIDs)
                 )
                 let sourceMap = Dictionary(uniqueKeysWithValues: visibleSources.map { ($0.id, $0) })
                 let aggregatedByID = Dictionary(
@@ -268,21 +324,30 @@ actor AwesomeRepository: AwesomeRepositoryProtocol {
     }
 
     func repositorySections(sourceID: String?) async -> [String] {
+        await readSections(sourceID: sourceID, window: nil)
+    }
+
+    func repositorySections(sourceID: String?, historyWindow: ExploreHistoryWindow) async -> [String] {
+        await readSections(sourceID: sourceID, window: historyWindow)
+    }
+
+    private func readSections(sourceID: String?, window: ExploreHistoryWindow?) async -> [String] {
         guard let sourceID else { return [] }
         do {
             return try await database.writer.read { db in
                 let enabledSourceIDs = try Self.readSources(db: db, enabledOnly: true).map(\.id)
                 guard enabledSourceIDs.contains(sourceID) else { return [] }
+                let bounds = Self.historyFilter(window)
                 let encodedPaths = try String.fetchAll(
                     db,
                     sql: """
                         SELECT section_path_json
                         FROM awesome_entries
-                        WHERE source_id = ?
+                        WHERE source_id = ? AND \(bounds.sql)
                         GROUP BY section_path_json
                         ORDER BY MIN(entry_order), section_path_json
                         """,
-                    arguments: [sourceID]
+                    arguments: [sourceID] + bounds.args
                 )
                 var seen: Set<String> = []
                 return encodedPaths.compactMap { encodedPath in

@@ -68,6 +68,319 @@ struct FollowGraphWindowOverlayTests {
     }
 }
 
+/// 用离屏普通主窗检查覆盖层几何与事件，不依赖真实用户窗口或系统桌面。
+@MainActor
+@Suite("主窗口工作区整窗覆盖")
+struct MainWindowWorkspaceOverlayTests {
+    @Test("全窗挂载随 resize 对齐原生按钮，按钮不可见时回退且不重建宿主")
+    func followsWindowAndPreservesNativeControls() async throws {
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 1440, height: 878),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let content = try #require(window.contentView)
+        let container = try #require(content.superview)
+        let probe = MainWindowWorkspaceOverlay<Color>.Probe()
+        let coordinator = MainWindowWorkspaceOverlay<Color>.Coordinator()
+        content.addSubview(probe)
+        defer {
+            coordinator.detach()
+            window.close()
+        }
+        var controlsGeometry = MainWindowWorkspaceControlsGeometry()
+        var toolbarRow: NSView?
+        func update(_ isPresented: Bool) {
+            coordinator.update(from: probe, isPresented: isPresented) { geometry in
+                controlsGeometry = geometry
+                return AnyView(
+                    VStack(spacing: 0) {
+                        MainWindowWorkspaceToolbarLayout(centerFromTop: geometry.centerFromTop) {
+                            ToolbarRowProbe { toolbarRow = $0 }.frame(width: 120, height: 24)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                )
+            }
+        }
+
+        // 首次打开前就要有同一宿主：分面入场的起点是收起态，而不是直接出现在顶边。
+        update(false)
+        await nextLayout()
+        let cover = coordinator.cover
+        let host = try #require(cover.subviews.first)
+        #expect(cover.hitTest(NSPoint(x: container.bounds.midX, y: container.bounds.midY)) == nil)
+        update(true)
+        await nextLayout()
+        #expect(cover.subviews.first === host)
+        #expect(cover.superview === container)
+        #expect(cover.frame == container.bounds)
+        #expect(host.frame == cover.bounds)
+        #expect(cover.hitTest(NSPoint(x: container.bounds.midX, y: container.bounds.midY)) != nil)
+        let close = try #require(window.standardWindowButton(.closeButton))
+        let closeCenter = NSPoint(x: close.bounds.midX, y: close.bounds.midY)
+        let buttons = [close, try #require(window.standardWindowButton(.miniaturizeButton)),
+                       try #require(window.standardWindowButton(.zoomButton))]
+        func expectToolbarCenter(alignedToNative: Bool) throws {
+            container.layoutSubtreeIfNeeded()
+            let row = try #require(toolbarRow)
+            let rowCenterFromTop = cover.bounds.maxY - row.convert(row.bounds, to: cover).midY
+            if alignedToNative {
+                let native = buttons.reduce(CGRect.null) { $0.union($1.convert($1.bounds, to: cover)) }
+                let measured = try #require(controlsGeometry.centerFromTop)
+                #expect(abs(measured - (cover.bounds.maxY - native.midY)) < 0.1)
+                #expect(abs(rowCenterFromTop - measured) < 1)
+                #expect(cover.trafficLightFrame.contains(close.convert(closeCenter, to: cover)))
+                #expect(cover.hitTest(close.convert(closeCenter, to: container)) == nil)
+            } else {
+                #expect(controlsGeometry == MainWindowWorkspaceControlsGeometry())
+                #expect(abs(rowCenterFromTop - 20) < 1) // 原本的 8pt 顶边距 + 24pt 按钮的一半。
+                #expect(cover.trafficLightFrame.isNull)
+            }
+        }
+        try expectToolbarCenter(alignedToNative: true)
+
+        window.setContentSize(NSSize(width: 1580, height: 763))
+        container.layoutSubtreeIfNeeded()
+        await nextLayout()
+        #expect(cover.frame == container.bounds)
+        #expect(host.frame == cover.bounds)
+        try expectToolbarCenter(alignedToNative: true)
+
+        // 不重新注入 SwiftUI 根，模拟原生按钮显隐后由 AppKit 几何更新直接触发回退。
+        buttons.forEach { $0.isHidden = true }
+        coordinator.scheduleLayout(from: probe)
+        await nextLayout()
+        try expectToolbarCenter(alignedToNative: false)
+        buttons.forEach { $0.isHidden = false }
+        coordinator.scheduleLayout(from: probe)
+        await nextLayout()
+        try expectToolbarCenter(alignedToNative: true)
+
+        update(false)
+        await nextLayout()
+        #expect(cover.hitTest(NSPoint(x: container.bounds.midX, y: container.bounds.midY)) == nil)
+        #expect(cover.subviews.first === host)
+        update(true)
+        await nextLayout()
+        #expect(cover.subviews.first === host)
+        coordinator.detach()
+        #expect(cover.superview == nil)
+    }
+
+    @Test("开关反转保留宿主和底层绘制，只在最终退场后交回鼠标命中")
+    func reversesWithoutExposingOldInteraction() async throws {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600),
+                              styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = try #require(window.contentView)
+        let container = try #require(content.superview)
+        let probe = MainWindowWorkspaceOverlay<Color>.Probe()
+        let coordinator = MainWindowWorkspaceOverlay<Color>.Coordinator()
+        let lowerProbe = MainWindowContentOverlay<Color>.ProbeView(frame: CGRect(x: 160, y: 0, width: 640, height: 600))
+        let lowerCoordinator = MainWindowContentOverlay<Color>.Coordinator()
+        content.addSubview(probe)
+        content.addSubview(lowerProbe)
+        defer {
+            coordinator.detach()
+            lowerCoordinator.detach()
+            window.close()
+        }
+        let cover = coordinator.cover
+        var reveals = 0
+        var collapses = 0
+        func update(_ presented: Bool, reduceMotion: Bool = false) {
+            coordinator.update(from: probe, isPresented: presented, reduceMotion: reduceMotion,
+                               onReveal: { reveals += 1 }, onCollapse: { collapses += 1 }) { _ in AnyView(Color.red) }
+        }
+        update(false)
+        await nextLayout()
+        let host = try #require(cover.subviews.first)
+        let layer = try #require(cover.layer)
+        #expect(layer.sublayerTransform.m42 == -cover.bounds.height)
+        await nextLayout()
+        #expect(reveals == 0)
+
+        // 日报／洞察也可能在整窗宿主之后挂载，确认其始终位于下层且保持绘制。
+        let lowerRoot = MainWindowContentOverlayBody(isPresented: true, reduceMotion: true,
+                                                     environment: EnvironmentValues()) { Color.green }
+        lowerCoordinator.update(from: lowerProbe, rootView: lowerRoot, interceptsEvents: false)
+        let coverIndex = try #require(container.subviews.firstIndex(of: cover))
+        let lowerHost = container.subviews[coverIndex - 1]
+        #expect(lowerHost.frame.width == 640)
+        #expect(!lowerHost.isHidden)
+        #expect(lowerHost.hitTest(NSPoint(x: 420, y: 300)) == nil)
+
+        update(true)
+        await nextLayout()
+        let opening = try #require(layer.animation(forKey: "workspaceSlide") as? CABasicAnimation)
+        #expect((opening.fromValue as? CGFloat) == -cover.bounds.height)
+        #expect((opening.toValue as? CGFloat) == 0)
+        let center = NSPoint(x: container.bounds.midX, y: container.bounds.midY)
+        #expect(cover.hitTest(center) === cover)
+        await nextLayout()
+        #expect(reveals == 1)
+
+        // 先确认入场已就位，再发起真正有位移的退场，避免“刚打开就归零”的短路。
+        update(true, reduceMotion: true)
+        await nextLayout()
+        update(false)
+        await nextLayout()
+        #expect(layer.animation(forKey: "workspaceSlide") != nil)
+        #expect(cover.hitTest(center) === cover)
+        #expect(collapses == 0)
+        update(true, reduceMotion: true)
+        await nextLayout()
+        await nextLayout()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(collapses == 0)
+        #expect(cover.subviews.first === host)
+        #expect(layer.sublayerTransform.m42 == 0)
+        #expect(cover.acceptsPanelEvents)
+        #expect(!lowerHost.isHidden)
+
+        update(false, reduceMotion: true)
+        await nextLayout()
+        #expect(collapses == 1)
+        #expect(cover.hitTest(center) == nil)
+        #expect(layer.sublayerTransform.m42 == -cover.bounds.height)
+        #expect(cover.subviews.first === host)
+    }
+
+    @Test("工作区进出时，标题栏下的三栏基准和已滚动的仓库列表固定在窗口原位")
+    func keepsUnderlyingColumnsBelowToolbar() async throws {
+        let state = NavigationFixtureState()
+        let main = NSHostingController(rootView: UnderlyingNavigation(state: state))
+        main.sizingOptions = []
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1440, height: 878),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = main
+        window.setContentSize(NSSize(width: 1440, height: 878))
+        defer { window.close() }
+        let content = try #require(window.contentView)
+        let container = try #require(content.superview)
+        func layout() async {
+            await nextLayout()
+            container.layoutSubtreeIfNeeded()
+            await nextLayout()
+            container.layoutSubtreeIfNeeded()
+        }
+        await layout()
+        let toolbar = try #require(window.toolbar)
+        let inset = content.safeAreaInsets.top
+        let outer = window.frame
+        let usable = window.contentLayoutRect
+        #expect(inset > 0 && toolbar.isVisible)
+        let markers = try ["profile", "list", "detail"].map { try #require(state.markers[$0]) }
+        func frames() -> [CGRect] { markers.map { $0.convert($0.bounds, to: nil) } }
+        let baseline = frames()
+        #expect(baseline.allSatisfy { abs($0.maxY - usable.maxY) < 1 })
+        let scroll = try #require(state.markers["rows"]?.enclosingScrollView)
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: 180))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        let origin = scroll.contentView.bounds.origin
+        let viewport = scroll.convert(scroll.bounds, to: nil)
+        #expect(origin.y > 0)
+
+        func expectUnmoved(_ stage: String) {
+            #expect(frames() == baseline, "\(stage)：头像、中栏标题和仓库详情的实际窗口坐标")
+            #expect(window.frame == outer && window.contentLayoutRect == usable, "\(stage)：窗口与内容布局区")
+            #expect(content.safeAreaInsets.top == inset && window.toolbar === toolbar && toolbar.isVisible)
+            #expect(scroll.convert(scroll.bounds, to: nil) == viewport, "\(stage)：列表可见区域")
+            #expect(scroll.contentView.bounds.origin == origin, "\(stage)：列表滚动位置")
+            #expect(markers.allSatisfy { $0.isDescendant(of: content) })
+        }
+        state.installShell = true
+        await layout()
+        let cover = try #require(container.subviews.compactMap { $0 as? MainWindowWorkspaceCoverView }.first)
+        let middle = container.convert(CGPoint(x: viewport.midX, y: viewport.midY), from: nil)
+        expectUnmoved("首次挂壳")
+        state.blocksInput = true
+        state.presented = true
+        await layout()
+        #expect(container.hitTest(middle) === cover)
+        expectUnmoved("开场")
+        state.reduceMotion = true // 离屏窗口不依赖屏幕刷新帧；将生产过渡结算到打开态。
+        await layout()
+        #expect(cover.acceptsPanelEvents)
+        expectUnmoved("已打开")
+        state.reduceMotion = false
+        state.presented = false
+        await layout()
+        #expect(cover.blocksInteraction && !cover.acceptsPanelEvents)
+        expectUnmoved("退场")
+        state.reduceMotion = true
+        await layout()
+        #expect(!state.blocksInput && !cover.blocksInteraction)
+        #expect(container.hitTest(middle)?.isDescendant(of: content) == true)
+        expectUnmoved("已关闭")
+    }
+
+    /// 不创建业务依赖：只驱动与 HomeView 相同的输入守卫、真实三栏工具栏和工作区宿主。
+    @MainActor private final class NavigationFixtureState: ObservableObject {
+        @Published var installShell = false
+        @Published var blocksInput = false
+        @Published var presented = false
+        @Published var reduceMotion = false
+        var markers: [String: NSView] = [:]
+    }
+
+    private struct UnderlyingNavigation: View {
+        @ObservedObject var state: NavigationFixtureState
+
+        private func header(_ name: String) -> some View {
+            Text(verbatim: name).background(ToolbarRowProbe { state.markers[name] = $0 })
+        }
+
+        var body: some View {
+            NavigationSplitView {
+                VStack { header("profile"); Spacer() }
+            } content: {
+                VStack {
+                    header("list")
+                    ScrollView { Color.clear.frame(height: 1800).background(ToolbarRowProbe { state.markers["rows"] = $0 }) }
+                }
+                .navigationTitle("Repositories").navigationSubtitle("All repositories")
+                .toolbar { Button("List action") {} }
+            } detail: {
+                VStack { header("detail"); Spacer() }.toolbar { Button("Detail action") {} }
+            }
+            .mainWindowNavigationInteraction(graphPresented: false, workspaceBlocksInput: state.blocksInput)
+            .background {
+                if state.installShell {
+                    MainWindowWorkspaceOverlay(isPresented: state.presented, blocksInteraction: state.blocksInput,
+                                               reduceMotion: state.reduceMotion, onCollapse: { state.blocksInput = false }) { _ in
+                        Color.red
+                    }.frame(width: 0, height: 0)
+                }
+            }
+        }
+    }
+
+    /// 把 SwiftUI 顶栏的实际布置结果转回 AppKit 坐标，避免测试只重复生产公式。
+    private struct ToolbarRowProbe: NSViewRepresentable {
+        let onMake: (NSView) -> Void
+
+        func makeNSView(context: Context) -> NSView {
+            let view = NSView()
+            onMake(view)
+            return view
+        }
+
+        func updateNSView(_ nsView: NSView, context: Context) {}
+    }
+
+    private func nextLayout() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
+}
+
 /// 离屏窗口复现图谱覆盖层的挂载方式，测试原生移动经过 WebKit 和真实拾取画布后的结果。
 @MainActor
 @Suite("星标图谱悬停")

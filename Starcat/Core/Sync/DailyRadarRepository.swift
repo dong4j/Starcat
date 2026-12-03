@@ -80,7 +80,7 @@ actor DailyRadarRepository {
         let catalogParameters = query.catalogParameters
         var request = query
         request.catalogRevision = catalogRevision
-        request.dateTo = nil
+        request = request.datesQuery
         guard let catalog = read(key: key("/api/v1/daily-radar/catalog", catalogParameters, config)),
               let dates = read(key: key("/api/v1/daily-radar/dates", request.parameters, config)) else { return }
         request.dateTo = edition
@@ -99,7 +99,9 @@ actor DailyRadarRepository {
         filter.period = ""
         filter.catalogRevision = nil
         filter.cursor = nil
-        return key("/daily-radar-home-v1", filter.parameters, config)
+        // Include the full allowed upper bound even if a historical day narrows the reports request.
+        let bounds = query.historyBounds.map { [URLQueryItem(name: "window_to", value: $0.to)] } ?? []
+        return key("/daily-radar-home-v1", filter.parameters + bounds, config)
     }
 
     /// 同条件并发请求合并；304 仅更新成功校验时间，409 不允许用旧缓存伪装成功。

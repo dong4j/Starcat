@@ -21,7 +21,6 @@ final class StatusBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
     static let shared = StatusBarController()
 
     var openLocalAILogWindow: (() -> Void)?
-    var openSkillWorkspaceScene: ((String) -> Void)?
 
     private var statusItem: NSStatusItem?
     private weak var dependencies: AppDependencies?
@@ -440,11 +439,7 @@ final class StatusBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
     }
 
     @objc private func openSkillWorkspace() {
-        guard let openSkillWorkspaceScene else { return }
-        try? SkillWorkspaceSceneCoordinator.shared.openWindow { sceneID in
-            NSApp.activate(ignoringOtherApps: true)
-            openSkillWorkspaceScene(sceneID)
-        }
+        dependencies?.mainWindowNavigationDispatcher.navigate(to: .skillWorkspace)
     }
 
     @objc private func togglePluginService() {

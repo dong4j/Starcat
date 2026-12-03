@@ -20,6 +20,8 @@ import Foundation
 @MainActor
 @Observable
 final class AppDependencies {
+    @ObservationIgnored weak var mainWindowWorkspaceSession: MainWindowWorkspaceSession?
+    private(set) var isChangingWorkspaceAccount = false
     /// 窗口拥有工作台；公共 API 仅复用其业务编排，不负责创建窗口或延长窗口生命周期。
     @ObservationIgnored weak var activeKnowledgeRAGWorkspace: KnowledgeRAGWorkspaceViewModel?
     /// 公共后台请求与窗口可能同时存活；弱集合协调同一会话的取消，不延长窗口生命周期。
@@ -211,6 +213,29 @@ final class AppDependencies {
     /// 关闭再打开 RAG 工作台时仍保留当前进程内的 `@repo` / 附件 / 输入文案；切用户库时必须清空，
     /// 避免把一个账号的本地附件路径或仓库上下文带到另一个账号。
     @ObservationIgnored var ragComposerDraftStore = RAGComposerDraftStore()
+    @ObservationIgnored private var workspaceRAGDraftFile: URL?
+
+    /// 冻结账号和会话身份；盘上 JSON 的读取、解码不能挡住工作区外壳的首帧。
+    func loadWorkspaceRAGDrafts(while isCurrent: () -> Bool) async -> Bool {
+        guard !isChangingWorkspaceAccount, isCurrent() else { return false }
+        let revision = databaseScopeRevision
+        let account = database.currentUserId
+        guard let file = MainWindowWorkspaceDraftFile.rag.url(databasePath: database.databasePath),
+              workspaceRAGDraftFile != file else { return true }
+        let beforeRead = ragComposerDraftStore
+        let restored = await MainWindowWorkspaceDraftFile.readRAGDrafts(from: file)
+        guard !Task.isCancelled, isCurrent(), !isChangingWorkspaceAccount,
+              databaseScopeRevision == revision, database.currentUserId == account else { return false }
+        // 同一账号的迟到读取不重复合并，也不得覆盖在此期间已经产生的新草稿。
+        guard workspaceRAGDraftFile != file else { return true }
+        if let restored { ragComposerDraftStore.restore(restored, keepingChangesSince: beforeRead) }
+        workspaceRAGDraftFile = file
+        return true
+    }
+
+    func saveWorkspaceRAGDrafts() {
+        MainWindowWorkspaceDraftFile.save(ragComposerDraftStore, to: workspaceRAGDraftFile)
+    }
     /// README / notes / summary / metadata 的增量 RAG 索引构建器。
     let knowledgeRAGIndexBuilder: KnowledgeRAGIndexBuilder
     /// 2026-06-12 向量索引改进：后台慢速预拉 + 全量重建服务（Settings 触发）。
@@ -2065,6 +2090,8 @@ final class AppDependencies {
         session.activeDatabaseUserID = { [db] in db.currentUserId }
         session.onUserSessionChanged = { [weak self] userId in
             guard let self else { return }
+            self.isChangingWorkspaceAccount = true
+            defer { self.isChangingWorkspaceAccount = false }
             // P2-11：账号切换屏障整体区间；DatabaseManager 的 database.open /
             // database.migrate 会作为嵌套子区间落在其中，Instruments 按嵌套解读。
             let barrier = PerformanceTracer.shared.begin(.accountSwitchBarrier)
@@ -2090,7 +2117,9 @@ final class AppDependencies {
             if userId == nil {
                 self.screensaverRefreshCoordinator.clear()
             }
+            await self.mainWindowWorkspaceSession?.endAccountSession(dependencies: self)
             self.ragComposerDraftStore.removeAll()
+            self.workspaceRAGDraftFile = nil
             do { try DiskNotificationCommentDraftCache.shared.deleteEverything() }
             catch {
                 AppLog.general.warning(
@@ -2100,7 +2129,6 @@ final class AppDependencies {
             // 摘要 session 是进程内、按当前用户数据库构建的状态。先取消并清空，
             // 避免旧用户尚未完成的生成在切库后继续写入或显示给新用户。
             await self.repoAIInsightSessionStore.removeAll()
-            KnowledgeRAGWorkspaceWindowController.closeForUserDatabaseChange()
             await self.wikiKnowledgeBackfillCoordinator.suspendForUserDatabaseChange()
             await self.knowledgeRAGIndexBuilder.suspendForUserDatabaseChange()
             await self.knowledgeBaseMetadataSnapshotCache.removeAll()

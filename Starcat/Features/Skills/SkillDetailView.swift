@@ -23,10 +23,12 @@ enum SkillDetailTab: String, CaseIterable, Identifiable {
 struct SkillDetailView: View {
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @Environment(\.starcatInterfaceScale) private var interfaceScale
+    @Environment(\.skillWorkspaceIsEmbedded) private var isEmbedded
     @Environment(AppDependencies.self) private var dependencies: AppDependencies?
     @Bindable var viewModel: SkillWorkspaceViewModel
     @Bindable var chrome: WorkspaceChromeState
     var presentsBatch = true
+    var showsColumnControl = true
     let showComparison: () -> Void
     @State private var evaluationTask: SkillEvaluationPanelTaskLink?
     @State private var assignmentMode: SkillAssignmentMode = .link
@@ -43,7 +45,8 @@ struct SkillDetailView: View {
             selectionContent
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(SkillWorkspaceSurface.reading)
+        .background(isEmbedded ? SkillEmbeddedWorkspaceSurface.reading : SkillWorkspaceSurface.reading,
+                    ignoresSafeAreaEdges: isEmbedded ? [] : .all)
     }
 
     @ViewBuilder private var selectionContent: some View {
@@ -158,8 +161,10 @@ struct SkillDetailView: View {
             .focusEffectDisabled()
             .foregroundStyle(chrome.isPinned ? Color.accentColor : .secondary)
             .help(LocalizedStringKey(chrome.isPinned ? "workspace.chrome.unpin" : "workspace.chrome.pin"))
-            SkillBarButton(title: "workspace.chrome.hideRight", symbol: "sidebar.right") {
-                WorkspaceColumnVisibility.toggleRight(in: chrome, reduceMotion: reduceMotion)
+            if showsColumnControl {
+                SkillBarButton(title: "workspace.chrome.hideRight", symbol: "sidebar.right") {
+                    WorkspaceColumnVisibility.toggleRight(in: chrome, reduceMotion: reduceMotion)
+                }
             }
         }
     }

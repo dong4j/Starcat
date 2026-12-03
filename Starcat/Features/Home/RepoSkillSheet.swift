@@ -17,7 +17,6 @@ struct RepoSkillSheet: View {
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @Environment(AppDependencies.self) private var dependencies
-    @Environment(\.openWindow) private var openWindow
     @State private var previewID = ""
     @State private var tab = RepoSkillDetailPane.Tab.manifest
     @State private var isPreviewExpanded = false
@@ -174,15 +173,15 @@ struct RepoSkillSheet: View {
             if DistributionChannel.current.isDirect, let preview {
                 if let entryID = session.libraryEntries[preview.id] {
                     Button("skills.detail.tab.assignments") {
-                        try? SkillWorkspaceSceneCoordinator.shared.openPlacement(entryID) { sceneID in
+                        try? SkillWorkspaceSceneCoordinator.shared.openPlacement(entryID) { _ in
                             onClose()
-                            openWindow(id: sceneID)
                         }
                     }
                 } else {
                     Button {
-                        try? SkillWorkspaceSceneCoordinator.shared.openRepositoryImport(.init(repo: session.repo, skill: preview)) { sceneID in
-                            openWindow(id: sceneID)
+                        try? SkillWorkspaceSceneCoordinator.shared.openRepositoryImport(.init(repo: session.repo, skill: preview)) { _ in
+                            dependencies.mainWindowNavigationDispatcher.navigate(to: .skillWorkspace)
+                            onClose()
                         }
                     } label: {
                         Label("skills.import.addToLibrary", systemImage: "plus")

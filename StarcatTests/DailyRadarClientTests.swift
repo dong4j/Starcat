@@ -542,6 +542,56 @@ struct DailyRadarClientTests {
         #expect(Set(model.items.map(\.id)).count == model.items.count)
     }
 
+    @Test @MainActor func historyRangeSeparatesCatalogCountsAndConstrainsEditionAndCursor() async throws {
+        let fixture = DailyRadarFixture()
+        defer { fixture.clean() }
+        let now = try #require(ISO8601DateFormatter.githubDate(from: "2026-10-31T12:00:00Z"))
+        let utc = try #require(TimeZone(secondsFromGMT: 0))
+        let window = try #require(ExploreHistoryWindow(range: .currentYear, now: now, timeZone: utc))
+        let bounds = DailyRadarHistoryBounds(window: window, timeZone: utc)
+        let rolling = try #require(ExploreHistoryWindow(range: .pastYear, now: now, timeZone: utc))
+        #expect(DailyRadarHistoryBounds(window: rolling, timeZone: utc).from == "2025-10-31")
+        let model = DailyRadarWorkspaceViewModel()
+        let locale = Locale(identifier: "en_US")
+        model.configure(repository: fixture.repository, scope: "one", locale: locale)
+        await model.reloadSidebarCatalogs()
+        #expect(model.totalCount == 55)
+        model.selectedEdition = "2025-12-31"
+        model.configure(repository: fixture.repository, scope: "one", locale: locale, historyBounds: bounds)
+        #expect(model.selectedEdition == nil)
+        #expect(model.totalCount == nil)
+        await model.reloadSidebarCatalogs()
+        // 未回显日期的旧服务器即使成功返回全量目录，也不能作为范围计数。
+        #expect(model.totalCount == nil)
+        #expect(model.categoryCount("ai-cli") == nil)
+        fixture.state.mutate { $0.echoCatalogBounds = true; $0.weeklyCount = 3; $0.eventsCount = 2; $0.hasPage = true }
+        await model.reloadSidebarCatalogs(force: true)
+        #expect(model.totalCount == 5)
+        #expect(model.categoryCount("ai-cli") == 3)
+        model.selectedEdition = "2026-10-29"
+        await model.reload()
+        await model.loadMore()
+        // The freshly scoped catalog is served from cache. Dates and two report pages use the network fixture.
+        let queries = fixture.state.requests.suffix(3).compactMap { request in
+            request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems }
+        }
+        try #require(queries.count == 3)
+        #expect(queries.allSatisfy { $0.contains(.init(name: "date_from", value: "2026-01-01")) })
+        #expect(queries[0].contains(.init(name: "date_to", value: "2026-10-31")))
+        #expect(queries[1].contains(.init(name: "date_to", value: "2026-10-29")))
+        #expect(queries[2].contains(.init(name: "date_to", value: "2026-10-29")))
+        #expect(queries[2].contains(.init(name: "cursor", value: "next")))
+        let identity = model.identity
+        model.configure(repository: fixture.repository, scope: "one", locale: locale)
+        #expect(model.identity != identity)
+        #expect(model.nextCursor == nil && model.totalCount == nil)
+        model.configure(repository: fixture.repository, scope: "one", locale: locale, historyBounds: bounds)
+        #expect(model.identity == identity)
+        #expect(model.items.isEmpty)
+        await model.reloadSidebarCatalogs()
+        #expect(model.totalCount == 5)
+    }
+
     @Test @MainActor func workspaceTitleFollowsCategoryAndReturnsToOverview() async throws {
         let fixture = DailyRadarFixture()
         defer { fixture.clean() }
@@ -784,6 +834,7 @@ private final class DailyRadarFixtureState: @unchecked Sendable {
         var changeOnNext = false
         var failedEventsCatalog = false
         var weeklyCount = 12
+        var echoCatalogBounds = false
         var eventsCount = 43
         var requests: [URLRequest] = []
     }
@@ -859,7 +910,7 @@ private final class DailyRadarFixtureState: @unchecked Sendable {
                 }
             }
             let summary = summaries.joined(separator: ",")
-            let payload: String
+            var payload: String
             if path.hasSuffix("/catalog") {
                 if isEvents {
                     payload = """
@@ -870,6 +921,10 @@ private final class DailyRadarFixtureState: @unchecked Sendable {
                     payload = """
                     {"catalog_revision":"\(values.revision)","categories":[{"id":"ai-cli","title":"AI CLI","period":"daily"}],"available_languages":["en"],"latest_available_date":"\(values.day)","category_counts":{"ai-cli":\(values.weeklyCount)},"total_count":\(values.weeklyCount)}
                     """
+                }
+                if values.echoCatalogBounds, let dateTo,
+                   let dateFrom = queryItems.first(where: { $0.name == "date_from" })?.value {
+                    payload = String(payload.dropLast()) + ",\"date_from\":\"\(dateFrom)\",\"date_to\":\"\(dateTo)\"}"
                 }
             } else if path.hasSuffix("/dates") {
                 // joined 已负责去掉最后一个元素后的分隔符，不能再 dropLast，

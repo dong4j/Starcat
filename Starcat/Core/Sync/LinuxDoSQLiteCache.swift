@@ -37,6 +37,7 @@ struct LinuxDoCatalogQuery: Hashable, Sendable {
     var hideForks = false
     var search = ""
     var recentPromotionFirst = true
+    var historyWindow: ExploreHistoryWindow? = nil
 
     static func languageLabel(_ value: String?) -> String {
         (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -101,13 +102,15 @@ struct LinuxDoSQLiteCache {
         try reader.read { db in try Self.metadata(db, resource, providerID: providerID) }
     }
 
-    func catalogSummary(providerID: String) throws -> LinuxDoCatalogSummary? {
+    func catalogSummary(providerID: String, historyWindow: ExploreHistoryWindow? = nil) throws -> LinuxDoCatalogSummary? {
         try reader.read { db in
             guard let metadata = try Self.metadata(db, .catalog, providerID: providerID) else { return nil }
+            // 摘要和分页共享范围谓词，使用真实推广时间而非抓取和验证时间。
+            let scope = try Self.filter(providerID: providerID, query: LinuxDoCatalogQuery(historyWindow: historyWindow), memberships: [])
             let groups = try Row.fetchAll(db, sql: """
                 SELECT language_key, MIN(language) AS label, COUNT(*) AS count
-                FROM catalog WHERE provider = ? GROUP BY language_key
-                """, arguments: [providerID])
+                FROM catalog WHERE \(scope.sql) GROUP BY language_key
+                """, arguments: scope.args)
             var languages = groups.map { row -> DiscoveryLanguageDTO in
                 let key: String = row["language_key"]
                 let label: String = row["label"]
@@ -124,7 +127,7 @@ struct LinuxDoSQLiteCache {
                     count: 0
                 ))
             }
-            let licenses = try String.fetchAll(db, sql: "SELECT DISTINCT license_key FROM catalog WHERE provider = ?", arguments: [providerID])
+            let licenses = try String.fetchAll(db, sql: "SELECT DISTINCT license_key FROM catalog WHERE \(scope.sql)", arguments: scope.args)
             return LinuxDoCatalogSummary(
                 metadata: metadata, total: languages.reduce(0) { $0 + $1.count },
                 languages: languages.sorted { $0.key < $1.key },
@@ -292,6 +295,10 @@ struct LinuxDoSQLiteCache {
     ) throws -> (sql: String, args: StatementArguments) {
         var clauses = ["provider = ?"]
         var args: StatementArguments = [providerID]
+        if let window = query.historyWindow {
+            clauses.append("promoted_at >= ? AND promoted_at < ?")
+            args += [window.start.timeIntervalSince1970, window.end.timeIntervalSince1970]
+        }
         switch LinuxDoCatalogQuery.languageKey(query.language) {
         case "": break
         case TrendingLanguage.uncategorizedKey: clauses.append("language_key = ''")

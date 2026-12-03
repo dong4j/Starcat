@@ -76,9 +76,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        // Starcat 有菜单栏常驻入口；关闭主窗口只表示隐藏工作区，不能让进程退出，
+        // Starcat 有菜单栏常驻入口；关闭主窗口不能让进程退出，
         // 否则隐藏 Dock 图标时用户会失去从菜单栏恢复主窗口的路径。
         false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        guard let dependencies = Self.dependencies else { return }
+        dependencies.mainWindowWorkspaceSession?.close(dependencies: dependencies)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

@@ -92,11 +92,11 @@ struct AwesomeView: View {
     private var showsSkeleton: Bool {
         guard authSession.state.isAuthenticated else { return false }
         if store.repositories.isEmpty, store.resources.isEmpty,
-           !store.hasLoadedCachedState || store.isLoading {
+           !store.hasLoadedCachedState || store.isLoading || store.isPreparingHistoryRange {
             return true
         }
         guard !store.enabledSources.isEmpty else { return false }
-        return listModel.identity?.presentation != listIdentity.presentation
+        return store.isPreparingHistoryRange || listModel.identity?.presentation != listIdentity.presentation
     }
 
     private var filterBar: some View {
@@ -263,7 +263,7 @@ struct AwesomeView: View {
             } label: {
                 EmptyView()
             }
-            .keyboardShortcut("a", modifiers: .command)
+            .mainWindowSelectAllShortcut()
             .disabled(!multiStore.isActive)
             .hidden()
         }
@@ -433,14 +433,15 @@ struct AwesomeView: View {
                 healthIDs: settings.healthAvailabilityFilter == .unknown ? [] :
                     Set(dependencies.repoHealthStore.snapshots.keys),
                 openSSFIDs: settings.openSSFAvailabilityFilter == .unknown ? [] :
-                    Set(dependencies.openSSFScoreStore.records.compactMap { $0.value.badgeData != nil ? $0.key : nil })
+                    Set(dependencies.openSSFScoreStore.records.compactMap { $0.value.badgeData != nil ? $0.key : nil }),
+                historyWindow: store.historyWindow
             )
         )
     }
 
     private func updateListProjection() async {
         let identity = listIdentity
-        guard !requiresCompleteRepositorySet || !store.hasMoreRepositories else { return }
+        guard !store.isPreparingHistoryRange, !requiresCompleteRepositorySet || !store.hasMoreRepositories else { return }
         let presence: [Int64: RepoSkillPresence] = settings.skillFilter == .any ? [:] :
             Dictionary(uniqueKeysWithValues: store.repositories.map {
                 ($0.id, dependencies.repoSkillStore.presence(repositoryID: $0.id))
@@ -514,7 +515,7 @@ struct AwesomeView: View {
         guard !settings.licenseFilter.isActive || !store.hasMoreRepositories else { return }
         if store.hasMoreRepositories, !requiresCompleteRepositorySet {
             // 默认分页浏览时用数据源总数。
-            onRepoCountChange(store.currentRepositoryCount)
+            onRepoCountChange(store.historyWindow == nil ? store.currentRepositoryCount : store.repositoryTotalCount)
         } else {
             onRepoCountChange(listModel.total)
         }
@@ -532,6 +533,8 @@ struct AwesomeView: View {
     private var completeDataTaskIdentity: AwesomeCompleteDataTaskIdentity {
         AwesomeCompleteDataTaskIdentity(
             searchText: searchText.trimmingCharacters(in: .whitespacesAndNewlines),
+            historyWindow: store.historyWindow,
+            isPreparingHistoryRange: store.isPreparingHistoryRange,
             selectedSection: selectedSection,
             sort: sort,
             licenseFilter: settings.licenseFilter,
@@ -751,6 +754,8 @@ private struct AwesomeWikiAvailabilityTaskIdentity: Hashable {
 
 private struct AwesomeCompleteDataTaskIdentity: Hashable {
     let searchText: String
+    let historyWindow: ExploreHistoryWindow?
+    let isPreparingHistoryRange: Bool
     let selectedSection: String?
     let sort: AwesomeSortOption
     var licenseFilter: RepoLicenseFilter = .all

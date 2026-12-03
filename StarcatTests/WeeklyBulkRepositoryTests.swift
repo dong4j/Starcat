@@ -144,6 +144,16 @@ private func allowWeeklyFilterTaskToFinish() async {
     try? await Task.sleep(nanoseconds: 50_000_000)
 }
 
+/// 等待指定查询确实发布，不用固定延时猜后台派生何时完成。
+@MainActor
+private func waitForWeeklyPublication(_ model: WeeklyContentViewModel, after revision: Int) async {
+    let deadline = ContinuousClock.now + .seconds(3)
+    while model.itemsRevision == revision, ContinuousClock.now < deadline {
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(model.itemsRevision != revision)
+}
+
 /// 让 bulk 和旧分页请求独立挂起，确保测试真的跨过分页来源切换。
 private struct WeeklySourceSwitchFixture: WeeklyFeedPageLoading, WeeklyBulkRepositoryProtocol {
     let oldItems: [WeeklyFeedItem]
@@ -623,6 +633,69 @@ struct WeeklyBulkRepositoryTests {
     }
 
     @MainActor
+    @Test("热 SQLite 和内存 bulk 切范围无额外联网，计数、后页搜索及分页一致")
+    func scopedPresentationAcrossWarmSources() async throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let yearStart = try #require(calendar.dateInterval(of: .year, for: Date())?.start)
+        let pastOnly = try #require(calendar.date(byAdding: .day, value: -1, to: yearStart))
+        let thisYear = ISO8601DateFormatter().string(from: yearStart)
+        let lastYear = ISO8601DateFormatter().string(from: pastOnly)
+        let body = bulkFixtureBody(repos: (1...85).map { id in
+            ("owner/\(id == 85 ? "needle" : "repo\(id)")", "Swift", 10, id > 50 ? lastYear : thisYear)
+        })
+        let (repository, _) = try makeRepository { request in (bulkHTTPResponse(200, request.url!), body) }
+        _ = try await repository.fetchBulk()
+        let api = WeeklyAPI(baseURL: URL(string: "https://weekly.test.invalid")!)
+        let selection = WeeklySelectionService()
+        let languages = WeeklyLanguageStore(api: api)
+        let model = WeeklyContentViewModel(api: api, selectionService: selection, languageStore: languages,
+                                           bulkRepository: repository)
+        let a = ExploreHistoryPreference(categories: [.weekly], dateRange: .pastYear)
+        let b = ExploreHistoryPreference(categories: [.weekly], dateRange: .currentYear)
+        var expectedIDs: [Int64]?
+        for inMemory in [false, true] {
+            if inMemory { await model.reload() }
+            let networkBaseline = URLProtocolStub.receivedRequests.count
+            await model.loadForPresentation(hiddenSources: [], historyPreference: a)
+            #expect(model.total == 85)
+            #expect(selection.total == 85)
+            #expect(languages.displayList.first?.count == 85)
+            for _ in 0..<5 where model.hasMore { await model.loadMoreIfNeeded() }
+            #expect(!model.hasMore)
+            let ids = model.items.map(\.id)
+            #expect(Set(ids).count == 85)
+            if let expectedIDs { #expect(ids == expectedIDs) } else { expectedIDs = ids }
+
+            var previous = model.itemsRevision
+            model.changeQuickSearchQuery(to: "needle")
+            await waitForWeeklyPublication(model, after: previous)
+            #expect(model.total == 1)
+            #expect(model.items.map(\.fullName) == ["owner/needle"])
+            #expect(selection.total == 85)
+
+            await model.loadForPresentation(hiddenSources: [], historyPreference: b)
+            #expect(model.total == 0)
+            #expect(model.items.isEmpty)
+            #expect(selection.total == 50)
+            #expect(languages.displayList.first?.count == 50)
+
+            previous = model.itemsRevision
+            model.changeHistoryPreference(to: a)
+            model.changeHistoryPreference(to: b)
+            model.changeHistoryPreference(to: a)
+            await waitForWeeklyPublication(model, after: previous)
+            #expect(model.total == 1)
+            #expect(selection.total == 85)
+            #expect(model.items.first?.fullName == "owner/needle")
+            previous = model.itemsRevision
+            model.changeQuickSearchQuery(to: "")
+            await waitForWeeklyPublication(model, after: previous)
+            #expect(model.total == 85)
+            #expect(URLProtocolStub.receivedRequests.count == networkBaseline)
+        }
+    }
+
+    @MainActor
     @Test("名称排序在 SQLite 和内存快照中一致")
     func nameSortMatchesSQLiteAndMemory() async throws {
         let (repository, _) = try makeRepository { request in
@@ -903,8 +976,9 @@ struct WeeklyBulkRepositoryTests {
         #expect(viewModel.localDerivationCountForTesting == 1)
         #expect(viewModel.items.map(\.fullName) == combined)
 
+        let revisionBeforeB = viewModel.itemsRevision
         viewModel.toggleSource(.weekly)
-        await allowWeeklyFilterTaskToFinish()
+        await waitForWeeklyPublication(viewModel, after: revisionBeforeB)
         #expect(viewModel.selectedSourceCodes == ["zread"])
         #expect(viewModel.items.map(\.fullName) == ["owner/shared", "owner/zread"])
 

@@ -106,6 +106,9 @@ struct WeeklyBulkPageSnapshot: Sendable {
     let filteredTotal: Int
     let catalogTotal: Int
     var licenseOptions: [String] = []
+    var knownDateCount: Int?
+    var unknownDateCount: Int?
+    var scopedLanguageAggregates: [TrendingLanguageAggregateDTO]?
 }
 
 struct WeeklyBulkCacheQuery: Sendable {
@@ -123,6 +126,7 @@ struct WeeklyBulkCacheQuery: Sendable {
     let now: Date
     var licenseFilter: RepoLicenseFilter = .all
     var hiddenSources: Set<String> = []
+    var historyPreference: ExploreHistoryPreference? = nil
 }
 
 /// Weekly bulk 数据仓库实现。
@@ -260,32 +264,60 @@ actor WeeklyBulkRepository: WeeklyBulkRepositoryProtocol {
 
                 let page = max(query.page, 1)
                 let pageSize = max(query.pageSize, 1)
-                let filter = Self.makeSQLFilter(for: query)
-                let total = try Int.fetchOne(
+                let knownFilter = Self.makeSQLFilter(for: query, historyScope: .known)
+                let knownTotal = try Int.fetchOne(
                     db,
-                    sql: "SELECT COUNT(*) FROM weekly_bulk_repos" + filter.whereSQL,
-                    arguments: filter.arguments
+                    sql: "SELECT COUNT(*) FROM weekly_bulk_repos" + knownFilter.whereSQL,
+                    arguments: knownFilter.arguments
                 ) ?? 0
+                let unknownFilter = Self.makeSQLFilter(for: query, historyScope: .unknown)
+                let unknownTotal = query.historyPreference == nil ? 0 : try Int.fetchOne(
+                    db,
+                    sql: "SELECT COUNT(*) FROM weekly_bulk_repos" + unknownFilter.whereSQL,
+                    arguments: unknownFilter.arguments
+                ) ?? 0
+                let usesUnknownGroup = query.historyPreference != nil && knownTotal == 0
+                let effectiveFilter = usesUnknownGroup ? unknownFilter : knownFilter
+                let total = usesUnknownGroup ? unknownTotal : knownTotal
 
                 let records = try WeeklyBulkRepoRecord.fetchAll(
                     db,
                     sql: """
                     SELECT * FROM weekly_bulk_repos
-                    \(filter.whereSQL)
+                    \(effectiveFilter.whereSQL)
                     ORDER BY \(Self.orderSQL(for: query.sort))
                     LIMIT ? OFFSET ?
                     """,
-                    arguments: filter.arguments + [pageSize, (page - 1) * pageSize]
+                    arguments: effectiveFilter.arguments + [pageSize, (page - 1) * pageSize]
                 )
                 let sourceRecords = try WeeklyBulkSourceRecord
                     .order(Column("sort_order").asc)
                     .fetchAll(db)
+                let languageRecords = try WeeklyBulkLanguageRecord
+                    .order(Column("sort_order").asc)
+                    .fetchAll(db)
                 let items = records.compactMap { $0.toDomain() }
-                let scope = Self.sourceScope(excluding: query.hiddenSources)
-                let catalogTotal = query.hiddenSources.isEmpty ? meta.total : try Int.fetchOne(
-                    db, sql: "SELECT COUNT(*) FROM weekly_bulk_repos WHERE " + scope.sql,
-                    arguments: scope.arguments
-                ) ?? 0
+                var scopedLanguageAggregates: [TrendingLanguageAggregateDTO]?
+                if let historyPreference = query.historyPreference,
+                   ExploreHistoryScope.preference(historyPreference, for: .weekly) != nil {
+                    let catalogLanguageQuery = Self.catalogProjection(of: query)
+                    scopedLanguageAggregates = try Self.historyScopedLanguageAggregates(
+                        db: db,
+                        query: catalogLanguageQuery,
+                        languageRecords: languageRecords
+                    )
+                }
+                let catalogTotal: Int
+                if let scopedLanguageAggregates {
+                    // 每仓只属于一个语言组（含未分类）；同一投影的分组计数即可给出目录总数。
+                    catalogTotal = scopedLanguageAggregates.reduce(0) { $0 + $1.count }
+                } else {
+                    let scope = Self.sourceScope(excluding: query.hiddenSources)
+                    catalogTotal = query.hiddenSources.isEmpty ? meta.total : try Int.fetchOne(
+                        db, sql: "SELECT COUNT(*) FROM weekly_bulk_repos WHERE " + scope.sql,
+                        arguments: scope.arguments
+                    ) ?? 0
+                }
                 return WeeklyBulkPageSnapshot(
                     sources: sourceRecords.map(\.descriptor),
                     items: items,
@@ -296,7 +328,10 @@ actor WeeklyBulkRepository: WeeklyBulkRepositoryProtocol {
                     catalogTotal: catalogTotal,
                     licenseOptions: RepoLicenseFilter.options(try Row.fetchAll(db,
                         sql: "SELECT DISTINCT license_spdx FROM weekly_bulk_repos"
-                    ).map { $0["license_spdx"] as String? })
+                    ).map { $0["license_spdx"] as String? }),
+                    knownDateCount: query.historyPreference == nil ? nil : knownTotal,
+                    unknownDateCount: query.historyPreference == nil ? nil : unknownTotal,
+                    scopedLanguageAggregates: scopedLanguageAggregates
                 )
             }
         } catch {
@@ -407,7 +442,37 @@ actor WeeklyBulkRepository: WeeklyBulkRepositoryProtocol {
         }
     }
 
-    private static func makeSQLFilter(for query: WeeklyBulkCacheQuery) -> (whereSQL: String, arguments: StatementArguments) {
+    private enum WeeklyHistorySQLScope {
+        case off
+        case known
+        case unknown
+    }
+
+    /// 侧栏 catalog 和语言计数只叠加长期来源偏好与历史范围，不继承中栏临时筛选。
+    private static func catalogProjection(of query: WeeklyBulkCacheQuery) -> WeeklyBulkCacheQuery {
+        WeeklyBulkCacheQuery(
+            sourceCodes: [],
+            coverage: .all,
+            hideArchived: false,
+            hideForks: false,
+            starsFilter: .all,
+            pushedRecency: .all,
+            language: "",
+            searchQuery: "",
+            sort: query.sort,
+            page: 1,
+            pageSize: 1,
+            now: query.now,
+            licenseFilter: .all,
+            hiddenSources: query.hiddenSources,
+            historyPreference: query.historyPreference
+        )
+    }
+
+    private static func makeSQLFilter(
+        for query: WeeklyBulkCacheQuery,
+        historyScope: WeeklyHistorySQLScope = .off
+    ) -> (whereSQL: String, arguments: StatementArguments) {
         var clauses: [String] = []
         var arguments = StatementArguments()
 
@@ -415,6 +480,13 @@ actor WeeklyBulkRepository: WeeklyBulkRepositoryProtocol {
             let scope = sourceScope(including: query.sourceCodes, excluding: query.hiddenSources)
             clauses.append(scope.sql)
             _ = arguments.append(contentsOf: scope.arguments)
+        }
+
+        if let historyPreference = query.historyPreference,
+           let scopedPreference = ExploreHistoryScope.preference(historyPreference, for: .weekly),
+           let historyClause = historyClause(for: scopedPreference, query: query, scope: historyScope) {
+            clauses.append(historyClause.sql)
+            _ = arguments.append(contentsOf: historyClause.arguments)
         }
 
         switch query.coverage {
@@ -483,6 +555,101 @@ actor WeeklyBulkRepository: WeeklyBulkRepositoryProtocol {
             "EXISTS (SELECT 1 FROM json_each(COALESCE(source_types_json, '[]')) WHERE value \(membership) (\(placeholders)))",
             StatementArguments(codes.sorted())
         )
+    }
+
+    /// 历史范围的侧栏语言计数必须与 catalog 徽章同一投影：只叠加长期来源偏好和时间范围。
+    private static func historyScopedLanguageAggregates(
+        db: Database,
+        query: WeeklyBulkCacheQuery,
+        languageRecords: [WeeklyBulkLanguageRecord]
+    ) throws -> [TrendingLanguageAggregateDTO] {
+        let knownFilter = Self.makeSQLFilter(for: query, historyScope: .known)
+        let knownCount = try Int.fetchOne(
+            db, sql: "SELECT COUNT(*) FROM weekly_bulk_repos" + knownFilter.whereSQL,
+            arguments: knownFilter.arguments
+        ) ?? 0
+        let filter = knownCount > 0 ? knownFilter : Self.makeSQLFilter(for: query, historyScope: .unknown)
+        let rows = try Row.fetchAll(
+            db,
+            sql: """
+            SELECT COALESCE(language, '') AS key, COUNT(*) AS count
+            FROM weekly_bulk_repos\(filter.whereSQL)
+            GROUP BY COALESCE(language, '')
+            """,
+            arguments: filter.arguments
+        )
+        let labels = Dictionary(languageRecords.map { ($0.key, $0.label) }, uniquingKeysWith: { first, _ in first })
+        return rows.map { row in
+            let key = row["key"] as String? ?? ""
+            return TrendingLanguageAggregateDTO(
+                key: key,
+                label: labels[key] ?? (key.isEmpty ? "Uncategorized" : key),
+                count: row["count"] as Int? ?? 0
+            )
+        }
+        .sorted { lhs, rhs in
+            if lhs.key.isEmpty != rhs.key.isEmpty {
+                return lhs.key.isEmpty
+            }
+            if lhs.count != rhs.count {
+                return lhs.count > rhs.count
+            }
+            return lhs.key.localizedCaseInsensitiveCompare(rhs.key) == .orderedAscending
+        }
+    }
+
+    /// 周刊历史范围按“启用来源的最近代表事件”判断；未知组只包含没有任何可解析事件日期的行。
+    private static func historyClause(
+        for preference: ExploreHistoryPreference,
+        query: WeeklyBulkCacheQuery,
+        scope: WeeklyHistorySQLScope
+    ) -> (sql: String, arguments: StatementArguments)? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        guard let start = preference.dateRange.startDate(now: query.now, calendar: calendar),
+              let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: query.now)) else {
+            return nil
+        }
+
+        let selectedSources = query.sourceCodes.subtracting(query.hiddenSources)
+        let excludedSources = selectedSources.isEmpty ? query.hiddenSources : []
+        var sourceClauses: [String] = []
+        var sourceArguments: [String] = []
+        if !selectedSources.isEmpty {
+            let placeholders = Array(repeating: "?", count: selectedSources.count).joined(separator: ",")
+            sourceClauses.append("json_extract(je.value, '$.source_code') IN (\(placeholders))")
+            sourceArguments.append(contentsOf: selectedSources.sorted())
+        } else if !excludedSources.isEmpty {
+            let placeholders = Array(repeating: "?", count: excludedSources.count).joined(separator: ",")
+            sourceClauses.append("json_extract(je.value, '$.source_code') NOT IN (\(placeholders))")
+            sourceArguments.append(contentsOf: excludedSources.sorted())
+        }
+        let sourceSQL = sourceClauses.isEmpty ? "" : " AND " + sourceClauses.joined(separator: " AND ")
+        let datePredicate = "unixepoch(json_extract(je.value, '$.occurred_at')) IS NOT NULL"
+        var historyArguments = StatementArguments(sourceArguments)
+        _ = historyArguments.append(contentsOf: [start.timeIntervalSince1970, end.timeIntervalSince1970])
+        switch scope {
+        case .off:
+            return nil
+        case .known:
+            return (
+                """
+                EXISTS (SELECT 1 FROM json_each(COALESCE(source_entries_json, '[]')) je
+                        WHERE \(datePredicate)\(sourceSQL)
+                          AND unixepoch(json_extract(je.value, '$.occurred_at')) >= ?
+                          AND unixepoch(json_extract(je.value, '$.occurred_at')) < ?)
+                """,
+                historyArguments
+            )
+        case .unknown:
+            return (
+                """
+                NOT EXISTS (SELECT 1 FROM json_each(COALESCE(source_entries_json, '[]')) je
+                        WHERE \(datePredicate)\(sourceSQL))
+                """,
+                StatementArguments(sourceArguments)
+            )
+        }
     }
 
     private static func orderSQL(for sort: WeeklyFeedSort) -> String {

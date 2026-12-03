@@ -32,8 +32,8 @@
       "kind": "remoteSourceControl",
       "location": "https://github.com/groue/GRDB.swift",
       "state": {
-        "revision": "92a554cd0d5e8d67cb18993c6054e73fe42c066c",
-        "version": "7.12.0"
+        "revision": "ba709ef3c4976c5bde0eea7e997d6a7e31ac1c8d",
+        "version": "7.12.1"
       }
     },
     {
@@ -282,8 +282,8 @@
       "kind": "remoteSourceControl",
       "location": "https://github.com/weichsel/ZIPFoundation",
       "state": {
-        "revision": "22787ffb59de99e5dc1fbfe80b19c97a904ad48d",
-        "version": "0.9.20"
+        "revision": "e7048f0569f0ba37df26f8357f560b9d25e9a284",
+        "version": "0.9.21"
       }
     }
   ],

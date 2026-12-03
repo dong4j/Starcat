@@ -1,0 +1,12 @@
+;; 用于无宿主组件测试，不适用于 StarcatApp。只允许 fixture 目录写入，禁止网络。
+(version 1)
+(allow default)
+(deny network* appleevent-send file-read* file-write*)
+(import "system.sb")
+(deny network*)
+(deny mach-lookup (global-name "com.apple.securityd") (global-name "com.apple.trustd.agent"))
+(allow file-read* (subpath "/System") (subpath "/usr/lib") (subpath "/usr/share")
+    (subpath "/usr/bin") (subpath "/dev") (literal "/private/etc/localtime"))
+;; realpath 逐层查看临时根的父目录，只给元数据，不允许枚举或读取旁侧夹具。
+(allow file-read-metadata (literal "/") (literal "/private") (literal "/private/tmp"))
+(allow file-read* file-write* (subpath (param "ROOT")))

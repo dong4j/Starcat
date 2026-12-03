@@ -59,6 +59,7 @@ Sharing API 的本地与远端 `dev/main` 已对齐 `fdf70c1`；经 dong4j 确�
 
 | 分支 | 位置 | 用途 | 当前状态 | 下一步 |
 |---|---|---|---|---|
+| `dong4j/v199-04-scope-latency-review` | Orca `v199-04-scope-latency-review`，沿用 `8c6d31c9`；上一批已语义进入本机 `dev@e0e51f59` | 新增 Awesome 仓库更新时间与每日热点期次范围 | `开发中`；只在专项分支提交，待验收 | 保留工作区，不合并或清理。 |
 | `feature/1.9.9` | 本地 Starcat 根目录 worktree 与 `origin/feature/1.9.9`（配套仓目录见计划） | 从 `dev@33248ea1` 启动 1.9.9：主窗口工作区、Skill 商店、官网与手册更新。 | `开发中`；29 仓均从已核对的各自 `dev` 基线创建并切换；主仓版本分支已推送。 | 按 [1.9.9 Checklist](docs/4-工程进度/版本迭代/1.9.9-迭代计划.md) 逐项实施，验收后分别合回各自 `dev`。 |
 | `dong4j/fix-release-tests` | 本地 Orca worktree：`/Users/dong4j/orca/workspaces/Starcat/fix-release-tests` | 基于 `dev@4fc15af0` 修复 1.9.8 发版审计中的 README 指标和 Skill 窗口布局测试。 | `已合并`；测试提交 `3516fad9`、`50ff6fc4` 经 fast-forward 合入本地 `dev`；定向 18 项及全量 4964 项测试通过，1 项 fixture 已知问题。 | 2026-11-29 迁移收口、告警修复与验收登记提交 `3703ed86`、`84fe1f3b`、`b90c1225` rebase 至 `dev@f5761340` 后快进合入并推送。 | 保留分支和 worktree；清理须另行授权。 |
 | `dong4j/x-explore` | 本地分支保留，原 Orca `x-explore` worktree 已不在登记中。 | 从 `dev@de0d5f8f` 开发「探索 → X 项目」，按 [X Checklist](docs/2-产品/需求讨论/X探索入口/任务Checklist.md) 分功能提交。 | `已合并`；2026-11-28 经 `d2aa9e1f` 合入本地 `dev`，116 项定向测试和双渠道构建通过。真实 X 授权与读帖已验收；2026-11-29 dong4j 确认改版界面和译文已验收。 | 2026-11-29 已对齐主工作区三个独立仓的本地 `dev/main`：Discovery `9ec9418`、CLI `50cad83`、Skill `3aed05b`；保留 `.x-explore-recovery-ib1utwo9` 恢复副本，未推送或部署。 |
@@ -126,6 +127,10 @@ worktree 干净且无独有本地数据，以非强制方式删除后端专项 w
 本次未推送、重新部署或更换活动模型。
 
 2026-08-29 已按 dong4j 授权清理：Starcat `../Starcat-collection-pipeline` worktree 与各仓需求分支均已删除。独立仓库仍各自保留 `dev` / `main`，不由主仓库管理其 Git 历史。
+
+## V199-04 每日热点配套工作区
+
+两个独立 Go 仓均在上表工作区的 `supports/` 下检出 `dong4j/v199-04-daily-radar-scope`，主检出仍在 `feature/1.9.9`，未写入或切换。Weekly 从 `dev@ec11487` 开始，本地提交 `1b786ca`；AI Events 从 `dev@8408dbe` 开始，本地提交 `017bd0e`。两路验证后保留本地工作区；部署需另行授权，并由聚合 `starcat-api` 同时固定两个版本。
 
 ## 近期已清理分支
 

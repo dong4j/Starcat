@@ -1575,17 +1575,10 @@ struct InterestedLanguagesSettingsSection: View {
                     .font(.callout)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(presetChipBackground(for: language), in: Capsule())
-            .foregroundStyle(contains(language) ? .white : .primary)
+            .settingsSelectionCapsule(isSelected: contains(language))
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-    }
-
-    private func presetChipBackground(for language: String) -> Color {
-        contains(language) ? .accentColor : Color(nsColor: .controlBackgroundColor)
     }
 
     /// 与常用语言 chip 同族的「添加语言」入口：胶囊 + plus 图标 + 文案，
@@ -3363,5 +3356,15 @@ private enum StorageResetAppLifecycle {
         } catch {
             AppLog.general.error("Restart Starcat fallback failed: \(error.localizedDescription, privacy: .public)")
         }
+    }
+}
+
+extension View {
+    /// 设置页的多选胶囊共用选中态；图标可在调用处保留语言或业务原色。
+    func settingsSelectionCapsule(isSelected: Bool) -> some View {
+        padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(isSelected ? Color.accentColor : Color(nsColor: .controlBackgroundColor), in: Capsule())
+            .foregroundStyle(isSelected ? Color.white : Color.primary)
     }
 }

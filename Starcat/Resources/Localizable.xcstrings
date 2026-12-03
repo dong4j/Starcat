@@ -606158,6 +606158,27 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "時間範圍" } }
       }
     },
+    "settings.general.historyScope.starredAllRepos" : {
+      "localizations" : {
+        "de" : {"stringUnit" : {"state" : "needs_review", "value" : "Markierte Repositories – Alle Repositories"}},
+        "en" : {"stringUnit" : {"state" : "needs_review", "value" : "Starred – All Repositories"}},
+        "es" : {"stringUnit" : {"state" : "needs_review", "value" : "Con estrella – Todos los repositorios"}},
+        "fr" : {"stringUnit" : {"state" : "needs_review", "value" : "Favoris – Tous les dépôts"}},
+        "id" : {"stringUnit" : {"state" : "needs_review", "value" : "Berbintang – Semua repositori"}},
+        "it" : {"stringUnit" : {"state" : "needs_review", "value" : "Con stella – Tutti i repository"}},
+        "ja" : {"stringUnit" : {"state" : "needs_review", "value" : "スター付き – すべてのリポジトリ"}},
+        "ko" : {"stringUnit" : {"state" : "needs_review", "value" : "별표 – 모든 저장소"}},
+        "nl" : {"stringUnit" : {"state" : "needs_review", "value" : "Met ster – Alle repositories"}},
+        "pl" : {"stringUnit" : {"state" : "needs_review", "value" : "Oznaczone gwiazdką – Wszystkie repozytoria"}},
+        "pt-BR" : {"stringUnit" : {"state" : "needs_review", "value" : "Com estrela – Todos os repositórios"}},
+        "ru" : {"stringUnit" : {"state" : "needs_review", "value" : "Со звездой – Все репозитории"}},
+        "tr" : {"stringUnit" : {"state" : "needs_review", "value" : "Yıldızlı – Tüm depolar"}},
+        "uk" : {"stringUnit" : {"state" : "needs_review", "value" : "Із зіркою – Усі репозиторії"}},
+        "vi" : {"stringUnit" : {"state" : "needs_review", "value" : "Đã gắn sao – Tất cả kho lưu trữ"}},
+        "zh-Hans" : {"stringUnit" : {"state" : "needs_review", "value" : "星标-全部仓库"}},
+        "zh-Hant" : {"stringUnit" : {"state" : "needs_review", "value" : "星號-全部儲存庫"}}
+      }
+    },
     "settings.general.historyScope.title" : {
       "extractionState" : "manual",
       "localizations" : {

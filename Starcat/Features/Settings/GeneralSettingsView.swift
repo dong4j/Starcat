@@ -285,18 +285,15 @@ struct GeneralSettingsView: View {
         return titles.joined(separator: ", ")
     }
 
-    /// 沿用语言候选胶囊的密度；边框和 VoiceOver 选中 trait 不只依赖颜色。
+    /// 和语言候选共用填色；另用 VoiceOver trait 表达当前选中状态。
     private func historyCategoryChip(_ category: ExploreHistoryCategory) -> some View {
         let selected = settings.exploreHistoryPreference.categories.contains(category)
         return Button {
             settings.exploreHistoryPreference.categories.formSymmetricDifference([category])
         } label: {
-            historyCategoryLabel(category)
+            historyCategoryLabel(category, isSelectedChip: selected)
                 .font(.callout)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(selected ? Color.accentColor.opacity(0.18) : Color(nsColor: .controlBackgroundColor), in: Capsule())
-                .overlay { Capsule().strokeBorder(selected ? Color.accentColor : .clear) }
+                .settingsSelectionCapsule(isSelected: selected)
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
@@ -309,19 +306,31 @@ struct GeneralSettingsView: View {
         case .weekly: "explore.mode.weekly"
         case .linuxDo: "Linux.do"
         case .xProjects: "explore.mode.xProjects"
-        case .allStars: "sidebar.allRepos"
+        case .allStars: "settings.general.historyScope.starredAllRepos"
         }
     }
 
-    private func historyCategoryLabel(_ category: ExploreHistoryCategory) -> some View {
+    private func historyCategoryLabel(_ category: ExploreHistoryCategory, isSelectedChip: Bool = false) -> some View {
         HStack(spacing: 6) {
             Group {
                 switch category {
-                case .recommendations: BusinessIcon(.recommendations, pointSize: 14)
-                case .weekly: BusinessIcon(.weekly, pointSize: 14)
-                case .linuxDo: Image("LinuxDoOfficialLogo").resizable().frame(width: 14, height: 14)
-                case .xProjects: XProjectsMark(pointSize: 14)
-                case .allStars: BusinessIcon(.stars, pointSize: 14)
+                case .recommendations:
+                    BusinessIcon(.recommendations, pointSize: 14)
+                        .foregroundStyle(ExploreMode.recommendations.sidebarIconColor)
+                        // 蓝色栏目标识保留原色，用小白底与蓝色选中胶囊区分。
+                        .background {
+                            if isSelectedChip {
+                                RoundedRectangle(cornerRadius: 3).fill(.white).padding(-1)
+                            }
+                        }
+                case .weekly:
+                    BusinessIcon(.weekly, pointSize: 14).foregroundStyle(ExploreMode.weekly.sidebarIconColor)
+                case .linuxDo:
+                    Image("LinuxDoOfficialLogo").resizable().frame(width: 14, height: 14)
+                case .xProjects:
+                    XProjectsMark(pointSize: 14).foregroundStyle(ExploreMode.xProjects.sidebarIconColor)
+                case .allStars:
+                    Image(systemName: "star.fill").font(.system(size: 14)).foregroundStyle(.yellow)
                 }
             }
             .accessibilityHidden(true)

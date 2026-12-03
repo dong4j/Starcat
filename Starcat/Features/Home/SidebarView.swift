@@ -143,6 +143,7 @@ struct SidebarView: View {
 
     /// 与右侧覆盖层共享的每日热点目录/分类状态；左栏不创建第二套请求。
     @Bindable var dailyRadarModel: DailyRadarWorkspaceViewModel
+    var dailyRadarHistoryBounds: DailyRadarHistoryBounds?
     var starredHistoryWindow: ExploreHistoryWindow?
     var xProjectsHistoryWindow: ExploreHistoryWindow?
     var linuxDoHistoryWindow: ExploreHistoryWindow?
@@ -304,8 +305,8 @@ struct SidebarView: View {
                 guard selectedPage == .manage else { return }
                 await viewModel.refreshSidebarFacetCounts()
             }
-            .task(id: selectedPage == .trending ? dailyRadarScope : nil) {
-                guard selectedPage == .trending else { return }
+            .task(id: selectedPage == .trending ? dailyRadarScope + (dailyRadarHistoryBounds.map { "|\($0.from)|\($0.to)" } ?? "") : nil) {
+                guard selectedPage == .trending, !Task.isCancelled else { return }
                 await prepareDailyRadarSidebar()
             }
             // 后台任务区统一承载自动/手动整理与面板已关闭的单仓摘要。
@@ -1246,7 +1247,8 @@ struct SidebarView: View {
     }
 
     private func prepareDailyRadarSidebar() async {
-        dailyRadarModel.configure(repository: dependencies.dailyRadarRepository, scope: dailyRadarScope, locale: locale)
+        dailyRadarModel.configure(repository: dependencies.dailyRadarRepository, scope: dailyRadarScope, locale: locale,
+                                  historyBounds: dailyRadarHistoryBounds)
         await dailyRadarModel.reloadSidebarCatalogs()
     }
 
@@ -1306,7 +1308,7 @@ struct SidebarView: View {
         // catalog 未加载或旧后端无计数字段时为 nil，徽标自动隐藏。
         let count: Int?
         if let id {
-            count = dailyRadarModel.categoryCounts[id]
+            count = dailyRadarModel.categoryCount(id)
         } else {
             count = dailyRadarModel.totalCount
         }
@@ -1517,7 +1519,7 @@ struct SidebarView: View {
         case .weekly:
             return dependencies.weeklySelectionService.total
         case .awesome:
-            return dependencies.awesomeStore.allRepositoryCount
+            return dependencies.awesomeStore.displayedRepositoryCount(for: nil)
         }
     }
 
@@ -1686,7 +1688,7 @@ struct SidebarView: View {
     private func awesomeSourceRow(_ source: AwesomeSource?) -> some View {
         exploreSelectableRow(
             selection: .awesomeSource(source?.id),
-            count: source?.totalEntryCount ?? dependencies.awesomeStore.allRepositoryCount
+            count: dependencies.awesomeStore.displayedRepositoryCount(for: source)
         ) {
             if let source {
                 AwesomeSourceLogo(source: source, size: 18)

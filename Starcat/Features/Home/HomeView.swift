@@ -182,6 +182,21 @@ struct HomeView: View {
         return ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .recommendations)
     }
 
+    private var dailyRadarHistoryBounds: DailyRadarHistoryBounds? {
+        let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .dailyRadar)?.dateRange
+        return ExploreHistoryWindow(range: range, now: historyReferenceDate).map { DailyRadarHistoryBounds(window: $0) }
+    }
+
+    private struct AwesomeHistoryRequest: Equatable {
+        let database: UInt64
+        let window: ExploreHistoryWindow?
+    }
+
+    private var awesomeHistoryWindow: ExploreHistoryWindow? {
+        let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .awesome)?.dateRange
+        return ExploreHistoryWindow(range: range, now: historyReferenceDate)
+    }
+
     private var starredHistoryWindow: ExploreHistoryWindow? {
         let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .allStars)?.dateRange
         return ExploreHistoryWindow(range: range, now: historyReferenceDate)
@@ -589,6 +604,7 @@ struct HomeView: View {
             DailyRadarPreviewWorkspace(
                 readmeTranslationService: dependencies.readmeTranslationService,
                 model: dailyRadarModel,
+                historyBounds: dailyRadarHistoryBounds,
                 onExit: { showsDailyRadarPreview = false }
             )
             .environment(viewModel)
@@ -853,6 +869,9 @@ struct HomeView: View {
             // 日期分组改为缓存投影后，不能再靠视图重绘偶然刷新自然日边界。
             recommendationCalendarRevision &+= 1
             historyReferenceDate = Date()
+        }
+        .task(id: AwesomeHistoryRequest(database: dependencies.databaseScopeRevision, window: awesomeHistoryWindow)) {
+            await dependencies.awesomeStore.applyHistoryWindow(awesomeHistoryWindow)
         }
         .task(id: starredHistoryWindow) {
             await viewModel.applyStarredHistoryWindow(starredHistoryWindow)
@@ -1606,6 +1625,7 @@ struct HomeView: View {
             currentActivityTintColor: derivedActivityTintColor,
             dailyRadarPreviewPresentation: dailyRadarPreviewPresentation,
             dailyRadarModel: dailyRadarModel,
+            dailyRadarHistoryBounds: dailyRadarHistoryBounds,
             starredHistoryWindow: starredHistoryWindow,
             xProjectsHistoryWindow: xProjectsHistoryWindow,
             linuxDoHistoryWindow: linuxDoHistoryWindow,

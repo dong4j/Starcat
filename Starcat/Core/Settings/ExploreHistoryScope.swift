@@ -15,6 +15,8 @@ enum ExploreHistoryCategory: String, Codable, CaseIterable, Identifiable, Sendab
     case linuxDo
     case xProjects
     case allStars
+    case awesome
+    case dailyRadar
 
     var id: String { rawValue }
 }

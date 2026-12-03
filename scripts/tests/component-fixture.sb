@@ -7,4 +7,6 @@
 (deny mach-lookup (global-name "com.apple.securityd") (global-name "com.apple.trustd.agent"))
 (allow file-read* (subpath "/System") (subpath "/usr/lib") (subpath "/usr/share")
     (subpath "/usr/bin") (subpath "/dev") (literal "/private/etc/localtime"))
+;; realpath 逐层查看临时根的父目录，只给元数据，不允许枚举或读取旁侧夹具。
+(allow file-read-metadata (literal "/") (literal "/private") (literal "/private/tmp"))
 (allow file-read* file-write* (subpath (param "ROOT")))

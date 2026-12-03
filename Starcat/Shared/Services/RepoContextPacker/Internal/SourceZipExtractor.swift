@@ -22,6 +22,8 @@ import ZIPFoundation
 
 public struct DefaultSourceZipExtractor: SourceZipExtracting {
 
+    // 无宿主验证需要隔离解压位置；macOS 的 FileManager 不保证遵守进程的 TMPDIR。
+    private let temporaryDirectory: URL
     private let maximumArchiveBytes: Int
     private let maximumExtractedBytes: Int
 
@@ -29,7 +31,8 @@ public struct DefaultSourceZipExtractor: SourceZipExtracting {
     ///   默认保留历史 100 MiB，直接使用 Packer 的旧调用方行为不变；AI / RAG provider
     ///   会传入用户配置的十进制 MB 阈值。解压上限保持历史 5 倍比例，既让 500MB
     ///   配置真实可用，也继续阻断异常高压缩比 ZIP bomb。
-    public init(maximumArchiveBytes: Int = TierRules.zipMaxBytes) {
+    public init(maximumArchiveBytes: Int = TierRules.zipMaxBytes, temporaryDirectory: URL = FileManager.default.temporaryDirectory) {
+        self.temporaryDirectory = temporaryDirectory
         self.maximumArchiveBytes = maximumArchiveBytes
         let (expandedLimit, overflow) = maximumArchiveBytes.multipliedReportingOverflow(by: 5)
         self.maximumExtractedBytes = overflow ? Int.max : expandedLimit
@@ -51,7 +54,7 @@ public struct DefaultSourceZipExtractor: SourceZipExtracting {
         }
 
         // Step 2：创建临时目录
-        let tempRoot = FileManager.default.temporaryDirectory
+        let tempRoot = temporaryDirectory
             .appendingPathComponent("RepoContextPacker", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         do {

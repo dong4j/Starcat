@@ -114,6 +114,10 @@ test-build-scripts: ## 验证 Debug 构建缓存隔离与最终产物版本
 check-package-lock: ## 只读检查当前解析版本与受控锁文件一致
 	@python3 scripts/sync-swift-package-lock.py check
 
+.PHONY: test-zip-context
+test-zip-context: ## 使用当前 build-appstore 的 ZIPFoundation 对象，无宿主验证合成仓库
+	@bash scripts/test-dependency-component.sh zip
+
 test-package-lock: ## 使用隔离目录验证锁文件恢复与版本漂移检测
 	@python3 -m unittest discover -s scripts/tests -p test_swift_package_lock.py
 

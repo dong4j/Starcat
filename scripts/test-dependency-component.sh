@@ -17,6 +17,13 @@ case "$1" in
     sources+=("$root/scripts/tests/ZipContextSmoke.swift")
     flags=(-lcompression)
     ;;
+  grdb)
+    package=GRDB.swift
+    sources=("$root/Starcat/Core/Database/Migrations/DatabaseMigrationsV1.swift"
+             "$root/Starcat/Core/Cache/CacheJSONCodec.swift" "$root/Starcat/Core/Models/GitHubStarListAIAutoIgnoredRepo.swift"
+             "$root/Starcat/Core/Database/Models/AwesomeRecords.swift" "$root/scripts/tests/GRDBMigrationSmoke.swift")
+    flags=(-I "$dd/SourcePackages/checkouts/GRDB.swift/Sources/GRDBSQLite" -lsqlite3)
+    ;;
   *) exit 2 ;;
 esac
 checkout="$dd/SourcePackages/checkouts/$package"

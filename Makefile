@@ -114,6 +114,10 @@ test-build-scripts: ## 验证 Debug 构建缓存隔离与最终产物版本
 check-package-lock: ## 只读检查当前解析版本与受控锁文件一致
 	@python3 scripts/sync-swift-package-lock.py check
 
+.PHONY: test-grdb-migration
+test-grdb-migration: ## 使用当前 build-appstore 的 GRDB 对象验证合成旧库、事务与观察
+	@bash scripts/test-dependency-component.sh grdb
+
 .PHONY: test-zip-context
 test-zip-context: ## 使用当前 build-appstore 的 ZIPFoundation 对象，无宿主验证合成仓库
 	@bash scripts/test-dependency-component.sh zip

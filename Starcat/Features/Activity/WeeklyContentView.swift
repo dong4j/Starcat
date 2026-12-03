@@ -99,9 +99,6 @@ struct WeeklyContentView: View {
             restoreSortPreferenceIfNeeded(model)
             syncExternalLanguage(to: model)
             model.changeLicenseFilter(to: settings.licenseFilter)
-            if model.historyPreference != effectiveHistoryPreference {
-                model.changeHistoryPreference(to: effectiveHistoryPreference)
-            }
             async let libraryLoad: Void = reloadLibraryStateMap()
             if model.hiddenSources != settings.exploreCatalogPreferences.hiddenWeeklySources {
                 clearWeeklyDetailSelection()
@@ -165,7 +162,7 @@ struct WeeklyContentView: View {
             applyWeeklyDetailSelectionPolicy(from: viewModel.items)
             onRepoCountChange(settings.repoCardNeedsLocalFiltering ? globalFilteredItems(viewModel.items).count : viewModel.total)
         }
-        .task(id: "\(viewModel.itemsRevision):\(skillCandidates(viewModel.items).map(\.id)):\(settings.skillScanFilterIdentity):\(selectedLanguage ?? ""):\(dependencies.repoSkillStore.paginationRevision)") {
+        .task(id: settings.skillFilter == .any ? "" : "\(viewModel.itemsRevision):\(skillCandidates(viewModel.items).map(\.id)):\(settings.skillScanFilterIdentity):\(selectedLanguage ?? ""):\(dependencies.repoSkillStore.paginationRevision)") {
             guard settings.skillFilter != .any else { return }
             let candidates = skillCandidates(viewModel.items)
             let scope = "weekly:\(selectedLanguage ?? ""):\(viewModel.quickSearchQuery):\(settings.skillScanFilterIdentity):\(settings.exploreCatalogPreferences.hiddenWeeklySources)"
@@ -192,7 +189,6 @@ struct WeeklyContentView: View {
             viewModel.changeLicenseFilter(to: filter)
         }
         .onChange(of: effectiveHistoryPreference) { _, preference in
-            clearWeeklyDetailSelection()
             viewModel.changeHistoryPreference(to: preference)
         }
         .onReceive(
@@ -286,7 +282,7 @@ struct WeeklyContentView: View {
             )
             .controlSize(.regular)
 
-            if effectiveHistoryPreference != nil {
+            if ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .weekly) != nil {
                 Button(
                     isHistoryScopeTemporarilyUnrestricted
                         ? "recommendations.history.restoreScope"
@@ -364,7 +360,8 @@ struct WeeklyContentView: View {
                                         viewModel.toggleSource(source)
                                     },
                                     color: style.color,
-                                    trailingCount: source.count
+                                    // 来源描述符是服务端全量统计；有限范围内不把它显示成范围命中数。
+                                    trailingCount: effectiveHistoryPreference == nil ? source.count : nil
                                 ) {
                                     Image(systemName: style.symbol)
                                 }
@@ -781,9 +778,9 @@ struct WeeklyContentView: View {
     }
 
     private var effectiveHistoryPreference: ExploreHistoryPreference? {
-        isHistoryScopeTemporarilyUnrestricted
-            ? nil
-            : ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .weekly)
+        guard !isHistoryScopeTemporarilyUnrestricted,
+              let preference = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .weekly) else { return nil }
+        return ExploreHistoryPreference(categories: [.weekly], dateRange: preference.dateRange)
     }
 
     private func syncExternalLanguage(to viewModel: WeeklyContentViewModel) {
@@ -1170,7 +1167,8 @@ final class WeeklyContentViewModel {
     /// 仅用于 `loadLanguagesIfNeeded` 校验当前 selection 是否还在合法集合内。
     /// 避免后端语言列表刷新后落到一个已不存在的 key。
     private var validLanguageKeys: Set<String> {
-        var set = Set<String>(languageStore.displayList.map(\.key))
+        // 验证语言是否存在于来源，而不是判断它当前是否有范围内结果。
+        var set = Set<String>(languageStore.baseDisplayList.map(\.key))
         set.insert("")  // 「全部」哨兵
         set.insert(TrendingLanguage.otherRawValue)  // 「其他」哨兵（本地过滤，非后端语言）
         return set
@@ -1181,10 +1179,13 @@ final class WeeklyContentViewModel {
     /// `.local` 模式下持有的当前 source + sort + lang 筛选结果**全量**（未分页切片前）。
     /// 切 source / sort / lang 时只需重排重过滤这个数组再切片，零网络。
     private var filteredLocalItems: [WeeklyFeedItem] = []
-    private struct WeeklyLocalFilterResult {
+    private struct WeeklyLocalFilterResult: Sendable {
         let items: [WeeklyFeedItem]
         let knownDateCount: Int
         let unknownDateCount: Int
+        let catalogCount: Int
+        let languages: [TrendingLanguageAggregateDTO]?
+        let licenseOptions: [String]
     }
     private var pageWindows = RepoCardPageWindows<String>()
     /// 当前可见列表的 repo ID 索引。远端/SQLite 分页只对新页做 O(pageSize) 去重，
@@ -1196,9 +1197,8 @@ final class WeeklyContentViewModel {
     private var bulkSourceRevision: Int = 0
     private var preparedSnapshots: [WeeklyPreparedSnapshotKey: WeeklyLocalFilterResult] = [:]
     private var preparedSnapshotLRU: [WeeklyPreparedSnapshotKey] = []
-    /// 本地筛选任务使用独立代次，不与网络 generation 混用，避免两种取消语义互相干扰。
-    private var localDerivationGeneration: Int = 0
-    private var localFilterTask: Task<WeeklyLocalFilterResult, Never>?
+    private let localDerivation = ExploreHistoryRequest()
+    private var scopeReloadTask: Task<Void, Never>?
     /// 定向测试确认 A-B-A 命中 prepared snapshot 时不重复进入全量筛选。
     private(set) var localDerivationCountForTesting: Int = 0
     /// true 表示当前 `.local` 来自 SQLite 分页查询，而不是内存全量切片。
@@ -1251,7 +1251,8 @@ final class WeeklyContentViewModel {
         let licenseFilter: RepoLicenseFilter
         let hiddenSources: Set<String>
         let historyScope: String
-        let historyDay: Int
+        let historyDay: Date?
+        let historyTimeZone: String?
     }
 
     init(
@@ -1277,42 +1278,40 @@ final class WeeklyContentViewModel {
         hiddenSources: Set<String>,
         historyPreference: ExploreHistoryPreference? = nil
     ) async {
-        if updateHistoryPreference(to: historyPreference) {
-            if dataSource == .local {
-                if usesPagedCache {
-                    await reloadCachedPage(bumpRevision: true)
-                } else {
-                    await applyFiltersLocally(bumpRevision: true, showSkeletonOnMiss: true)
-                }
+        let historyChanged = updateHistoryPreference(to: historyPreference)
+        let sourcesChanged = updateHiddenSources(to: hiddenSources)
+        if historyChanged || sourcesChanged {
+            if usesPagedCache {
+                await reloadCachedPage(bumpRevision: true, reportUnavailable: historyChanged)
                 return
             }
-            await reload()
-            return
-        }
-        if updateHiddenSources(to: hiddenSources), dataSource == .local {
-            // 已加载的模型不能命中 loadInitialIfNeeded 的提前返回，也不要异步排队另一轮 reload。
-            if usesPagedCache {
-                await reloadCachedPage(bumpRevision: true)
-            } else {
+            if bulkSourceRevision != 0 {
                 await applyFiltersLocally(bumpRevision: true, showSkeletonOnMiss: true)
+                return
             }
-            return
+            if historyChanged, publishedPresentationQuery != nil || hasResolvedFirstPage {
+                // 离开页面期间改范围，回到已经使用过的目录也只尝试本机数据。
+                await reloadCachedPage(bumpRevision: true, reportUnavailable: true)
+                return
+            }
         }
+        // 首次挂载只走一条 cache-first 路径；不能额外发一个 scope 导致的 bulk 请求。
         await loadInitialIfNeeded()
     }
 
     /// 本机范围变化必须整体重建查询；旧 SQLite 页与内存派生快照不能冒充新条件。
     func changeHistoryPreference(to preference: ExploreHistoryPreference?) {
         guard updateHistoryPreference(to: preference) else { return }
-        Task {
-            if dataSource == .local {
-                if usesPagedCache {
-                    await reloadCachedPage(bumpRevision: true)
-                } else {
-                    await applyFiltersLocally(bumpRevision: true, showSkeletonOnMiss: true)
-                }
+        let requestedGeneration = generation
+        isLoading = true
+        // 已排队但尚未启动的旧范围不能启动另一次读库或篡改 loading。
+        scopeReloadTask = Task { [weak self] in
+            guard let self, !Task.isCancelled, requestedGeneration == generation else { return }
+            if !usesPagedCache, bulkSourceRevision != 0 {
+                await applyFiltersLocally(bumpRevision: true, showSkeletonOnMiss: true)
             } else {
-                await reload()
+                // 只改显示范围不能隐式触发联网；无完整本地快照时可显式刷新。
+                await reloadCachedPage(bumpRevision: true, reportUnavailable: true)
             }
         }
     }
@@ -1320,10 +1319,10 @@ final class WeeklyContentViewModel {
     /// 跨日、改时区或系统时钟变化时只重建受历史范围约束的查询，不影响不限模式。
     func refreshHistoryBoundaries() async {
         guard effectiveHistoryPreference != nil else { return }
-        if usesPagedCache {
-            await reloadCachedPage(bumpRevision: true)
+        if !usesPagedCache, bulkSourceRevision != 0 {
+            await applyFiltersLocally(bumpRevision: true, showSkeletonOnMiss: true)
         } else {
-            await applyFiltersLocally(bumpRevision: true, showSkeletonOnMiss: false)
+            await reloadCachedPage(bumpRevision: true, reportUnavailable: true)
         }
     }
 
@@ -1331,15 +1330,11 @@ final class WeeklyContentViewModel {
         guard preference != historyPreference else { return false }
         historyPreference = preference
         _ = bumpGeneration()
-        localFilterTask?.cancel()
-        localDerivationGeneration &+= 1
-        clearPreparedSnapshots()
-        replaceVisibleItems(with: [])
-        total = 0
-        hasMore = false
-        historyKnownCount = nil
-        historyUnknownCount = nil
-        languageStore.applyHistoryScope(nil)
+        scopeReloadTask?.cancel()
+        localDerivation.begin()
+        // 保留已发布的列表和摘要直到新快照就绪；失效旧页，不把加载伪装成 0。
+        cacheWarning = nil
+        loadError = nil
         isLoading = false
         isLoadingMore = false
         return true
@@ -1352,7 +1347,7 @@ final class WeeklyContentViewModel {
     /// 2. 命中 + TTL 内 → 不发任何请求；命中 + TTL 过期 → 后台静默 bulkSync；
     /// 3. 未命中 → fallback 走老分页 fetchRepos(page=1) 200ms 出图，并在后台 bulkSync 落盘。
     func loadInitialIfNeeded() async {
-        guard items.isEmpty, !isLoading else { return }
+        guard (items.isEmpty || !hasPublishedCurrentQuery), !isLoading else { return }
         // 创建 ViewModel 后首帧就会渲染 content；先进入 loading，避免远端周刊未返回前闪出空态。
         let myGen = generation
         let requestedQuery = presentationQuery
@@ -1586,8 +1581,7 @@ final class WeeklyContentViewModel {
         hiddenSources = sources
         selectedSourceCodes.subtract(sources)
         _ = bumpGeneration()
-        localFilterTask?.cancel()
-        localDerivationGeneration &+= 1
+        localDerivation.begin()
         replaceVisibleItems(with: [])
         total = 0
         hasMore = false
@@ -1805,7 +1799,6 @@ final class WeeklyContentViewModel {
         bumpRevision: Bool
     ) async {
         bulkAllItems = snapshot.items
-        licenseOptions = RepoLicenseFilter.options(snapshot.items.map { $0.card.licenseSpdx })
         bulkSourceRevision &+= 1
         clearPreparedSnapshots()
         sourceDescriptors = snapshot.sources
@@ -1841,6 +1834,7 @@ final class WeeklyContentViewModel {
             pageWindows.remember(page * Self.localPageSize, for: presentationQuery)
         } else {
             pagedCacheVersion = PagedCacheVersion(snapshot)
+            cacheWarning = nil
             pageSourceRevision &+= 1
             isLoadingMore = false
             appendFailed = false
@@ -1875,7 +1869,7 @@ final class WeeklyContentViewModel {
             phase: phase, fields: fields))
     }
 
-    private func reloadCachedPage(bumpRevision: Bool) async {
+    private func reloadCachedPage(bumpRevision: Bool, reportUnavailable: Bool = false) async {
         let myGen = bumpGeneration()
         let requestedQuery = presentationQuery
         let limit = pageWindows[requestedQuery]
@@ -1886,8 +1880,16 @@ final class WeeklyContentViewModel {
                 isLoading = false
             }
         }
-        guard let snapshot = await bulkRepository.cachedPage(query: makeCacheQuery(page: 1, pageSize: limit)),
-              myGen == generation, requestedQuery == presentationQuery, !Task.isCancelled else { return }
+        let snapshot = await bulkRepository.cachedPage(query: makeCacheQuery(page: 1, pageSize: limit))
+        guard myGen == generation, requestedQuery == presentationQuery, !Task.isCancelled else { return }
+        guard let snapshot else {
+            if reportUnavailable {
+                hasResolvedFirstPage = true
+                let message = String.l10n("error.loadFailed")
+                if items.isEmpty { loadError = message } else { cacheWarning = Self.cacheFallbackWarning(message) }
+            }
+            return
+        }
         applyPagedCacheSnapshot(snapshot, page: limit / Self.localPageSize, appending: false, bumpRevision: bumpRevision)
     }
 
@@ -1930,43 +1932,25 @@ final class WeeklyContentViewModel {
         bumpRevision: Bool,
         showSkeletonOnMiss: Bool
     ) async {
-        let key = makePreparedSnapshotKey()
+        let token = localDerivation.begin()
+        let now = Date()
+        let timeZone = TimeZone.current
+        let key = makePreparedSnapshotKey(now: now, timeZone: timeZone)
         if let filtered = preparedSnapshot(for: key) {
             publishPreparedLocalSnapshot(filtered, bumpRevision: bumpRevision)
+            if showSkeletonOnMiss { isLoading = false }
             return
         }
 
-        localDerivationGeneration &+= 1
-        let derivationGeneration = localDerivationGeneration
-        localFilterTask?.cancel()
-
-        if showSkeletonOnMiss {
-            isLoading = true
-            replaceVisibleItems(with: [])
-            total = 0
-            hasMore = false
-        }
-        // 入场任务随视图离开而取消时也要结束 loading；新代次的加载状态不能被旧任务清掉。
+        if showSkeletonOnMiss { isLoading = true }
         defer {
-            if showSkeletonOnMiss, derivationGeneration == localDerivationGeneration {
-                isLoading = false
-            }
+            if showSkeletonOnMiss, localDerivation.owns(token) { isLoading = false }
         }
 
+        // 同一参考日与来源修订用于列表和目录摘要；主 actor 不遍历 bulk。
         let source = bulkAllItems
-        let historyResult: ExploreHistoryScopeResult<WeeklyFeedItem>?
-        if let preference = effectiveHistoryPreference {
-            historyResult = ExploreHistoryScope.filterWeeklyItems(
-                source,
-                preference: preference,
-                hiddenSources: hiddenSources,
-                selectedSources: selectedSourceCodes
-            )
-        } else {
-            historyResult = nil
-        }
-        // 历史先把已知命中与未知日期都交给后续筛选；提交前再按“有已知则不混未知”收口。
-        let derivationSource = historyResult.map { $0.matching + $0.unknownDate } ?? source
+        let preference = effectiveHistoryPreference
+        let hidden = hiddenSources
         let sourceCodes = selectedSourceCodes
         let coverageFilter = selectedCoverage
         let hideArchived = hideArchivedRepos
@@ -1979,11 +1963,15 @@ final class WeeklyContentViewModel {
         let license = licenseFilter
         let preferences = sourcePreferences
         let sort = selectedSort
-        let now = Date()
+        let labels = languageStore.baseDisplayList
         localDerivationCountForTesting &+= 1
-        let task = Task.detached(priority: .userInitiated) {
+        guard let result = await localDerivation.derive(for: token, {
+            let history = preference.map {
+                ExploreHistoryScope.filterWeeklyItems(source, preference: $0, hiddenSources: hidden,
+                                                      selectedSources: sourceCodes, now: now, timeZone: timeZone)
+            }
             let filtered = Self.deriveLocalItems(
-                source: derivationSource,
+                source: history.map { $0.matching + $0.unknownDate } ?? source,
                 sourceCodes: sourceCodes,
                 coverageFilter: coverageFilter,
                 hideArchived: hideArchived,
@@ -1998,27 +1986,32 @@ final class WeeklyContentViewModel {
                 sort: sort,
                 now: now
             )
-            return WeeklyLocalFilterResult(items: filtered, knownDateCount: 0, unknownDateCount: 0)
-        }
-        localFilterTask = task
-        let filtered = await task.value.items
-
-        guard derivationGeneration == localDerivationGeneration,
-              key == makePreparedSnapshotKey(),
-              !Task.isCancelled else { return }
-        let result: WeeklyLocalFilterResult
-        if let historyResult {
-            let knownIDs = Set(historyResult.matching.map(\.id))
-            let known = filtered.filter { knownIDs.contains($0.id) }
-            let unknown = filtered.filter { !knownIDs.contains($0.id) }
-            result = WeeklyLocalFilterResult(
-                items: known.isEmpty ? unknown : known,
-                knownDateCount: known.count,
-                unknownDateCount: unknown.count
-            )
-        } else {
-            result = WeeklyLocalFilterResult(items: filtered, knownDateCount: 0, unknownDateCount: 0)
-        }
+            var items = filtered
+            var knownCount = 0
+            var unknownCount = 0
+            var languages: [TrendingLanguageAggregateDTO]?
+            let catalogCount: Int
+            if let preference, let history {
+                let knownIDs = Set(history.matching.map(\.id))
+                let (known, unknown) = filtered.reduce(into: ([WeeklyFeedItem](), [WeeklyFeedItem]())) { groups, item in
+                    if knownIDs.contains(item.id) { groups.0.append(item) } else { groups.1.append(item) }
+                }
+                items = known.isEmpty ? unknown : known
+                knownCount = known.count
+                unknownCount = unknown.count
+                // 中栏来源筛选不影响侧栏；没有临时来源筛选时复用已算好的范围。
+                let catalog = sourceCodes.isEmpty ? history : ExploreHistoryScope.filterWeeklyItems(
+                    source, preference: preference, hiddenSources: hidden, now: now, timeZone: timeZone
+                )
+                catalogCount = catalog.visibleCount
+                languages = Self.languageHistoryAggregates(items: catalog.visible, baseList: labels)
+            } else {
+                catalogCount = source.lazy.filter(preferences.includesWeeklyItem).count
+            }
+            return WeeklyLocalFilterResult(items: items, knownDateCount: knownCount, unknownDateCount: unknownCount,
+                                           catalogCount: catalogCount, languages: languages,
+                                           licenseOptions: RepoLicenseFilter.options(source.map { $0.card.licenseSpdx }))
+        }), key == makePreparedSnapshotKey() else { return }
         storePreparedSnapshot(result, for: key)
         publishPreparedLocalSnapshot(result, bumpRevision: bumpRevision)
     }
@@ -2050,32 +2043,18 @@ final class WeeklyContentViewModel {
         if bumpRevision {
             itemsRevision += 1
         }
-        // 徽章只跟随长期来源偏好和本机历史范围，不叠加语言、来源单选或搜索等临时筛选。
-        if let preference = effectiveHistoryPreference {
-            let catalogResult = ExploreHistoryScope.filterWeeklyItems(
-                bulkAllItems,
-                preference: preference,
-                hiddenSources: hiddenSources
-            )
-            selectionService?.applyTotal(catalogResult.visibleCount)
-            updateLanguageHistoryAggregates(items: catalogResult.visible)
-        } else {
-            selectionService?.applyTotal(bulkAllItems.lazy.filter(sourcePreferences.includesWeeklyItem).count)
-            languageStore.applyHistoryScope(nil)
-        }
+        // 首屏、查询命中数与目录摘要从同一份完成的快照提交。
+        selectionService?.applyTotal(result.catalogCount)
+        languageStore.applyHistoryScope(result.languages)
+        licenseOptions = result.licenseOptions
     }
 
-    /// 语言侧栏使用与 catalog 徽章相同的历史投影；临时语言、来源和搜索不改变侧栏计数。
-    private func updateLanguageHistoryAggregates(items: [WeeklyFeedItem]) {
-        guard effectiveHistoryPreference != nil else {
-            languageStore.applyHistoryScope(nil)
-            return
-        }
-        let counts = Dictionary(grouping: items, by: { $0.language ?? "" })
-            .mapValues(\.count)
-        let baseList = languageStore.baseDisplayList
+    private nonisolated static func languageHistoryAggregates(
+        items: [WeeklyFeedItem], baseList: [TrendingLanguageAggregateDTO]
+    ) -> [TrendingLanguageAggregateDTO] {
+        let counts = items.reduce(into: [String: Int]()) { $0[$1.language ?? "", default: 0] += 1 }
         let labels = Dictionary(baseList.map { ($0.key, $0.label) }, uniquingKeysWith: { first, _ in first })
-        let aggregates = counts.map { key, count in
+        return counts.map { key, count in
             TrendingLanguageAggregateDTO(
                 key: key,
                 label: labels[key] ?? (key.isEmpty ? "Uncategorized" : key),
@@ -2092,10 +2071,12 @@ final class WeeklyContentViewModel {
             }
             return lhs.key.localizedCaseInsensitiveCompare(rhs.key) == .orderedAscending
         }
-        languageStore.applyHistoryScope(aggregates)
     }
 
-    private func makePreparedSnapshotKey(now: Date = Date()) -> WeeklyPreparedSnapshotKey {
+    private func makePreparedSnapshotKey(now: Date = Date(), timeZone: TimeZone = .current) -> WeeklyPreparedSnapshotKey {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let historyScope = effectiveHistoryPreference
         let recencyDay = selectedPushedRecency == .all
             ? 0
             : Int(now.timeIntervalSince1970 / 86_400)
@@ -2118,8 +2099,9 @@ final class WeeklyContentViewModel {
             searchQuery: quickSearchQuery,
             licenseFilter: licenseFilter,
             hiddenSources: hiddenSources,
-            historyScope: effectiveHistoryPreference?.identity ?? "off",
-            historyDay: effectiveHistoryPreference == nil ? 0 : Int(now.timeIntervalSince1970 / 86_400)
+            historyScope: historyScope?.identity ?? "off",
+            historyDay: historyScope.map { _ in calendar.startOfDay(for: now) },
+            historyTimeZone: historyScope.map { _ in timeZone.identifier }
         )
     }
 
@@ -2144,8 +2126,7 @@ final class WeeklyContentViewModel {
     }
 
     private func clearPreparedSnapshots() {
-        localDerivationGeneration &+= 1
-        localFilterTask?.cancel()
+        localDerivation.begin()
         preparedSnapshots.removeAll(keepingCapacity: true)
         preparedSnapshotLRU.removeAll(keepingCapacity: true)
     }

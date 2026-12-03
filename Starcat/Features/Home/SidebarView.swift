@@ -284,14 +284,24 @@ struct SidebarView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, !isShowingLinuxDoCatalog { Task { await dependencies.linuxDoStore.refreshProvenance() } }
         }
-        .task(id: "\(dependencies.databaseScopeRevision):\(settings.exploreCatalogPreferences.hiddenWeeklySources.sorted())") {
-            // 首帧 bulk meta 可能尚未落盘；nil 时保留旧值，等 Weekly 列表加载后由
-            // applyTotal 补写，不要把未知误展示成 0。
+        .task(id: weeklySidebarCacheIdentity) {
+            guard let identity = weeklySidebarCacheIdentity, !Task.isCancelled else { return }
             let hidden = settings.exploreCatalogPreferences.hiddenWeeklySources
-            if let total = await dependencies.weeklyBulkRepository.cachedTotal(excludingSources: hidden),
-               !Task.isCancelled {
-                dependencies.weeklySelectionService.applyTotal(total)
+            let repository = dependencies.weeklyBulkRepository
+            let total: Int?
+            if let preference = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .weekly) {
+                // 中栏未挂载时只读本机缓存，不触发远端补历史，也不发布不限范围的旧总数。
+                let query = WeeklyBulkCacheQuery(sourceCodes: [], coverage: .all, hideArchived: false,
+                                                hideForks: false, starsFilter: .all, pushedRecency: .all,
+                                                language: "", searchQuery: "", sort: .defaultOrder,
+                                                page: 1, pageSize: 1, now: Date(), hiddenSources: hidden,
+                                                historyPreference: preference)
+                total = await repository.cachedPage(query: query)?.catalogTotal
+            } else {
+                total = await repository.cachedTotal(excludingSources: hidden)
             }
+            guard !Task.isCancelled, identity == weeklySidebarCacheIdentity else { return }
+            dependencies.weeklySelectionService.applyTotal(total)
         }
         .sheet(isPresented: $showLoginSheet) {
             GithubAuthView()
@@ -1418,14 +1428,16 @@ struct SidebarView: View {
         }
     }
 
+    private var weeklySidebarCacheIdentity: String? {
+        guard selectedPage != .trending || selectedExploreMode != .weekly else { return nil }
+        let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .weekly)?.dateRange.rawValue
+        return "\(dependencies.databaseScopeRevision)|\(range ?? "off")|\(settings.exploreCatalogPreferences.hiddenWeeklySources.sorted())"
+    }
+
     private func exploreModeCount(_ mode: ExploreMode) -> Int? {
         switch mode {
         case .recommendations:
-            let entries = dependencies.dailyRecommendationStore.historyEntries
-            guard let preference = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .recommendations) else {
-                return entries.count
-            }
-            return ExploreHistoryScope.filterRecommendations(entries, preference: preference).visibleCount
+            return dependencies.dailyRecommendationStore.hasLoadedState ? recommendationHistoryModel.catalogCount : nil
         case .trending:
             return dependencies.trendingLanguageStore.sidebarTotalCount
         case .discover, .popular, .newReleases:
@@ -1467,21 +1479,14 @@ struct SidebarView: View {
     }
 
     /// 最近五个自然日只占有数据的日期行，更早日期集中折叠；选择与中栏共用窗口模型。
+    @ViewBuilder
     private var recommendationDateSidebarContent: some View {
-        let entries = dependencies.dailyRecommendationStore.historyEntries
-        let result: ExploreHistoryScopeResult<RecommendationHistoryEntry>
-        if let preference = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .recommendations) {
-            result = ExploreHistoryScope.filterRecommendations(entries, preference: preference)
-        } else {
-            result = ExploreHistoryScopeResult(matching: entries, unknownDate: [])
-        }
-        let dates = RecommendationHistoryDates(entries: result.visible)
-        return Section("recommendations.history.datesTitle") {
-            recommendationDateRow(.all, count: result.visibleCount)
-            ForEach(dates.recent) { group in
+        Section("recommendations.history.datesTitle") {
+            recommendationDateRow(.all, count: recommendationHistoryModel.catalogCount)
+            ForEach(recommendationHistoryModel.dates?.recent ?? []) { group in
                 recommendationDateRow(.day(group.day), count: group.count)
             }
-            if !dates.older.isEmpty {
+            if let dates = recommendationHistoryModel.dates, !dates.older.isEmpty {
                 Button {
                     withAnimation(disclosureAnimation) { recommendationOlderDatesExpanded.toggle() }
                 } label: {
@@ -1504,11 +1509,13 @@ struct SidebarView: View {
                     }
                 }
             }
-            if dates.unknownCount > 0 { recommendationDateRow(.unknown, count: dates.unknownCount) }
+            if let unknown = recommendationHistoryModel.dates?.unknownCount, unknown > 0 {
+                recommendationDateRow(.unknown, count: unknown)
+            }
         }
     }
 
-    private func recommendationDateRow(_ scope: RecommendationHistoryDateScope, count: Int) -> some View {
+    private func recommendationDateRow(_ scope: RecommendationHistoryDateScope, count: Int?) -> some View {
         exploreSelectableRow(selection: .recommendationDate(scope), count: count) {
             exploreSidebarSystemIcon(scope == .all ? "clock" : "calendar", color: .blue)
         } title: {

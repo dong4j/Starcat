@@ -75,6 +75,41 @@ struct ExploreHistoryPreference: Codable, Equatable, Sendable {
     }
 }
 
+/// 周刊与推荐共用的请求门禁；各分类自行决定读取来源和如何一次发布列表、计数。
+@MainActor
+final class ExploreHistoryRequest {
+    private var revision: UInt64 = 0
+    private var cancelWork: (() -> Void)?
+
+    /// 请求变化时立即失效。只比对筛选值无法区分 A → B → A 的两次 A。
+    @discardableResult
+    func begin() -> UInt64 {
+        cancelWork?()
+        cancelWork = nil
+        revision &+= 1
+        return revision
+    }
+
+    func owns(_ request: UInt64) -> Bool { request == revision }
+
+    /// 只传值快照，不让脱离 MainActor 的闭包读取 Observable 或修改界面。
+    func derive<Result: Sendable>(
+        for request: UInt64, _ work: @escaping @Sendable () -> Result
+    ) async -> Result? {
+        guard owns(request), !Task.isCancelled else { return nil }
+        let worker = Task.detached(priority: .userInitiated) { work() }
+        cancelWork = { worker.cancel() }
+        let result = await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+        guard owns(request) else { return nil }
+        cancelWork = nil
+        return Task.isCancelled ? nil : result
+    }
+}
+
 /// 对一批条目套用范围后的结果。已知命中与未知日期始终分开，未知只在无已知命中时展示。
 struct ExploreHistoryScopeResult<Value> {
     let matching: [Value]
@@ -110,7 +145,8 @@ enum ExploreHistoryScope {
         calendar.timeZone = timeZone
         var matching: [RecommendationHistoryEntry] = []
         var unknown: [RecommendationHistoryEntry] = []
-        for entry in entries {
+        for (index, entry) in entries.enumerated() {
+            if index.isMultiple(of: 64), Task.isCancelled { break }
             guard let day = entry.historyDay(timeZone: timeZone) else {
                 unknown.append(entry)
                 continue
@@ -136,22 +172,28 @@ enum ExploreHistoryScope {
         calendar.timeZone = timeZone
         var matching: [WeeklyFeedItem] = []
         var unknown: [WeeklyFeedItem] = []
-        for item in items {
+        // 解析器只在本次同步计算内复用，既保留两种既有 ISO 8601 格式，也不跨线程共享。
+        let fractional = ISO8601DateFormatter.shared
+        let fallback = ISO8601DateFormatter()
+        fallback.formatOptions = [.withInternetDateTime]
+        let start = preference.dateRange.startDate(now: now, calendar: calendar).map { calendar.startOfDay(for: $0) }
+        let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+        for (index, item) in items.enumerated() {
+            if index.isMultiple(of: 64), Task.isCancelled { break }
             // 设置隐藏来源是长期边界；列表内临时来源筛选是父栏目下的子条件，两者都要生效。
-            let sourceEntries = item.sourceEntries.filter { entry in
+            let sourceEntries = item.sourceEntries.lazy.filter { entry in
                 !hiddenSources.contains(entry.source.rawValue)
                     && (selectedSources.isEmpty || selectedSources.contains(entry.source.rawValue))
             }
             let representativeDate = sourceEntries
-                .compactMap { ISO8601DateFormatter.githubDate(from: $0.occurredAt) }
+                .compactMap { fractional.date(from: $0.occurredAt) ?? fallback.date(from: $0.occurredAt) }
                 .max()
             guard let representativeDate else {
                 unknown.append(item)
                 continue
             }
-            if preference.dateRange.includes(representativeDate, now: now, calendar: calendar) {
-                matching.append(item)
-            }
+            if let start, let end, !(representativeDate >= start && representativeDate < end) { continue }
+            matching.append(item)
         }
         return ExploreHistoryScopeResult(matching: matching, unknownDate: unknown)
     }

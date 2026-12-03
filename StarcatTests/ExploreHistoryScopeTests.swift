@@ -19,6 +19,32 @@ struct ExploreHistoryScopeTests {
         return calendar.date(from: DateComponents(year: year, month: month, day: day))!
     }
 
+    @Test("后台计算不占用主线程，A → B → A 不接纳第一轮结果")
+    @MainActor
+    func latestRequestRejectsCancelledAndSameValueOlderWork() async {
+        let request = ExploreHistoryRequest()
+        let started = AsyncStream<Void>.makeStream()
+        let unblock = DispatchSemaphore(value: 0)
+        let oldA = request.begin()
+        let oldest = Task {
+            await request.derive(for: oldA) {
+                started.continuation.finish()
+                // 夹具模拟暂不能取消的解析，验证结果仍须通过发布门禁。
+                _ = unblock.wait(timeout: .now() + 5)
+                return false
+            }
+        }
+        for await _ in started.stream {}
+        let b = request.begin()
+        let newA = request.begin()
+        let skipped = await request.derive(for: b) { false }
+        let newest = await request.derive(for: newA) { !Thread.isMainThread }
+        unblock.signal()
+        #expect(skipped == nil)
+        #expect(newest == true)
+        #expect(await oldest.value == nil)
+    }
+
     @Test("滚动一年按参考日计算并包含起日和今天，自然年从一月一日开始")
     func dateRangeBoundaries() throws {
         let now = date(2026, month: 3, day: 15)

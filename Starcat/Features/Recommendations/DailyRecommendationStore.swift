@@ -25,7 +25,11 @@ final class DailyRecommendationStore {
     private let disk: DailyRecommendationDiskStore
     private let history: RecommendationHistoryRepository
     /// 卡片与历史列表共用同一份账号快照；Star 始终从注册表派生。
-    private(set) var historyEntries: [RecommendationHistoryEntry] = []
+    private(set) var historyEntries: [RecommendationHistoryEntry] = [] {
+        didSet { historyRevision &+= 1 }
+    }
+    /// 观察修订即可重建展示，不在 SwiftUI 主线程对比或哈希整个历史数组。
+    private(set) var historyRevision: UInt64 = 0
     private var pendingHistory: [Int64: RecommendationHistoryEntry] = [:]
     private var pendingFeedback: [Int64: Bool] = [:]
     /// 连续点击和多个窗口可能同时保存；串行写入，避免旧反馈在较新操作之后落库。

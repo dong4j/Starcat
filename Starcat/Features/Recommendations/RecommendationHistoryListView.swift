@@ -11,7 +11,6 @@ import SwiftUI
 struct RecommendationHistoryListView: View {
     @Bindable var model: RecommendationHistoryListModel
     let onShowDailyRecommendations: () -> Void
-    let onCountChange: (Int) -> Void
     var isHistoryScopeTemporarilyUnrestricted = false
     var onToggleHistoryScope: (() -> Void)?
     @Environment(AppDependencies.self) private var dependencies
@@ -28,7 +27,6 @@ struct RecommendationHistoryListView: View {
         return id
     }
     private var scope: String { "\(accountID.map(String.init) ?? "anonymous")|\(dependencies.databaseScopeRevision)" }
-    private var queryIdentity: String { "\(model.dateScope.identity)|\(model.filter.rawValue)|\(model.search)" }
     private var isHistoryScopeActive: Bool {
         ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .recommendations) != nil
     }
@@ -50,14 +48,8 @@ struct RecommendationHistoryListView: View {
             quickSearchDraft = model.search
             isQuickSearchExpanded = !model.search.isEmpty
             guard let accountID else { return }
-            _ = await store.loadPreferences(accountID: accountID, scopeRevision: dependencies.databaseScopeRevision)
-            guard !Task.isCancelled else { return }
-            rebuild()
+            await store.loadPreferences(accountID: accountID, scopeRevision: dependencies.databaseScopeRevision)
         }
-        .onChange(of: store.historyEntries) { _, _ in rebuild() }
-        .onChange(of: dependencies.starredRegistry.ids) { _, _ in rebuild() }
-        .onChange(of: queryIdentity) { _, _ in rebuild() }
-        .onChange(of: settings.exploreHistoryPreference) { _, _ in rebuild() }
     }
 
     private var filterBar: some View {
@@ -76,6 +68,11 @@ struct RecommendationHistoryListView: View {
             .fixedSize()
             Spacer()
                 .layoutPriority(AdaptiveToolbarStatusText.spacerPriority)
+            if model.isPreparing, model.catalogCount != nil {
+                Text("trending.refresh.inProgress")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Button("recommendations.history.today", action: onShowDailyRecommendations)
                 .disabled(accountID == nil)
             if isHistoryScopeActive {
@@ -105,7 +102,6 @@ struct RecommendationHistoryListView: View {
                     Task {
                         guard let accountID else { return }
                         await store.loadPreferences(accountID: accountID, scopeRevision: dependencies.databaseScopeRevision)
-                        rebuild()
                     }
                 }
             }
@@ -158,7 +154,7 @@ struct RecommendationHistoryListView: View {
         .linuxDoSourceBadges(for: rows.compactMap { $0.item?.repoID })
         .automaticListPagination(
             visibleItemCount: rows.count, loadedItemCount: rows.count,
-            hasMore: model.hasMore, isLoading: false, identity: presentationQuery, sourceRevision: model.revision
+            hasMore: model.hasMore, isLoading: model.isPreparing, identity: presentationQuery, sourceRevision: model.revision
         ) { model.loadMore() }
     }
 
@@ -197,15 +193,5 @@ struct RecommendationHistoryListView: View {
         } else if !dependencies.starredRegistry.contains(ghRepoId: entry.id) {
             Button("recommendations.history.dismissed") { Task { await store.dismiss(entry.id) } }
         }
-    }
-
-    private func rebuild() {
-        model.rebuild(
-            entries: store.historyEntries,
-            starredIDs: dependencies.starredRegistry.ids,
-            historyPreference: isHistoryScopeTemporarilyUnrestricted
-                ? nil : settings.exploreHistoryPreference
-        )
-        onCountChange(model.filtered.count)
     }
 }

@@ -165,6 +165,23 @@ struct HomeView: View {
     @State private var dailyRecommendationPreparationMessage: String?
     /// 历史查询与选择由窗口持有，打开卡片或切换分类不重建。
     @State private var recommendationHistoryModel = RecommendationHistoryListModel()
+    @State private var recommendationCalendarRevision = 0
+    /// 只有探索侧栏需要投影，即使推荐中栏没有挂载也能显示与同一范围相符的摘要。
+    private var recommendationProjectionIdentity: String? {
+        let store = dependencies.dailyRecommendationStore
+        guard selectedSidebarPage == .trending, store.hasLoadedState,
+              let accountID = authSession.state.user?.id,
+              accountID == store.accountID, accountID == dependencies.database.currentUserId else { return nil }
+        let model = recommendationHistoryModel
+        let range = recommendationHistoryPreference?.dateRange.rawValue ?? "off"
+        return "\(accountID)|\(dependencies.databaseScopeRevision)|\(store.historyRevision)|\(dependencies.starredRegistry.idsRevision)|\(recommendationCalendarRevision)|\(range)|\(model.dateScope.identity)|\(model.filter.rawValue)|\(model.search)"
+    }
+
+    private var recommendationHistoryPreference: ExploreHistoryPreference? {
+        if selectedExploreMode == .recommendations, isHistoryScopeTemporarilyUnrestricted { return nil }
+        return ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .recommendations)
+    }
+
     /// 临时查看只作用于当前窗口的日期条件，离开探索分类或换账号后自动恢复。
     @State private var isHistoryScopeTemporarilyUnrestricted = false
     /// 每日热点目录与分类状态由主窗口持有，左栏二级分类和右侧覆盖层共享同一数据源。
@@ -815,6 +832,27 @@ struct HomeView: View {
             await dependencies.repoSkillStore.prepare()
             await handleDatabaseScopeChange(dependencies.databaseScopeRevision)
         }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+                .merge(with: NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange))
+                .merge(with: NotificationCenter.default.publisher(for: .NSSystemClockDidChange))
+        ) { _ in
+            // 日期分组改为缓存投影后，不能再靠视图重绘偶然刷新自然日边界。
+            recommendationCalendarRevision &+= 1
+        }
+        .task(id: recommendationProjectionIdentity) {
+            guard let identity = recommendationProjectionIdentity, !Task.isCancelled else { return }
+            let store = dependencies.dailyRecommendationStore
+            let scope = "\(store.accountID.map(String.init) ?? "anonymous")|\(dependencies.databaseScopeRevision)"
+            recommendationHistoryModel.activate(scope: scope)
+            guard identity == recommendationProjectionIdentity else { return }
+            await recommendationHistoryModel.rebuild(
+                entries: store.historyEntries,
+                starredIDs: dependencies.starredRegistry.ids,
+                historyPreference: recommendationHistoryPreference,
+                isCurrent: { identity == recommendationProjectionIdentity }
+            )
+        }
         .onChange(of: dependencies.repoSkillStore.revision) { _, _ in viewModel.skillEvidenceDidChange() }
         .onChange(of: viewModel.effectiveGlobalFilterState.skillFilter) { _, filter in
             if filter == .any { dependencies.repoSkillStore.stopBackgroundScan() }
@@ -1005,6 +1043,7 @@ struct HomeView: View {
         }
         // Manage ↔ Trending 切换时，记住各自的上次选择，切换回来时恢复
         .onChange(of: selectedSidebarPage) { oldPage, newPage in
+            if newPage != .trending { isHistoryScopeTemporarilyUnrestricted = false }
             commandRouter.activate(.list)
             handleSidebarPageChange(oldPage: oldPage, newPage: newPage)
         }
@@ -1093,9 +1132,7 @@ struct HomeView: View {
             commandRouter.activate(.list)
             persistListPreference(mode.rawValue, key: ListPreferenceKey.exploreMode)
             restoreExploreLanguagePreference(for: mode)
-            if mode != .recommendations {
-                isHistoryScopeTemporarilyUnrestricted = false
-            }
+            isHistoryScopeTemporarilyUnrestricted = false
         }
         .onChange(of: settings.exploreCatalogPreferences, initial: true) { _, _ in
             reconcileExploreCatalogPreferences()
@@ -2281,13 +2318,7 @@ struct HomeView: View {
         Task {
             await dependencies.exploreCatalogStore.reload()
         }
-        Task {
-            let hidden = settings.exploreCatalogPreferences.hiddenWeeklySources
-            if let total = await dependencies.weeklyBulkRepository.cachedTotal(excludingSources: hidden),
-               hidden == settings.exploreCatalogPreferences.hiddenWeeklySources {
-                dependencies.weeklySelectionService.applyTotal(total)
-            }
-        }
+        // 周刊缓存计数由侧栏在非周刊页恢复；进入周刊后只接收列表快照的摘要。
     }
 
     /// README 预拉与 AI 语义索引是两条后台链路。这里单独封装预拉门控，

@@ -73,3 +73,20 @@
 - 合成 SQLite 3.53.2 内存样本（每仓 3 来源，前后交替各 12 次，P50）：去掉重复目录 `COUNT` 后，4,000 仓 34.88 → 26.84 ms，16,000 仓 122.99 → 101.01 ms。仅比较 SQL 阶段，不包含真实库、SwiftUI 或主线程上屏；不作为彩虹圈现场结论。
 - CLI/MCP：读取本机偏好沿用 `get_public_settings`；既有周刊查询和全局搜索未改变，不新增外部读写动作。后台投影与窗口临时查看不暴露。公共契约脚本在本隔离副本因缺少未检出的 `supports/starcat-cli/AGENTS.md` 未完成；未为检查改动配套仓库。
 - 人工复验：同一测试账号、同一来源快照热身；在周刊 SQLite 热缓存、显式刷新后的内存 bulk、每日推荐分别切三档并快切 A→B→A，移动鼠标或继续操作窗口；对照侧栏、后页关键词命中、全量翻页、临时展开/恢复、未勾选分类和全局搜索。推荐 4k/5k 仓、周刊 4k/16k 仓进行 20 次对照，记录下一帧反馈、主线程最长连续占用、就绪 P95；另测冷启和断网。GUI、真实数据和 Instruments 未实测，保留人工验收项。
+
+## 2026-12-03 扩展分类（部分交付，待人工验收）
+
+设置中的时间范围始终可用。「适用分类」默认收起，可展开点选可换行的图标胶囊。收起保留选择。已有周刊和每日推荐沿用上一轮查询与性能修复。三个新栏目的中栏可临时查看更早记录，再恢复设定范围。代码与回归测试在 `d5cf26bc`。
+
+| 分类 | 日期和覆盖 | 范围内查询 |
+|---|---|---|
+| Linux.do | 当前已收录目录中的推广时间 `promoted_at`；目录以仓库 ID 去重 | SQLite 用同一日期条件取页、做分类内搜索并计算目录总数和语言数。原帖链接沿用来源详情，请求范围不会触发补采。 |
+| X 项目 | 当前来源已采集证据的帖子发布时间 `published_at` | 先匹配日期和作者，再以最新匹配帖子为卡片代表。父项按仓去重，账号数各自去重；当前搜索与分页使用相同条件。详情的出处仍显示已有完整缓存。 |
+| 星标 → 全部仓库 | 账号库实际保存的 GitHub `starred_at`；空值和无效日期在有限范围内排除 | 普通列表、计数及该视图内的语言和标签筛选共用日期条件，关键词和语义搜索使用相同日期边界。解除限制可再次看到旧仓。切入独立的标签、语言、Lists 或全局搜索时，沿用各自的查询。 |
+
+- **Awesome 待协调**。`starcat-discovery-api` 的 `/api/v1/discovery/awesome/sources/{source_id}/entries` 返回当前 README 成员，本机自定义来源也只有当前解析结果。两条路径需要可追溯的条目收录时间和历史覆盖契约，才能给出可信分页与计数。现阶段不显示相应胶囊。[现行接口核对](02-实现方案.md)
+- **每日热点待协调**。`starcat-weekly-api` 和 `starcat-ai-events-api` 均支持 `/api/v1/daily-radar/dates` 与 `/reports` 的日期查询，`/catalog` 却只提供全量 `category_counts` 和 `total_count`。需要两端统一按期次、内容语言和目录修订回传限定计数，或提供可直接汇总的完整分类日期摘要。现阶段不显示相应胶囊。[现行接口核对](02-实现方案.md)
+- **性能**。三个目录用异步仓储查询；普通列表只解码当前页。星标搜索的候选日期匹配在后台完成。页和摘要绑定当前窗口、数据来源及修订；快速回到已显示的范围也会使被替换请求失效。SQLite 3.53.2 内存样本各 25 轮交替执行不限、限定两组 SQL，4,000 / 16,000 仓，半数记录窗内，X 每仓两条证据。限定后的 P50 分别为 Linux.do 语言摘要与首屏 0.50 / 2.53 ms、星标计数与首屏 1.31 / 5.55 ms、X 父项和账号计数 1.01 / 4.09 ms。此项只测 SQL，SwiftUI 上屏和真实库耗时待实机验收。
+- **定向测试**。`make test` 选择 `ExploreHistoryScopeTests`、`LinuxDoRepositoryTests`、`XProjectsListTests`、`RepoRepositoryTests`、`HomeViewModelPaginationTests`、`WeeklyBulkRepositoryTests`、`RecommendationHistoryListTests`、`RecommendationHistoryTests`、`ListPaginationPolicyTests`、`AppSettingsTests` 和 `StarcatMCPPublicCapabilityTests`，附加 `CODE_SIGNING_ALLOWED=NO`。255 项通过，覆盖旧偏好解码、三档边界、多页计数、X 项目 A→B→A、星标后页搜索和撤限后保留关键词。Linux.do 原有两处夹具改为整秒时间及现行卡片预取阈值。
+- **构建与公共能力**。`make build-appstore` 的构建及签名校验通过。Direct 固定产物正在被运行中的 Starcat 使用，保留现有进程及产物，本轮未重建此渠道。`starcat.get_public_settings` 只读投影自动包含新增稳定 ID；MCP 定向测试通过，跨仓静态检查因本 worktree 缺少 `supports/starcat-cli/AGENTS.md` 未完成。范围筛选与临时查看是窗口行为，既有外部查询与写入 schema 沿用原契约。
+- **人工复验**。在「设置 → 通用 → 分类历史范围」折叠和展开适用分类，通过键盘和 VoiceOver 操作胶囊，检查窄窗与长文案。用含旧记录的同一账号，在三处中栏依次切不限、最近一年、本年度，快切 A→B→A，并核对侧栏数字、搜索后页、翻页、查看更早历史和恢复；同时操作窗口检查是否出现掉帧或彩虹圈。新文案已配置全部 17 种语言，翻译审核、GUI 和真实库性能待验收。

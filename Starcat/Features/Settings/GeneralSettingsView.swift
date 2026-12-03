@@ -15,6 +15,7 @@ struct GeneralSettingsView: View {
     @Environment(AppDependencies.self) private var dependencies
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var localeStore = LocaleStore.shared
+    @State private var isHistoryCategoriesExpanded = false
     @State private var isAdvancedExpanded = false
     /// 捕获打开确认时的账号；切换账号后不允许将旧确认应用到新账号。
     @State private var listPreferencesResetLogin: String?
@@ -250,28 +251,85 @@ struct GeneralSettingsView: View {
                 .pickerStyle(.menu)
             }
 
-            ForEach(ExploreHistoryCategory.allCases) { category in
-                Toggle(isOn: Binding(
-                    get: { settings.exploreHistoryPreference.categories.contains(category) },
-                    set: { selected in
-                        var categories = settings.exploreHistoryPreference.categories
-                        if selected {
-                            categories.insert(category)
-                        } else {
-                            categories.remove(category)
-                        }
-                        settings.exploreHistoryPreference.categories = categories
-                    }
-                )) {
-                    switch category {
-                    case .recommendations: Text("recommendations.daily.navigationTitle.short")
-                    case .weekly: Text("explore.mode.weekly")
+            // 时间控件独立于折叠树；收起只隐藏胶囊，不写回偏好。
+            DisclosureGroup(isExpanded: $isHistoryCategoriesExpanded) {
+                TagChipFlowLayout(spacing: 8, constrainsItemWidth: true) {
+                    ForEach(ExploreHistoryCategory.allCases) { category in
+                        historyCategoryChip(category)
                     }
                 }
-                .toggleStyle(.switch)
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("settings.general.historyScope.categories")
+                    let selected = ExploreHistoryCategory.allCases.filter { settings.exploreHistoryPreference.categories.contains($0) }
+                    if !selected.isEmpty {
+                        TagChipFlowLayout(spacing: 6, constrainsItemWidth: true) {
+                            ForEach(selected) { historyCategoryLabel($0).font(.caption) }
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                }
             }
+            .disclosureGroupStyle(SettingsDisclosureGroupStyle(
+                accessibilityLabel: Text("settings.general.historyScope.categories"),
+                accessibilityHint: Text(verbatim: selectedHistoryCategoriesDescription)
+            ))
         } header: {
             SettingsSectionHeader("settings.general.historyScope.title", systemImage: "clock.arrow.circlepath")
+        }
+    }
+
+    private var selectedHistoryCategoriesDescription: String {
+        let titles = ExploreHistoryCategory.allCases.filter { settings.exploreHistoryPreference.categories.contains($0) }
+            .map { $0 == .linuxDo ? "Linux.do" : String.l10n(historyCategoryTitle($0)) }
+        return titles.joined(separator: ", ")
+    }
+
+    /// 沿用语言候选胶囊的密度；边框和 VoiceOver 选中 trait 不只依赖颜色。
+    private func historyCategoryChip(_ category: ExploreHistoryCategory) -> some View {
+        let selected = settings.exploreHistoryPreference.categories.contains(category)
+        return Button {
+            settings.exploreHistoryPreference.categories.formSymmetricDifference([category])
+        } label: {
+            historyCategoryLabel(category)
+                .font(.callout)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(selected ? Color.accentColor.opacity(0.18) : Color(nsColor: .controlBackgroundColor), in: Capsule())
+                .overlay { Capsule().strokeBorder(selected ? Color.accentColor : .clear) }
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func historyCategoryTitle(_ category: ExploreHistoryCategory) -> String {
+        switch category {
+        case .recommendations: "recommendations.daily.navigationTitle.short"
+        case .weekly: "explore.mode.weekly"
+        case .linuxDo: "Linux.do"
+        case .xProjects: "explore.mode.xProjects"
+        case .allStars: "sidebar.allRepos"
+        }
+    }
+
+    private func historyCategoryLabel(_ category: ExploreHistoryCategory) -> some View {
+        HStack(spacing: 6) {
+            Group {
+                switch category {
+                case .recommendations: BusinessIcon(.recommendations, pointSize: 14)
+                case .weekly: BusinessIcon(.weekly, pointSize: 14)
+                case .linuxDo: Image("LinuxDoOfficialLogo").resizable().frame(width: 14, height: 14)
+                case .xProjects: XProjectsMark(pointSize: 14)
+                case .allStars: BusinessIcon(.stars, pointSize: 14)
+                }
+            }
+            .accessibilityHidden(true)
+            if category == .linuxDo {
+                Text(verbatim: "Linux.do")
+            } else {
+                Text(LocalizedStringKey(historyCategoryTitle(category)))
+            }
         }
     }
 

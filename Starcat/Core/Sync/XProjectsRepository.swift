@@ -83,6 +83,13 @@ actor XProjectsRepository {
         return try database()?.page(key: key, providerID: providerID, query: query, limit: limit, offset: offset, repoID: repoID)
     }
 
+    func historyCounts(key: XProjectsCatalogKey, window: ExploreHistoryWindow) async throws -> XProjectsHistoryCounts? {
+        let providerID = await providerIdentity()
+        try checkProvider(key, current: providerID)
+        try Task.checkCancellation()
+        return try database()?.historyCounts(key: key, window: window)
+    }
+
     func cachedSources(repoID: Int64, key: XProjectsCatalogKey? = nil) async throws -> (XProjectsCatalogMetadata?, [XProjectsSource]?) {
         let providerID = await providerIdentity()
         try checkProvider(key, current: providerID)

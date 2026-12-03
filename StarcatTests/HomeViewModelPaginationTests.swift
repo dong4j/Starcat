@@ -175,6 +175,34 @@ struct HomeViewModelPaginationTests {
         #expect(await vm.selectionSnapshotsForCurrentQuery().count == 45)
     }
 
+    @Test("全部仓库的搜索覆盖首屏后的窗内命中，解除范围保留搜索词")
+    func starredHistorySearchUsesFullScopeAndKeepsQueryWhenRestored() async throws {
+        let (vm, database) = try makeSUT()
+        for id in 1...70 {
+            try await insertRepo(database, id: Int64(id), fullName: "o/recent-\(id)", starredAt: "2026-03-14T00:00:00Z")
+        }
+        try await insertRepo(database, id: 71, fullName: "o/needle-in", starredAt: "2025-03-15T00:00:00Z")
+        try await insertRepo(database, id: 72, fullName: "o/needle-out", starredAt: "2025-03-14T23:59:59Z")
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-03-15T12:00:00Z"))
+        let zone = try #require(TimeZone(secondsFromGMT: 0))
+        let window = try #require(ExploreHistoryWindow(range: .pastYear, now: now, timeZone: zone))
+        vm.selection = .allStars
+        await vm.applyStarredHistoryWindow(window)
+        #expect(vm.visibleRepoTotalCount == 71)
+        #expect(!vm.items.contains { $0.id == 71 })
+
+        vm.submitSearch("needle")
+        await vm.reloadItems()
+        #expect(vm.items.map(\.id) == [71])
+        #expect(vm.visibleRepoTotalCount == 1)
+        let globalMatches = try await GRDBRepoRepository(database: database).searchAllLocalFTS(query: "needle")
+        #expect(Set(globalMatches.map(\.id)) == [71, 72])
+
+        await vm.applyStarredHistoryWindow(nil)
+        #expect(Set(vm.items.map(\.id)) == [71, 72])
+        #expect(vm.visibleRepoTotalCount == 2)
+    }
+
     @Test("搜索打开未 Star 仓并 Star 后，详情改用列表真源而不是置顶旧快照")
     func starringPinnedSearchRepoUsesLiveListSnapshotForDetail() async throws {
         let (vm, db) = try makeSUT()

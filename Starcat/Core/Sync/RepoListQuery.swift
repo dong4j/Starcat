@@ -216,6 +216,8 @@ struct RepoListFilters: Hashable, Sendable {
     var project: UserProjectFilter
     /// 项目列表的数据库关键字搜索；普通 Manage 搜索仍走既有 FTS / 语义链路。
     var projectSearchText: String
+    /// 只有窗口的「星标 → 全部仓库」显式传入；共享 `.allStars` 的其它调用默认不受限。
+    var starredHistoryWindow: ExploreHistoryWindow? = nil
 
     init(
         hideArchived: Bool,

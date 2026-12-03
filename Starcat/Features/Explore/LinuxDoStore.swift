@@ -64,6 +64,14 @@ final class LinuxDoStore {
         }
     }
 
+    /// 只读当前目录版本的限定摘要；保留原目录作为来源与 provenance 真值。
+    func historySummary(key: LinuxDoCatalogKey, window: ExploreHistoryWindow) async -> LinuxDoCatalogSummary? {
+        guard catalogKey == key else { return nil }
+        let result = try? await repository.catalogSummary(providerID: key.providerID, historyWindow: window)
+        guard catalogKey == key, result?.metadata.revision == key.revision, !Task.isCancelled else { return nil }
+        return result
+    }
+
     func page(
         key: LinuxDoCatalogKey, query: LinuxDoCatalogQuery, memberships: [LinuxDoRepoMembership],
         limit: Int, offset: Int = 0, knownTotal: Int? = nil
@@ -204,7 +212,8 @@ final class LinuxDoListModel {
     private(set) var libraryStates: [Int64: LibraryState] = [:]
     var recentPromotionFirst = true
     @ObservationIgnored private var memberships: [LinuxDoRepoMembership] = []
-    @ObservationIgnored private var pendingRequest: LinuxDoListRequest?
+    @ObservationIgnored private let publication = ExploreHistoryRequest()
+    @ObservationIgnored private var appendRevision: UInt64 = 0
     @ObservationIgnored private var loadedSignalIDs: Set<Int64> = []
     @ObservationIgnored private var pageWindows = RepoCardPageWindows<Int>()
 
@@ -215,24 +224,27 @@ final class LinuxDoListModel {
         _ requested: LinuxDoListRequest, store: LinuxDoStore,
         prepareMemberships: () async throws -> [LinuxDoRepoMembership] = { [] }
     ) async {
-        guard request != requested || failedRequest == requested else { return }
-        guard pendingRequest != requested else { return }
-        pendingRequest = requested
+        guard !Task.isCancelled else { return }
+        let token = publication.begin()
+        appendRevision &+= 1
+        isAppending = false
+        // 回到已展示的 A 也必须使 B 的旧页、错误和加载状态失效。
+        guard request != requested || failedRequest == requested else {
+            isLoading = false
+            return
+        }
         isLoading = true
         failedRequest = nil
         appendFailed = false
         defer {
-            if pendingRequest == requested {
-                pendingRequest = nil
-                isLoading = false
-            }
+            if publication.owns(token) { isLoading = false }
         }
         do {
             let filters = try await prepareMemberships()
             try Task.checkCancellation()
             let limit = pageWindows[requested.presentationID]
             let page = try await store.page(key: requested.key, query: requested.query.base, memberships: filters, limit: limit)
-            guard !Task.isCancelled, pendingRequest == requested, let page else { return }
+            guard !Task.isCancelled, publication.owns(token), let page else { return }
             if request?.query.databaseScope != requested.query.databaseScope {
                 libraryStates = [:]
                 loadedSignalIDs.removeAll()
@@ -242,7 +254,7 @@ final class LinuxDoListModel {
             memberships = filters
             request = requested
         } catch {
-            if !Task.isCancelled, pendingRequest == requested { failedRequest = requested }
+            if !Task.isCancelled, publication.owns(token) { failedRequest = requested }
         }
     }
 
@@ -250,12 +262,13 @@ final class LinuxDoListModel {
         guard request == requested, !isLoading, !isAppending, hasMore else { return }
         isAppending = true
         appendFailed = false
-        defer { isAppending = false }
+        let revision = appendRevision
+        defer { if revision == appendRevision { isAppending = false } }
         do {
             let offset = rows.count
             let page = try await store.page(key: requested.key, query: requested.query.base, memberships: memberships,
                                             limit: ListPaginationPolicy.repoCardPageSize, offset: offset, knownTotal: total)
-            guard !Task.isCancelled, request == requested, !isLoading, rows.count == offset else { return }
+            guard !Task.isCancelled, revision == appendRevision, request == requested, !isLoading, rows.count == offset else { return }
             guard let page else {
                 appendFailed = true
                 return
@@ -263,7 +276,7 @@ final class LinuxDoListModel {
             rows.append(contentsOf: page.rows)
             pageWindows.remember(offset + ListPaginationPolicy.repoCardPageSize, for: requested.presentationID)
         } catch {
-            if request == requested, !isLoading, !Task.isCancelled { appendFailed = true }
+            if revision == appendRevision, request == requested, !isLoading, !Task.isCancelled { appendFailed = true }
         }
     }
 

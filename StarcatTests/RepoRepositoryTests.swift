@@ -168,6 +168,29 @@ struct RepoRepositoryTests {
         #expect(counts.withinInterval == 3)
     }
 
+    @Test("仅显式限定的全部仓库使用 Star 时间，同一谓词给出列表、计数和完整分页")
+    func starredHistoryWindowDoesNotLeakIntoOtherScopes() async throws {
+        let (repo, db) = try makeRepo()
+        let zone = try #require(TimeZone(secondsFromGMT: 0))
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-03-15T12:00:00Z"))
+        let dates = ["2025-03-14T23:59:59Z", "2025-03-15T00:00:00Z", "2026-01-01T00:00:00Z", "2026-03-16T00:00:00Z", "invalid"]
+        let dtos = (1...100).map { id in
+            StarredRepoDTO(starredAt: dates[(id - 1) % dates.count], repo: makeDTO(id: Int64(id), name: "history\(id)").repo)
+        }
+        try await repo.upsertStarred(dtos, userID: 100, syncedAt: now)
+        try await db.writer.write { db in try db.execute(sql: "UPDATE repos SET starred_at = NULL WHERE id = 5") }
+        var filters = RepoListFilters.empty
+        filters.starredHistoryWindow = ExploreHistoryWindow(range: .pastYear, now: now, timeZone: zone)
+        #expect(try await repo.fetchListCount(scope: .allStars, filters: filters) == 40)
+        #expect(try await repo.fetchListCount(scope: .untagged, filters: filters) == 100)
+        let first = try await repo.fetchListPage(scope: .allStars, filters: filters, sort: .starredAtDesc, limit: 20, offset: 0)
+        let second = try await repo.fetchListPage(scope: .allStars, filters: filters, sort: .starredAtDesc, limit: 20, offset: 20)
+        #expect(Set((first + second).map(\.id)).count == 40)
+        filters.starredHistoryWindow = ExploreHistoryWindow(range: .currentYear, now: now, timeZone: zone)
+        #expect(try await repo.fetchListCount(scope: .allStars, filters: filters) == 20)
+        #expect(try await repo.fetchListCount(scope: .allStars, filters: .empty) == 100)
+    }
+
     @Test("今日 Star 快照：夏令时结束当天含两次 01:30，不按固定 24 小时切分")
     func starredCountsIncludeRepeatedDSTHour() async throws {
         let (repo, _) = try makeRepo()

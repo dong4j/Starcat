@@ -18,6 +18,8 @@ struct ExploreView: View {
     /// 由 Repo List 窗口会话持有，跨 Manage / Explore / Activity 切换不销毁。
     let discoveryViewModel: ExploreDiscoveryViewModel
     let linuxDoListModel: LinuxDoListModel
+    var linuxDoHistoryWindow: ExploreHistoryWindow?
+    var xProjectsHistoryWindow: ExploreHistoryWindow?
     let xProjectsListModel: XProjectsListModel
     let recommendationHistoryModel: RecommendationHistoryListModel
     let onShowDailyRecommendations: () -> Void
@@ -62,7 +64,8 @@ struct ExploreView: View {
             case .weekly:
                 weeklyContent
             case .xProjects:
-                XProjectsView(model: xProjectsListModel)
+                XProjectsView(model: xProjectsListModel, historyWindow: xProjectsHistoryWindow,
+                              onToggleHistoryScope: onToggleHistoryScope)
             case .awesome:
                 awesomeContent
             case .discover, .popular, .newReleases:
@@ -72,7 +75,9 @@ struct ExploreView: View {
                         model: linuxDoListModel,
                         selectedRepoID: $selectedDiscoveryRepoID,
                         selectedRepo: $selectedDiscoveryRepo,
-                        onRepoCountChange: onLinuxDoRepoCountChange
+                        onRepoCountChange: onLinuxDoRepoCountChange,
+                        historyWindow: linuxDoHistoryWindow,
+                        onToggleHistoryScope: onToggleHistoryScope
                     )
                 } else {
                     discoveryContent

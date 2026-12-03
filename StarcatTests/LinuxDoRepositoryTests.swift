@@ -17,7 +17,9 @@ struct LinuxDoRepositoryTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let api = LinuxDoAPIFake()
         let payload = try makeLinuxDoCatalog(languages: Array(repeating: "Swift", count: 45), revision: 7)
-        let original = LinuxDoCachedSnapshot(providerID: "one", payload: payload, etag: "catalog-v7", checkedAt: Date())
+        // SQLite 以 Unix 秒持久化，整秒夹具避免两个 Date epoch 的浮点往返误差。
+        let original = LinuxDoCachedSnapshot(providerID: "one", payload: payload, etag: "catalog-v7",
+                                            checkedAt: Date(timeIntervalSince1970: 1_700_000_000))
         let key = SHA256.hash(data: Data("one/\(LinuxDoResource.catalog.path)".utf8))
             .map { String(format: "%02x", $0) }.joined()
         let legacyFile = directory.appendingPathComponent(key + ".json")
@@ -44,6 +46,40 @@ struct LinuxDoRepositoryTests {
         #expect(await api.calls == 0)
         let reopened = LinuxDoRepository(api: api, directory: directory)
         #expect(try await reopened.catalogSummary(providerID: "one")?.total == 45)
+    }
+
+    @Test @MainActor func historyWindowFiltersEntireCachedCatalogWithoutNetwork() async throws {
+        let zone = try #require(TimeZone(secondsFromGMT: 0))
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-03-15T12:00:00Z"))
+        var promotions: [String: String] = ["1": "2025-03-14T23:59:59Z", "2": "2025-03-15T00:00:00Z",
+                                           "3": "2026-01-01T00:00:00Z", "4": "2026-03-16T00:00:00Z"]
+        for id in 5...120 { promotions[String(id)] = "2026-03-14T00:00:00Z" }
+        let fixture = try await makeLinuxDoFixture(languages: Array(repeating: "Swift", count: 120), promotions: promotions)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let key = try #require(fixture.store.catalogKey)
+        let range = try #require(ExploreHistoryWindow(range: .pastYear, now: now, timeZone: zone))
+        let current = try #require(ExploreHistoryWindow(range: .currentYear, now: now, timeZone: zone))
+        let calls = await fixture.api.calls
+        let summary = try #require(await fixture.store.historySummary(key: key, window: range))
+        #expect(summary.total == 118)
+        #expect(summary.languages.first(where: { $0.key == "Swift" })?.count == 118)
+        for (window, expected) in [(range, 118), (current, 117)] {
+            let query = LinuxDoCatalogQuery(historyWindow: window)
+            var ids: [Int64] = []
+            for offset in stride(from: 0, to: expected, by: 20) {
+                let page = try #require(try await fixture.store.page(key: key, query: query, memberships: [], limit: 20, offset: offset))
+                #expect(page.total == expected)
+                ids += page.rows.map(\.repoID)
+            }
+            #expect(Set(ids).count == expected)
+            #expect(!ids.contains(1) && !ids.contains(4))
+        }
+        let tail = LinuxDoCatalogQuery(search: "test/repo-1", historyWindow: range)
+        let match = try #require(try await fixture.store.page(key: key, query: tail, memberships: [], limit: 20))
+        #expect(match.total > 20)
+        let full = try #require(try await fixture.store.page(key: key, query: .init(), memberships: [], limit: 1))
+        #expect(full.total == 120)
+        #expect(await fixture.api.calls == calls)
     }
 
     @Test func conditionalRefreshPersistsValidEmptySnapshot() async throws {
@@ -194,6 +230,7 @@ struct LinuxDoRepositoryTests {
         let gate = RepoCardPaginationGate()
         let page = RepoCardPaginationPage(identity: "linuxdo", visibleItemCount: 20, loadedItemCount: 20, hasMore: true)
         gate.update(page, isLoading: false)
+        // dev 保留原有 10 行预取门槛，剩 11 行时不能提前领取分页。
         #expect(!gate.claim(page, appearingIndex: 8))
         for index in 9..<20 where gate.claim(page, appearingIndex: index) {
             await model.loadMore(requested: request, store: fixture.store)

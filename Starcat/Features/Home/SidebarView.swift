@@ -143,7 +143,53 @@ struct SidebarView: View {
 
     /// 与右侧覆盖层共享的每日热点目录/分类状态；左栏不创建第二套请求。
     @Bindable var dailyRadarModel: DailyRadarWorkspaceViewModel
+    var starredHistoryWindow: ExploreHistoryWindow?
+    var xProjectsHistoryWindow: ExploreHistoryWindow?
+    var linuxDoHistoryWindow: ExploreHistoryWindow?
     let recommendationHistoryModel: RecommendationHistoryListModel
+
+    private struct StarsHistoryCountRequest: Equatable {
+        let window: ExploreHistoryWindow
+        let database: UInt64
+        let dataRevision: Int
+    }
+    @State private var starsHistoryPublished: StarsHistoryCountRequest?
+    @State private var starsHistoryCount: Int?
+    private var starsHistoryRequest: StarsHistoryCountRequest? {
+        guard selectedPage == .manage, viewModel.activeUserID != nil, let window = starredHistoryWindow else { return nil }
+        return StarsHistoryCountRequest(window: window, database: dependencies.databaseScopeRevision,
+                                        dataRevision: viewModel.sidebarFacetDataRevision)
+    }
+
+    private struct LinuxDoHistorySummaryRequest: Equatable {
+        let key: LinuxDoCatalogKey
+        let window: ExploreHistoryWindow
+    }
+    private struct XHistoryRequest: Equatable {
+        let key: XProjectsCatalogKey
+        let window: ExploreHistoryWindow
+    }
+    @State private var xHistoryPublished: XHistoryRequest?
+    @State private var xHistoryCounts: XProjectsHistoryCounts?
+    private var xHistoryRequest: XHistoryRequest? {
+        guard selectedPage == .trending, settings.exploreCatalogPreferences.isGroupEnabled("xProjects"),
+              let window = xProjectsHistoryWindow, let key = dependencies.xProjectsStore.summary?.metadata.key else { return nil }
+        return XHistoryRequest(key: key, window: window)
+    }
+
+    @State private var linuxDoHistorySummaryRequest: LinuxDoHistorySummaryRequest?
+    @State private var linuxDoHistorySummary: LinuxDoCatalogSummary?
+
+    private var linuxDoSummaryRequest: LinuxDoHistorySummaryRequest? {
+        guard selectedPage == .trending, settings.exploreCatalogPreferences.isGroupEnabled("linuxDo"),
+              let window = linuxDoHistoryWindow, let key = dependencies.linuxDoStore.catalogKey else { return nil }
+        return LinuxDoHistorySummaryRequest(key: key, window: window)
+    }
+
+    private var linuxDoBrowseSummary: LinuxDoCatalogSummary? {
+        guard linuxDoHistoryWindow != nil else { return dependencies.linuxDoStore.catalog }
+        return linuxDoHistorySummaryRequest == linuxDoSummaryRequest ? linuxDoHistorySummary : nil
+    }
     /// 本窗口的 X 项目列表。子分类直接改它的查询，不另建一套筛选状态。
     let xProjectsListModel: XProjectsListModel
     /// 新功能标识状态由主窗口持有；侧栏只读展示，并在系统 List 选中时写入首次点击记录。
@@ -283,6 +329,29 @@ struct SidebarView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, !isShowingLinuxDoCatalog { Task { await dependencies.linuxDoStore.refreshProvenance() } }
+        }
+        .task(id: starsHistoryRequest) {
+            guard let request = starsHistoryRequest, !Task.isCancelled else { return }
+            var filters = RepoListFilters.empty
+            filters.starredHistoryWindow = request.window
+            let count = try? await dependencies.repoRepository.fetchListCount(scope: .allStars, filters: filters)
+            guard !Task.isCancelled, request == starsHistoryRequest else { return }
+            starsHistoryPublished = request
+            starsHistoryCount = count
+        }
+        .task(id: xHistoryRequest) {
+            guard let request = xHistoryRequest, !Task.isCancelled else { return }
+            let counts = try? await dependencies.xProjectsStore.repository.historyCounts(key: request.key, window: request.window)
+            guard !Task.isCancelled, request == xHistoryRequest else { return }
+            xHistoryPublished = request
+            xHistoryCounts = counts
+        }
+        .task(id: linuxDoSummaryRequest) {
+            guard let request = linuxDoSummaryRequest, !Task.isCancelled else { return }
+            let summary = await dependencies.linuxDoStore.historySummary(key: request.key, window: request.window)
+            guard !Task.isCancelled, request == linuxDoSummaryRequest else { return }
+            linuxDoHistorySummaryRequest = request
+            linuxDoHistorySummary = summary
         }
         .task(id: weeklySidebarCacheIdentity) {
             guard let identity = weeklySidebarCacheIdentity, !Task.isCancelled else { return }
@@ -1285,7 +1354,8 @@ struct SidebarView: View {
         if authSession.state.isAuthenticated {
             Section("sidebar.mainNavigation") {
                 myProjectsRow
-                row(.allStars, count: viewModel.totalCount)
+                row(.allStars, count: starredHistoryWindow == nil ? viewModel.totalCount :
+                    (starsHistoryPublished == starsHistoryRequest ? starsHistoryCount : nil))
                 row(.untagged, count: viewModel.untaggedCount)
                 row(.library, count: viewModel.libraryCount)
                 row(.smartCollectionsHome, count: SmartCollectionKind.allCases.count + viewModel.userSmartCollections.count)
@@ -1386,7 +1456,7 @@ struct SidebarView: View {
                 if id == "linuxDo" {
                     exploreSelectableRow(
                         selection: .linuxDo,
-                        count: dependencies.linuxDoStore.total
+                        count: linuxDoHistoryWindow == nil ? dependencies.linuxDoStore.total : linuxDoBrowseSummary?.total
                     ) {
                         // 官方圆形占画布的 5/6；17.6pt 画布使可见直径与相邻 16pt 业务图标一致。
                         // 外层仍用原来的 16pt 图标槽，品牌原色不参与选中态染色。
@@ -1443,7 +1513,7 @@ struct SidebarView: View {
         case .discover, .popular, .newReleases:
             return dependencies.exploreCatalogStore.total(for: mode)
         case .xProjects:
-            return dependencies.xProjectsStore.summary?.metadata.total ?? 0
+            return xProjectsAccountCount(nil, account: nil)
         case .weekly:
             return dependencies.weeklySelectionService.total
         case .awesome:
@@ -1592,6 +1662,11 @@ struct SidebarView: View {
 
     /// 目录还没读到时不显示 0。读到之后，尚未收录的账号就是 0，全部用目录总数而不是各账号相加。
     private func xProjectsAccountCount(_ handle: String?, account: XProjectsAccount?) -> Int? {
+        if xProjectsHistoryWindow != nil {
+            guard xHistoryPublished == xHistoryRequest, let xHistoryCounts else { return nil }
+            guard handle != nil else { return xHistoryCounts.total }
+            return account.flatMap { xHistoryCounts.byAuthor[$0.id] } ?? 0
+        }
         guard let summary = dependencies.xProjectsStore.summary else { return nil }
         guard handle != nil else { return summary.metadata.total }
         guard let account else { return 0 }
@@ -1755,7 +1830,7 @@ struct SidebarView: View {
             exploreLanguageRow(nil, isLinuxDo: true)
             if trendingLanguagesExpanded {
                 let items = exploreLanguageRowItems(
-                    keysWithCounts: dependencies.linuxDoStore.languages.map { ($0.key, $0.count) },
+                    keysWithCounts: (linuxDoBrowseSummary?.languages ?? []).map { ($0.key, $0.count) },
                     interestedLanguages: viewModel.interestedLanguages
                 )
                 ForEach(items) { item in
@@ -2511,7 +2586,7 @@ struct SidebarView: View {
         // 「其他」/感兴趣语言由客户端聚合而来，count 优先用 DTO 自带值；
         // 「全部」回退到 catalog total。
         let count: Int? = language?.count ?? (isLinuxDo
-            ? dependencies.linuxDoStore.total
+            ? (linuxDoHistoryWindow == nil ? dependencies.linuxDoStore.total : linuxDoBrowseSummary?.total)
             : dependencies.exploreCatalogStore.total(for: exploreLanguageMode))
         // 语言 logo 不是 SF Symbol，不能塞进 systemImage 字符串；仍走 Label icon 槽，
         // 与趋势/周刊语言行、星标主导航同一套 sidebar 图标列对齐。

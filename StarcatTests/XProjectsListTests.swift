@@ -64,6 +64,38 @@ struct XProjectsListTests {
         #expect(await api.catalogCalls == 0)
     }
 
+    @Test func historyWindowFiltersEvidenceBeforeChoosingRepresentativeAndCounting() async throws {
+        let fixture = try XProjectsFixtures()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("starcat-x-history-\(UUID())/cache.sqlite")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let source = fixture.catalog
+        let item = try #require(source.repositories.first)
+        let author = try #require(source.accounts.first)
+        let evidence = [("2025-03-14T23:59:59Z", "901"), ("2025-03-15T00:00:00Z", "902"),
+                        ("2026-03-16T00:00:00Z", "903")].map {
+            XProjectsEvidence(repoID: item.repoID, postID: $0.1, authorID: author.id, publishedAt: $0.0)
+        }
+        let catalog = XProjectsCatalog(revision: 1, generatedAt: source.generatedAt, complete: true, total: 1,
+                                       accounts: [author], repositories: [item], evidenceIndex: evidence)
+        let cache = try XProjectsSQLiteCache(file: file)
+        try cache.replace(catalog, providerID: "fixture", etag: "v1", checkedAt: .now)
+        let key = XProjectsCatalogKey(providerID: "fixture", revision: 1)
+        let zone = try #require(TimeZone(secondsFromGMT: 0))
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-03-15T12:00:00Z"))
+        let rolling = try #require(ExploreHistoryWindow(range: .pastYear, now: now, timeZone: zone))
+        let year = try #require(ExploreHistoryWindow(range: .currentYear, now: now, timeZone: zone))
+        let counts = try #require(try cache.historyCounts(key: key, window: rolling))
+        #expect(counts.total == 1)
+        #expect(counts.byAuthor[author.id] == 1)
+        let windowed = try #require(try cache.page(key: key, providerID: "fixture",
+            query: .init(authorIDs: [author.id], search: item.fullName, historyWindow: rolling), limit: 20, offset: 0, repoID: nil))
+        #expect(windowed.matchedTotal == 1)
+        #expect(windowed.rows.map(\.postID) == ["902"])
+        #expect(try cache.historyCounts(key: key, window: year)?.total == 0)
+        let full = try cache.page(key: key, providerID: "fixture", query: .init(), limit: 20, offset: 0, repoID: nil)
+        #expect(full?.rows.map(\.postID) == ["903"])
+    }
+
     @Test func sidebarAccountSelectsOneFollowedAccountAndKeepsLanguage() {
         let accounts = [
             XProjectsAccount(id: "801", handle: "northcode"),
@@ -137,7 +169,42 @@ struct XProjectsListTests {
         #expect(!model.loading)
     }
 
-    /// The fixture resumes the original A only after B and the second A have completed.
+    @Test func returningToDisplayedHistoryWindowInvalidatesPendingPage() async throws {
+        let fixture = try XProjectsFixtures()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("starcat-x-window-race-\(UUID())/cache.sqlite")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let repo = XProjectsRepository(api: XProjectsFixtureAPI(fixture: fixture), file: file)
+        let key = try await repo.refresh(force: true).metadata.key
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-03-15T12:00:00Z"))
+        let window = try #require(ExploreHistoryWindow(range: .currentYear, now: now))
+        let all = XProjectsListRequest(key: key, query: .init())
+        let limited = XProjectsListRequest(key: key, query: .init(historyWindow: window))
+        let allPage = try #require(try await repo.page(key: key, query: all.query))
+        let limitedPage = try #require(try await repo.page(key: key, query: limited.query))
+        let model = XProjectsListModel()
+        let gate = LoadingGate()
+        await model.update(all, openFirst: true) { _, _ in allPage }
+        let pending = Task {
+            await model.update(limited, openFirst: true) { _, _ in
+                await gate.hold()
+                return limitedPage
+            }
+        }
+        await gate.waitForStart()
+        // A 仍是当前可见页。恢复 A 只需使未完成的 B 失效，不应重新读页。
+        await model.update(all, openFirst: true) { _, _ in
+            Issue.record("Returning to the visible window reloaded its page")
+            return allPage
+        }
+        gate.release()
+        await pending.value
+        #expect(model.request == all)
+        #expect(model.matchedTotal == allPage.matchedTotal)
+        #expect(model.failedRequest == nil)
+        #expect(!model.loading)
+    }
+
+    /// The fixture resumes a pending request only after the replacement request completes.
     @MainActor private final class LoadingGate {
         private var started = false
         private var startWaiter: CheckedContinuation<Void, Never>?

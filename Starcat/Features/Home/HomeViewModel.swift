@@ -397,6 +397,7 @@ final class HomeViewModel {
     /// 已经可以直接发布给 List 的最多 40 条与 metadata，不缓存任何 SwiftUI View。
     private struct DatabaseSnapshotKey: Hashable {
         let selection: SidebarItem
+        let starredHistoryWindow: ExploreHistoryWindow?
         let hideArchived: Bool
         let hideForks: Bool
         let status: String?
@@ -587,7 +588,7 @@ final class HomeViewModel {
         }
     }
 
-    private var sidebarFacetDataRevision = 0
+    private(set) var sidebarFacetDataRevision = 0
     private var sidebarFacetDerivedRevision = 0
     private var sidebarFacetSnapshot: (query: SidebarFacetQuery, counts: RepoListFacetCounts)?
 
@@ -2704,8 +2705,18 @@ final class HomeViewModel {
         )
     }
 
+    private(set) var starredHistoryWindow: ExploreHistoryWindow?
+
+    /// 窗口传入设置快照，现有列表协调器负责取消旧 SQL 与内存查询。
+    func applyStarredHistoryWindow(_ window: ExploreHistoryWindow?) async {
+        guard starredHistoryWindow != window, !Task.isCancelled else { return }
+        starredHistoryWindow = window
+        if selection == .allStars { await reloadItems(reason: .filterOrSort) }
+    }
+
     private func currentRepoListFiltersForDatabasePaging() -> RepoListFilters {
         var filters = effectiveGlobalFilterState.repoListFilters(selectedTagIDs: selectedTagIds)
+        if selection == .allStars { filters.starredHistoryWindow = starredHistoryWindow }
         if selection == .myProjects {
             if let projectAffiliationFilter {
                 filters.project.affiliations = [projectAffiliationFilter]
@@ -2733,6 +2744,7 @@ final class HomeViewModel {
         let filters = currentRepoListFiltersForDatabasePaging()
         return DatabaseSnapshotKey(
             selection: selection,
+            starredHistoryWindow: filters.starredHistoryWindow,
             hideArchived: filters.hideArchived,
             hideForks: filters.hideForks,
             status: filters.status?.rawValue,
@@ -2964,6 +2976,15 @@ final class HomeViewModel {
         }
     }
 
+    /// FTS/语义排序仍走已有入口；只裁剪明确属于 All Stars 的候选，不改全局搜索。
+    private nonisolated static func starHistoryCandidates(_ repos: [Repo], window: ExploreHistoryWindow?) async -> [Repo] {
+        guard let window else { return repos }
+        let task = Task.detached(priority: .userInitiated) {
+            repos.filter { !Task.isCancelled && $0.isStarred && window.containsStar($0.starredAt) }
+        }
+        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+    }
+
     private func searchFTS(query: String, scope: SemanticIndexScope) async throws -> [Repo] {
         switch scope {
         case .starred:
@@ -3139,7 +3160,7 @@ final class HomeViewModel {
             if case .userSmartCollection = selection { return true }
             return false
         }()
-        let shouldUseListCache = !isSearching &&
+        let shouldUseListCache = identity.filters.starredHistoryWindow == nil && !isSearching &&
             !isUserSmartCollectionSelection &&
             effectiveGlobalFilterState.wikiAvailabilityFilter == .unknown &&
             !effectiveGlobalFilterState.hasInsightsDrillDownFilters
@@ -3223,7 +3244,8 @@ final class HomeViewModel {
                             // 2026-06-14 dong4j：先 FTS 拿命中 ID 集合，再调语义搜索（思路 1，C 加权）。
                             // FTS5 是本地 SQLite 查询，毫秒级零成本；ftsHitIDs 仅作排序加权信号
                             // 不做硬过滤，保住"语义同义但字面没匹"的纯向量召回能力。
-                            let candidates = try await self.fetchSearchCandidates(scope: searchScope)
+                            let rawCandidates = try await self.fetchSearchCandidates(scope: searchScope)
+                            let candidates = await Self.starHistoryCandidates(rawCandidates, window: identity.filters.starredHistoryWindow)
                             let ftsHits = try await self.searchFTS(query: self.searchQuery, scope: searchScope)
                             let ftsHitIDs = Set(ftsHits.map(\.id))
                             let hits = try await semanticSearchService.search(
@@ -3237,7 +3259,8 @@ final class HomeViewModel {
                             )
                         } else {
                             let searchScope = self.currentSemanticIndexScopeForSearch()
-                            return (repos: try await self.searchFTS(query: self.searchQuery, scope: searchScope), semanticHitMap: [:])
+                            let hits = try await self.searchFTS(query: self.searchQuery, scope: searchScope)
+                            return (repos: await Self.starHistoryCandidates(hits, window: identity.filters.starredHistoryWindow), semanticHitMap: [:])
                         }
                     } else {
                         var repos: [Repo]
@@ -3245,7 +3268,14 @@ final class HomeViewModel {
                         case .trending:
                             repos = [] // Placeholder for W7 Trending
                         case .allStars, .allLanguages:
-                            repos = try await self.repository.fetchAllStarred()
+                            if let window = identity.filters.starredHistoryWindow {
+                                var filters = RepoListFilters.empty
+                                filters.starredHistoryWindow = window
+                                repos = try await self.repository.fetchListPage(scope: .allStars, filters: filters,
+                                                                               sort: .starredAtDesc, limit: Int.max, offset: 0)
+                            } else {
+                                repos = try await self.repository.fetchAllStarred()
+                            }
                         case .myProjects:
                             repos = try await self.fetchAllMyProjects()
                         case .untagged:
@@ -3381,7 +3411,7 @@ final class HomeViewModel {
                 let wikiIdentical = fetchedWikiAvailabilityMap == self.wikiAvailabilityMap
                 // 用户智能集合：rawItems ID 序列可能与 All Stars 相同，但 filter context / 规则不同，
                 // 不能走静默跳过，否则 items 仍停留在上一分类的 filteredSorted（常见表现：空列表）。
-                let mustReapplyView = isUserSmartCollectionSelection
+                let mustReapplyView = isUserSmartCollectionSelection || self.publishedListQuery != self.listQuery
 
                 if idsIdentical && statusIdentical && libraryIdentical && wikiIdentical && !mustReapplyView {
                     // 静默更新底层引用（rawItems / statusMap 是 private 属性，不参与视图重建）。

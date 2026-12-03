@@ -397,9 +397,12 @@ final class XProjectsListModel {
         _ requested: XProjectsListRequest, openFirst: Bool, load: (Int, Int64?) async throws -> XProjectsPage?
     ) async {
         guard !Task.isCancelled else { return }
-        if request == requested, !loading, failedRequest != requested { return }
         let token = UUID()
         generation = token
+        if request == requested, failedRequest != requested {
+            loading = false
+            return
+        }
         let isNewPresentation = request?.query != requested.query || request?.key.providerID != requested.key.providerID
         let previousID = request?.key.providerID == requested.key.providerID ? selected?.id : nil
         let previousSelection = selectionGeneration
@@ -430,7 +433,7 @@ final class XProjectsListModel {
     }
 
     func append(_ requested: XProjectsListRequest, load: (Int) async throws -> XProjectsPage?) async {
-        guard !Task.isCancelled, request == requested, query == requested.query, !loading, let offset = nextOffset else { return }
+        guard !Task.isCancelled, request == requested, draftMatches(requested.query), !loading, let offset = nextOffset else { return }
         let token = generation
         loading = true
         appendFailed = false
@@ -446,7 +449,14 @@ final class XProjectsListModel {
         }
     }
 
+    /// 历史范围属于窗口请求，不能写回作者/语言/搜索草稿或被重置筛选清掉。
+    private func draftMatches(_ requested: XProjectsQuery) -> Bool {
+        var expected = requested
+        expected.historyWindow = nil
+        return self.query == expected
+    }
+
     private func isCurrent(_ token: UUID, query: XProjectsQuery) -> Bool {
-        !Task.isCancelled && generation == token && self.query == query
+        !Task.isCancelled && generation == token && draftMatches(query)
     }
 }

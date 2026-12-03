@@ -32,6 +32,7 @@ struct GeneralSettingsView: View {
             // 感兴趣语言是长期候选池，保持在 macOS 集成之后，不与显示语言混排。
             InterestedLanguagesSettingsSection(languages: $settings.interestedLanguages)
             ExploreCatalogSettingsSection()
+            historyScopeSection
 
             if DistributionChannel.current.isDirect {
                 directUpdateSection
@@ -229,6 +230,48 @@ struct GeneralSettingsView: View {
             }
         } header: {
             SettingsSectionHeader("settings.general.macOSIntegration", systemImage: "macwindow.on.rectangle")
+        }
+    }
+
+    /// 分类历史范围是本机偏好；只勾选受影响栏目，来源、语言和日期子项继承父栏目。
+    private var historyScopeSection: some View {
+        @Bindable var settings = settings
+
+        return Section {
+            centeredPreferenceRow(
+                "settings.general.historyScope.range",
+                description: "settings.general.historyScope.description"
+            ) {
+                Picker("settings.general.historyScope.range", selection: $settings.exploreHistoryPreference.dateRange) {
+                    Text("settings.general.historyScope.unlimited").tag(ExploreHistoryDateRange.unlimited)
+                    Text("settings.general.historyScope.pastYear").tag(ExploreHistoryDateRange.pastYear)
+                    Text("settings.general.historyScope.currentYear").tag(ExploreHistoryDateRange.currentYear)
+                }
+                .pickerStyle(.menu)
+            }
+
+            ForEach(ExploreHistoryCategory.allCases) { category in
+                Toggle(isOn: Binding(
+                    get: { settings.exploreHistoryPreference.categories.contains(category) },
+                    set: { selected in
+                        var categories = settings.exploreHistoryPreference.categories
+                        if selected {
+                            categories.insert(category)
+                        } else {
+                            categories.remove(category)
+                        }
+                        settings.exploreHistoryPreference.categories = categories
+                    }
+                )) {
+                    switch category {
+                    case .recommendations: Text("recommendations.daily.navigationTitle.short")
+                    case .weekly: Text("explore.mode.weekly")
+                    }
+                }
+                .toggleStyle(.switch)
+            }
+        } header: {
+            SettingsSectionHeader("settings.general.historyScope.title", systemImage: "clock.arrow.circlepath")
         }
     }
 

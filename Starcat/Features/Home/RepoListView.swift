@@ -511,6 +511,8 @@ struct RepoListView: View {
     let selectedPage: SidebarRootPage
     let recommendationHistoryModel: RecommendationHistoryListModel
     let onShowDailyRecommendations: () -> Void
+    var isHistoryScopeTemporarilyUnrestricted = false
+    var onToggleHistoryScope: (() -> Void)?
     @Binding var selectedExploreMode: ExploreMode
     @Binding var selectedTrendingLanguage: TrendingLanguage
     /// 当前选中的 Trending repo ID（用于卡片高亮和 README 加载）。
@@ -1538,6 +1540,8 @@ struct RepoListView: View {
                     xProjectsListModel: xProjectsListModel,
                     recommendationHistoryModel: recommendationHistoryModel,
                     onShowDailyRecommendations: onShowDailyRecommendations,
+                    isHistoryScopeTemporarilyUnrestricted: isHistoryScopeTemporarilyUnrestricted,
+                    onToggleHistoryScope: onToggleHistoryScope,
                     trendingViewModel: $trendingViewModel,
                     weeklyViewModel: $weeklyViewModel,
                     selectedMode: $selectedExploreMode,

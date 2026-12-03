@@ -470104,6 +470104,50 @@
         }
       }
     },
+    "recommendations.history.restoreScope" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Zeitlimit wiederherstellen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Restore time limit" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Restaurar límite de tiempo" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Restaurer la limite de temps" } },
+        "id" : { "stringUnit" : { "state" : "translated", "value" : "Pulihkan batas waktu" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Ripristina limite di tempo" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "期間制限を復元" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "기간 제한 복원" } },
+        "nl" : { "stringUnit" : { "state" : "translated", "value" : "Tijdlimiet herstellen" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Przywróć limit czasu" } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Restaurar limite de tempo" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Восстановить ограничение" } },
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Zaman sınırını geri yükle" } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Відновити обмеження часу" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Khôi phục giới hạn thời gian" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "恢复时间限制" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "恢復時間限制" } }
+      }
+    },
+    "recommendations.history.viewEarlier" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Frühere Geschichte ansehen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "View earlier history" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ver historial anterior" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Voir l'historique antérieur" } },
+        "id" : { "stringUnit" : { "state" : "translated", "value" : "Lihat riwayat lebih lama" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Vedi cronologia precedente" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "もっと前の履歴を見る" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "이전 기록 보기" } },
+        "nl" : { "stringUnit" : { "state" : "translated", "value" : "Eerdere geschiedenis bekijken" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Zobacz wcześniejszą historię" } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Ver histórico anterior" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Показать более старую историю" } },
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Önceki geçmişi görüntüle" } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Переглянути давнішу історію" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Xem lịch sử cũ hơn" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "查看更早历史" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "查看更早歷史" } }
+      }
+    },
     "recommendations.history.starred" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -606003,6 +606047,138 @@
             "value" : "隱藏複刻"
           }
         }
+      }
+    },
+    "settings.general.historyScope.currentYear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Dieses Jahr" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Current year" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Año actual" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Année en cours" } },
+        "id" : { "stringUnit" : { "state" : "translated", "value" : "Tahun ini" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Anno corrente" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "今年" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "올해" } },
+        "nl" : { "stringUnit" : { "state" : "translated", "value" : "Huidig jaar" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Bieżący rok" } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Ano atual" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Текущий год" } },
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Bu yıl" } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Поточний рік" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Năm nay" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "本年度" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "本年度" } }
+      }
+    },
+    "settings.general.historyScope.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Nur ausgewählte Kategorien einschränken. Quellen, Sprachen und Daten erben ihre Oberkategorie." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Only checked categories are limited. Sources, languages and dates inherit their parent category." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Solo se limitan las categorías marcadas. Las fuentes, idiomas y fechas heredan su categoría principal." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Seules les catégories cochées sont limitées. Sources, langues et dates héritent de leur catégorie parente." } },
+        "id" : { "stringUnit" : { "state" : "translated", "value" : "Hanya kategori yang dicentang yang dibatasi. Sumber, bahasa, dan tanggal mewarisi kategori induknya." } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Solo le categorie selezionate vengono limitate. Fonti, lingue e date ereditano dalla categoria padre." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "チェックしたカテゴリだけが制限されます。ソース・言語・日は親カテゴリを継承します。" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "선택한 카테고리만 제한합니다. 소스, 언어, 날짜는 상위 카테고리를 상속합니다." } },
+        "nl" : { "stringUnit" : { "state" : "translated", "value" : "Alleen aangevinkte categorieën worden beperkt. Bronnen, talen en data erven de bovenliggende categorie." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Ograniczane są tylko zaznaczone kategorie. Źródła, języki i daty dziedziczą kategorię nadrzędną." } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Apenas as categorias marcadas são limitadas. Fontes, idiomas e datas herdam a categoria pai." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Ограничиваются только отмеченные категории. Источники, языки и даты наследуют родительскую категорию." } },
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Yalnızca işaretli kategoriler sınırlanır. Kaynaklar, diller ve tarihler üst kategoriden devralır." } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Обмежуються лише позначені категорії. Джерела, мови й дати успадковують батьківську категорію." } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Chỉ các danh mục được chọn bị giới hạn. Nguồn, ngôn ngữ và ngày kế thừa danh mục mẹ." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "只限制已勾选的栏目。来源、语言和日期继承父栏目。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "只限制已勾選的欄目。來源、語言和日期繼承父欄目。" } }
+      }
+    },
+    "settings.general.historyScope.pastYear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Letztes Jahr" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Past year" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Último año" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Année écoulée" } },
+        "id" : { "stringUnit" : { "state" : "translated", "value" : "Setahun terakhir" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Ultimo anno" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "過去1年" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "최근 1년" } },
+        "nl" : { "stringUnit" : { "state" : "translated", "value" : "Afgelopen jaar" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Ostatni rok" } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Último ano" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Прошедший год" } },
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Geçen yıl" } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Останній рік" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Một năm qua" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "最近一年" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "最近一年" } }
+      }
+    },
+    "settings.general.historyScope.range" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Zeitraum" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Time range" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Intervalo de tiempo" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Période" } },
+        "id" : { "stringUnit" : { "state" : "translated", "value" : "Rentang waktu" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Intervallo di tempo" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "期間" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "기간" } },
+        "nl" : { "stringUnit" : { "state" : "translated", "value" : "Tijdsbereik" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Zakres czasu" } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Intervalo de tempo" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Диапазон времени" } },
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Zaman aralığı" } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Часовий діапазон" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Khoảng thời gian" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "时间范围" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "時間範圍" } }
+      }
+    },
+    "settings.general.historyScope.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Kategorien-Verlaufsumfang" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Category history scope" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Alcance histórico por categorías" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Périmètre d'historique par catégorie" } },
+        "id" : { "stringUnit" : { "state" : "translated", "value" : "Cakupan riwayat kategori" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Ambito cronologia categorie" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "カテゴリ履歴範囲" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "카테고리 기록 범위" } },
+        "nl" : { "stringUnit" : { "state" : "translated", "value" : "Categoriegeschiedenisbereik" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Zakres historii kategorii" } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Escopo do histórico por categoria" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Область истории категорий" } },
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Kategori geçmişi kapsamı" } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Діапазон історії категорій" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Phạm vi lịch sử danh mục" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "分类历史范围" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "分類歷史範圍" } }
+      }
+    },
+    "settings.general.historyScope.unlimited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Unbegrenzt" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unlimited" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin límite" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Illimité" } },
+        "id" : { "stringUnit" : { "state" : "translated", "value" : "Tanpa batas" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Senza limiti" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "無制限" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "제한 없음" } },
+        "nl" : { "stringUnit" : { "state" : "translated", "value" : "Onbeperkt" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Bez limitu" } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Sem limite" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Без ограничений" } },
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Sınırsız" } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Без обмежень" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Không giới hạn" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "不限" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "不限" } }
       }
     },
     "settings.general.interfaceScale" : {

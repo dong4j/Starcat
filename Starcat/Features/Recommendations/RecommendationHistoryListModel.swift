@@ -54,16 +54,31 @@ final class RecommendationHistoryListModel {
     }
 
     /// 首次推荐日、搜索与反馈共同筛选；保持仓储顺序，不混入其它探索模式的语言/分类。
-    func rebuild(entries: [RecommendationHistoryEntry], starredIDs: Set<Int64>) {
+    func rebuild(
+        entries: [RecommendationHistoryEntry],
+        starredIDs: Set<Int64>,
+        historyPreference: ExploreHistoryPreference? = nil
+    ) {
         let previousIDs = filtered.map(\.id)
         let query = QuickSearchTextMatcher.normalized(search)
-        let identity = "\(dateScope.identity)|\(filter.rawValue)|\(query)"
+        let scopeIdentity = historyPreference.map { "scope:\($0.identity)" } ?? "scope:off"
+        let identity = "\(scopeIdentity)|\(dateScope.identity)|\(filter.rawValue)|\(query)"
         if lastQuery != identity {
             visibleLimit = pageWindows[identity]
             lastQuery = identity
             paginationIdentity = UUID()
         }
-        filtered = entries.filter { entry in
+        // 历史范围先于反馈和搜索收窄全集；无已知命中时把未知日期单独作为当前结果。
+        let scopedEntries: [RecommendationHistoryEntry]
+        if let preference = historyPreference.flatMap({
+            ExploreHistoryScope.preference($0, for: .recommendations)
+        }) {
+            let result = ExploreHistoryScope.filterRecommendations(entries, preference: preference)
+            scopedEntries = result.visible
+        } else {
+            scopedEntries = entries
+        }
+        filtered = scopedEntries.filter { entry in
             guard dateScope.includes(entry) else { return false }
             guard filter == .all || entry.feedback(starredIDs: starredIDs) == filter else { return false }
             guard !query.isEmpty else { return true }

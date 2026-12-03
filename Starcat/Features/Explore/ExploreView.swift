@@ -21,6 +21,8 @@ struct ExploreView: View {
     let xProjectsListModel: XProjectsListModel
     let recommendationHistoryModel: RecommendationHistoryListModel
     let onShowDailyRecommendations: () -> Void
+    var isHistoryScopeTemporarilyUnrestricted = false
+    var onToggleHistoryScope: (() -> Void)?
     @Binding var trendingViewModel: TrendingViewModel?
     @Binding var weeklyViewModel: WeeklyContentViewModel?
 
@@ -49,7 +51,13 @@ struct ExploreView: View {
             // ViewModel 继续由 ExploreView 的 @State 持有，因此切换分类不会丢缓存。
             switch selectedMode {
             case .recommendations:
-                RecommendationHistoryListView(model: recommendationHistoryModel, onShowDailyRecommendations: onShowDailyRecommendations, onCountChange: onRepoCountChange)
+                RecommendationHistoryListView(
+                    model: recommendationHistoryModel,
+                    onShowDailyRecommendations: onShowDailyRecommendations,
+                    onCountChange: onRepoCountChange,
+                    isHistoryScopeTemporarilyUnrestricted: isHistoryScopeTemporarilyUnrestricted,
+                    onToggleHistoryScope: onToggleHistoryScope
+                )
             case .trending:
                 trendingContent
             case .weekly:
@@ -127,7 +135,9 @@ struct ExploreView: View {
             WeeklyContentView(
                 viewModel: weeklyViewModel,
                 selectedLanguage: $selectedWeeklyLanguage,
-                onRepoCountChange: onRepoCountChange
+                onRepoCountChange: onRepoCountChange,
+                isHistoryScopeTemporarilyUnrestricted: isHistoryScopeTemporarilyUnrestricted,
+                onToggleHistoryScope: onToggleHistoryScope
             )
         } else {
             RepoSkeletonListView(rowCount: 10)

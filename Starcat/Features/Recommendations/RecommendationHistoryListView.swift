@@ -12,8 +12,11 @@ struct RecommendationHistoryListView: View {
     @Bindable var model: RecommendationHistoryListModel
     let onShowDailyRecommendations: () -> Void
     let onCountChange: (Int) -> Void
+    var isHistoryScopeTemporarilyUnrestricted = false
+    var onToggleHistoryScope: (() -> Void)?
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AuthSession.self) private var authSession
+    @Environment(AppSettings.self) private var settings
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var quickSearchDraft = ""
     @State private var isQuickSearchExpanded = false
@@ -26,6 +29,9 @@ struct RecommendationHistoryListView: View {
     }
     private var scope: String { "\(accountID.map(String.init) ?? "anonymous")|\(dependencies.databaseScopeRevision)" }
     private var queryIdentity: String { "\(model.dateScope.identity)|\(model.filter.rawValue)|\(model.search)" }
+    private var isHistoryScopeActive: Bool {
+        ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .recommendations) != nil
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -51,6 +57,7 @@ struct RecommendationHistoryListView: View {
         .onChange(of: store.historyEntries) { _, _ in rebuild() }
         .onChange(of: dependencies.starredRegistry.ids) { _, _ in rebuild() }
         .onChange(of: queryIdentity) { _, _ in rebuild() }
+        .onChange(of: settings.exploreHistoryPreference) { _, _ in rebuild() }
     }
 
     private var filterBar: some View {
@@ -71,6 +78,15 @@ struct RecommendationHistoryListView: View {
                 .layoutPriority(AdaptiveToolbarStatusText.spacerPriority)
             Button("recommendations.history.today", action: onShowDailyRecommendations)
                 .disabled(accountID == nil)
+            if isHistoryScopeActive {
+                Button(
+                    isHistoryScopeTemporarilyUnrestricted
+                        ? "recommendations.history.restoreScope"
+                        : "recommendations.history.viewEarlier"
+                ) {
+                    onToggleHistoryScope?()
+                }
+            }
         }
         .padding(.horizontal, ManageListFilterBarMetrics.horizontalPadding)
         .padding(.top, ManageListFilterBarMetrics.topPadding)
@@ -184,7 +200,12 @@ struct RecommendationHistoryListView: View {
     }
 
     private func rebuild() {
-        model.rebuild(entries: store.historyEntries, starredIDs: dependencies.starredRegistry.ids)
+        model.rebuild(
+            entries: store.historyEntries,
+            starredIDs: dependencies.starredRegistry.ids,
+            historyPreference: isHistoryScopeTemporarilyUnrestricted
+                ? nil : settings.exploreHistoryPreference
+        )
         onCountChange(model.filtered.count)
     }
 }

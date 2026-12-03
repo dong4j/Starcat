@@ -165,6 +165,8 @@ struct HomeView: View {
     @State private var dailyRecommendationPreparationMessage: String?
     /// 历史查询与选择由窗口持有，打开卡片或切换分类不重建。
     @State private var recommendationHistoryModel = RecommendationHistoryListModel()
+    /// 临时查看只作用于当前窗口的日期条件，离开探索分类或换账号后自动恢复。
+    @State private var isHistoryScopeTemporarilyUnrestricted = false
     /// 每日热点目录与分类状态由主窗口持有，左栏二级分类和右侧覆盖层共享同一数据源。
     @State private var dailyRadarModel = DailyRadarWorkspaceViewModel()
     /// 新功能圆点由主窗口持有一份，让顶部统计入口和 Explore 侧栏共享同一次“首次点击”记录。
@@ -1091,6 +1093,9 @@ struct HomeView: View {
             commandRouter.activate(.list)
             persistListPreference(mode.rawValue, key: ListPreferenceKey.exploreMode)
             restoreExploreLanguagePreference(for: mode)
+            if mode != .recommendations {
+                isHistoryScopeTemporarilyUnrestricted = false
+            }
         }
         .onChange(of: settings.exploreCatalogPreferences, initial: true) { _, _ in
             reconcileExploreCatalogPreferences()
@@ -1592,6 +1597,8 @@ struct HomeView: View {
             selectedPage: selectedSidebarPage,
             recommendationHistoryModel: recommendationHistoryModel,
             onShowDailyRecommendations: { showsDailyRecommendations = true },
+            isHistoryScopeTemporarilyUnrestricted: isHistoryScopeTemporarilyUnrestricted,
+            onToggleHistoryScope: { isHistoryScopeTemporarilyUnrestricted.toggle() },
             selectedExploreMode: $selectedExploreMode,
             selectedTrendingLanguage: $selectedTrendingLanguage,
             selectedTrendingRepoID: $selectedTrendingRepoID,
@@ -1743,6 +1750,7 @@ struct HomeView: View {
         recommendationHistoryModel.activate(
             scope: "\(dependencies.database.currentUserId.map(String.init) ?? "anonymous")|\(revision)"
         )
+        isHistoryScopeTemporarilyUnrestricted = false
         guard revision > 0 else { return }
         viewModel.invalidateRepoPinsForDatabaseChange()
         dependencies.awesomeStore.resetForAccountChange()

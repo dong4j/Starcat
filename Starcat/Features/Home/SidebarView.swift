@@ -1356,7 +1356,7 @@ struct SidebarView: View {
     @ViewBuilder
     private var exploreModeSidebarContent: some View {
         Section("nav.trending") {
-            exploreSelectableRow(selection: .mode(.recommendations), count: dependencies.dailyRecommendationStore.hasLoadedState ? dependencies.dailyRecommendationStore.historyEntries.count : nil) {
+            exploreSelectableRow(selection: .mode(.recommendations), count: dependencies.dailyRecommendationStore.hasLoadedState ? exploreModeCount(.recommendations) : nil) {
                 exploreSidebarBusinessIcon(.recommendations, color: .blue)
             } title: {
                 Text("recommendations.daily.navigationTitle.short")
@@ -1421,7 +1421,11 @@ struct SidebarView: View {
     private func exploreModeCount(_ mode: ExploreMode) -> Int? {
         switch mode {
         case .recommendations:
-            return dependencies.dailyRecommendationStore.historyEntries.count
+            let entries = dependencies.dailyRecommendationStore.historyEntries
+            guard let preference = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .recommendations) else {
+                return entries.count
+            }
+            return ExploreHistoryScope.filterRecommendations(entries, preference: preference).visibleCount
         case .trending:
             return dependencies.trendingLanguageStore.sidebarTotalCount
         case .discover, .popular, .newReleases:
@@ -1465,9 +1469,15 @@ struct SidebarView: View {
     /// 最近五个自然日只占有数据的日期行，更早日期集中折叠；选择与中栏共用窗口模型。
     private var recommendationDateSidebarContent: some View {
         let entries = dependencies.dailyRecommendationStore.historyEntries
-        let dates = RecommendationHistoryDates(entries: entries)
+        let result: ExploreHistoryScopeResult<RecommendationHistoryEntry>
+        if let preference = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .recommendations) {
+            result = ExploreHistoryScope.filterRecommendations(entries, preference: preference)
+        } else {
+            result = ExploreHistoryScopeResult(matching: entries, unknownDate: [])
+        }
+        let dates = RecommendationHistoryDates(entries: result.visible)
         return Section("recommendations.history.datesTitle") {
-            recommendationDateRow(.all, count: entries.count)
+            recommendationDateRow(.all, count: result.visibleCount)
             ForEach(dates.recent) { group in
                 recommendationDateRow(.day(group.day), count: group.count)
             }

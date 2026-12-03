@@ -175,6 +175,53 @@ struct HomeView: View {
     @State private var dailyRecommendationPreparationMessage: String?
     /// 历史查询与选择由窗口持有，打开卡片或切换分类不重建。
     @State private var recommendationHistoryModel = RecommendationHistoryListModel()
+    @State private var recommendationCalendarRevision = 0
+    @State private var historyReferenceDate = Date()
+    /// 只有探索侧栏需要投影，即使推荐中栏没有挂载也能显示与同一范围相符的摘要。
+    private var recommendationProjectionIdentity: String? {
+        let store = dependencies.dailyRecommendationStore
+        guard selectedSidebarPage == .trending, store.hasLoadedState,
+              let accountID = authSession.state.user?.id,
+              accountID == store.accountID, accountID == dependencies.database.currentUserId else { return nil }
+        let model = recommendationHistoryModel
+        let range = recommendationHistoryPreference?.dateRange.rawValue ?? "off"
+        return "\(accountID)|\(dependencies.databaseScopeRevision)|\(store.historyRevision)|\(dependencies.starredRegistry.idsRevision)|\(recommendationCalendarRevision)|\(range)|\(model.dateScope.identity)|\(model.filter.rawValue)|\(model.search)"
+    }
+
+    private var recommendationHistoryPreference: ExploreHistoryPreference? {
+        return ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .recommendations)
+    }
+
+    private var dailyRadarHistoryBounds: DailyRadarHistoryBounds? {
+        let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .dailyRadar)?.dateRange
+        return ExploreHistoryWindow(range: range, now: historyReferenceDate).map { DailyRadarHistoryBounds(window: $0) }
+    }
+
+    private struct AwesomeHistoryRequest: Equatable {
+        let database: UInt64
+        let window: ExploreHistoryWindow?
+    }
+
+    private var awesomeHistoryWindow: ExploreHistoryWindow? {
+        let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .awesome)?.dateRange
+        return ExploreHistoryWindow(range: range, now: historyReferenceDate)
+    }
+
+    private var starredHistoryWindow: ExploreHistoryWindow? {
+        let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .allStars)?.dateRange
+        return ExploreHistoryWindow(range: range, now: historyReferenceDate)
+    }
+
+    private var xProjectsHistoryWindow: ExploreHistoryWindow? {
+        let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .xProjects)?.dateRange
+        return ExploreHistoryWindow(range: range, now: historyReferenceDate)
+    }
+
+    private var linuxDoHistoryWindow: ExploreHistoryWindow? {
+        let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .linuxDo)?.dateRange
+        return ExploreHistoryWindow(range: range, now: historyReferenceDate)
+    }
+
     /// 每日热点目录与分类状态由主窗口持有，左栏二级分类和右侧覆盖层共享同一数据源。
     @State private var dailyRadarModel = DailyRadarWorkspaceViewModel()
     /// 新功能圆点由主窗口持有一份，让顶部统计入口和 Explore 侧栏共享同一次“首次点击”记录。
@@ -592,6 +639,7 @@ struct HomeView: View {
             DailyRadarPreviewWorkspace(
                 readmeTranslationService: dependencies.readmeTranslationService,
                 model: dailyRadarModel,
+                historyBounds: dailyRadarHistoryBounds,
                 onExit: { showsDailyRadarPreview = false }
             )
             .environment(viewModel)
@@ -865,6 +913,34 @@ struct HomeView: View {
             viewModel.repoSkillStore = dependencies.repoSkillStore
             await dependencies.repoSkillStore.prepare()
             await handleDatabaseScopeChange(dependencies.databaseScopeRevision)
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+                .merge(with: NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange))
+                .merge(with: NotificationCenter.default.publisher(for: .NSSystemClockDidChange))
+        ) { _ in
+            // 日期分组改为缓存投影后，不能再靠视图重绘偶然刷新自然日边界。
+            recommendationCalendarRevision &+= 1
+            historyReferenceDate = Date()
+        }
+        .task(id: AwesomeHistoryRequest(database: dependencies.databaseScopeRevision, window: awesomeHistoryWindow)) {
+            await dependencies.awesomeStore.applyHistoryWindow(awesomeHistoryWindow)
+        }
+        .task(id: starredHistoryWindow) {
+            await viewModel.applyStarredHistoryWindow(starredHistoryWindow)
+        }
+        .task(id: recommendationProjectionIdentity) {
+            guard let identity = recommendationProjectionIdentity, !Task.isCancelled else { return }
+            let store = dependencies.dailyRecommendationStore
+            let scope = "\(store.accountID.map(String.init) ?? "anonymous")|\(dependencies.databaseScopeRevision)"
+            recommendationHistoryModel.activate(scope: scope)
+            guard identity == recommendationProjectionIdentity else { return }
+            await recommendationHistoryModel.rebuild(
+                entries: store.historyEntries,
+                starredIDs: dependencies.starredRegistry.ids,
+                historyPreference: recommendationHistoryPreference,
+                isCurrent: { identity == recommendationProjectionIdentity }
+            )
         }
         .onChange(of: dependencies.repoSkillStore.revision) { _, _ in viewModel.skillEvidenceDidChange() }
         .onChange(of: viewModel.effectiveGlobalFilterState.skillFilter) { _, filter in
@@ -1602,6 +1678,10 @@ struct HomeView: View {
             currentActivityTintColor: derivedActivityTintColor,
             dailyRadarPreviewPresentation: dailyRadarPreviewPresentation,
             dailyRadarModel: dailyRadarModel,
+            dailyRadarHistoryBounds: dailyRadarHistoryBounds,
+            starredHistoryWindow: starredHistoryWindow,
+            xProjectsHistoryWindow: xProjectsHistoryWindow,
+            linuxDoHistoryWindow: linuxDoHistoryWindow,
             recommendationHistoryModel: recommendationHistoryModel,
             xProjectsListModel: xProjectsListModel,
             newFeatureBadgeStore: newFeatureBadgeStore,
@@ -1645,6 +1725,9 @@ struct HomeView: View {
             selectedPage: selectedSidebarPage,
             recommendationHistoryModel: recommendationHistoryModel,
             onShowDailyRecommendations: { showsDailyRecommendations = true },
+            starredHistoryWindow: starredHistoryWindow,
+            xProjectsHistoryWindow: xProjectsHistoryWindow,
+            linuxDoHistoryWindow: linuxDoHistoryWindow,
             selectedExploreMode: $selectedExploreMode,
             selectedTrendingLanguage: $selectedTrendingLanguage,
             selectedTrendingRepoID: $selectedTrendingRepoID,
@@ -2327,13 +2410,7 @@ struct HomeView: View {
         Task {
             await dependencies.exploreCatalogStore.reload()
         }
-        Task {
-            let hidden = settings.exploreCatalogPreferences.hiddenWeeklySources
-            if let total = await dependencies.weeklyBulkRepository.cachedTotal(excludingSources: hidden),
-               hidden == settings.exploreCatalogPreferences.hiddenWeeklySources {
-                dependencies.weeklySelectionService.applyTotal(total)
-            }
-        }
+        // 周刊缓存计数由侧栏在非周刊页恢复；进入周刊后只接收列表快照的摘要。
     }
 
     /// README 预拉与 AI 语义索引是两条后台链路。这里单独封装预拉门控，

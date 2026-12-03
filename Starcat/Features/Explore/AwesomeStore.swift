@@ -27,6 +27,9 @@ final class AwesomeStore {
     private(set) var repositoryRevision: UInt64 = 0
     private(set) var resources: [AwesomeResourceItem] = []
     private(set) var repositorySections: [String] = []
+    private(set) var historyWindow: ExploreHistoryWindow?
+    private var historySourceCounts: AwesomeHistoryCounts?
+    private(set) var isPreparingHistoryRange = false
     private(set) var repositoryTotalCount = 0
     private(set) var hasMoreRepositories = false
     private(set) var isLoadingMoreRepositories = false
@@ -89,6 +92,26 @@ final class AwesomeStore {
         return source.totalEntryCount
     }
 
+    func displayedRepositoryCount(for source: AwesomeSource?) -> Int? {
+        guard historyWindow != nil else { return source?.totalEntryCount ?? allRepositoryCount }
+        guard let historySourceCounts else { return nil }
+        if let source { return historySourceCounts.bySource[source.id, default: 0] }
+        return historySourceCounts.total
+    }
+
+    /// 范围变化只重读本地快照，不触发远端刷新或补采。旧页先失效再加载。
+    func applyHistoryWindow(_ window: ExploreHistoryWindow?) async {
+        guard !Task.isCancelled, historyWindow != window || isPreparingHistoryRange else { return }
+        historyWindow = window
+        historySourceCounts = nil
+        isPreparingHistoryRange = true
+        repositories = []
+        repositorySections = []
+        repositoryTotalCount = 0
+        hasMoreRepositories = false
+        await reloadRepositories()
+    }
+
     /// 只恢复侧边栏计数依赖的本地来源摘要，不触发目录或条目网络刷新。
     ///
     /// Awesome 来源和启用状态按账户数据库隔离；登录完成后先恢复这份轻量快照，
@@ -97,9 +120,13 @@ final class AwesomeStore {
     func restoreCachedSidebarSources() async {
         guard sources.isEmpty else { return }
         let generation = accountGeneration
-        let cachedSources = await repository.sources()
+        let window = historyWindow
+        async let cached = repository.sources()
+        async let counts = readHistoryCounts(window)
+        let (cachedSources, scopedCounts) = await (cached, counts)
         guard !Task.isCancelled, accountGeneration == generation, sources.isEmpty else { return }
         applySourceSnapshot(cachedSources)
+        if historyWindow == window { historySourceCounts = scopedCounts }
     }
 
     /// 加载 Awesome 本地快照并按缓存策略刷新，不触发任何页面展示副作用。
@@ -244,7 +271,7 @@ final class AwesomeStore {
     /// 当成全部数据。完整读取只查一次本地库、只发布一次，不逐页重复 COUNT / 解码 / 刷新 UI。
     func loadAllRepositoryPages() async {
         await selectionLoadTask?.value
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, !isPreparingHistoryRange else { return }
         if let completeLoadTask {
             await completeLoadTask.value
             return
@@ -257,7 +284,12 @@ final class AwesomeStore {
         isLoadingMoreRepositories = true
         let task = Task { [weak self] in
             guard let self else { return }
-            let items = await self.repository.repositories(sourceID: sourceID)
+            let items: [AwesomeRepositoryItem]
+            if let window = self.historyWindow {
+                items = await self.repository.repositories(sourceID: sourceID, historyWindow: window)
+            } else {
+                items = await self.repository.repositories(sourceID: sourceID)
+            }
             guard !Task.isCancelled, self.repositoryLoadGeneration == generation,
                   self.selectedSourceID == sourceID else { return }
             self.repositories = items
@@ -334,6 +366,8 @@ final class AwesomeStore {
         resources = []
         repositorySections = []
         repositoryTotalCount = 0
+        historySourceCounts = nil
+        isPreparingHistoryRange = false
         hasMoreRepositories = false
         isLoadingMoreRepositories = false
         hasCompletedSourceSetup = false
@@ -456,6 +490,7 @@ final class AwesomeStore {
         if append, isLoadingMoreRepositories || completeLoadTask != nil { return }
         let generation = repositoryLoadGeneration
         let requestedSourceID = selectedSourceID
+        let window = historyWindow
         let offset = append ? repositories.count : 0
         appendFailed = false
         if append { isLoadingMoreRepositories = true }
@@ -466,27 +501,25 @@ final class AwesomeStore {
         let page: AwesomeRepositoryPage
         let resourceItems: [AwesomeResourceItem]
         let sections: [String]
+        var counts: AwesomeHistoryCounts? = nil
         if append {
-            page = await repository.repositoryPage(
-                sourceID: requestedSourceID,
-                limit: Self.repositoryPageSize,
-                offset: offset
-            )
+            page = await readPage(sourceID: requestedSourceID, offset: offset, window: window)
             resourceItems = resources
             sections = repositorySections
         } else {
-            async let visiblePage = repository.repositoryPage(
-                sourceID: requestedSourceID,
-                limit: Self.repositoryPageSize,
-                offset: offset
-            )
+            async let visiblePage = readPage(sourceID: requestedSourceID, offset: offset, window: window)
             async let visibleResources = repository.resources(sourceID: requestedSourceID)
-            async let visibleSections = repository.repositorySections(sourceID: requestedSourceID)
-            (page, resourceItems, sections) = await (visiblePage, visibleResources, visibleSections)
+            async let visibleSections = readSections(sourceID: requestedSourceID, window: window)
+            async let visibleCounts = readHistoryCounts(window)
+            (page, resourceItems, sections, counts) = await (visiblePage, visibleResources, visibleSections, visibleCounts)
         }
         // GRDB/测试替身不保证响应取消；旧选择即使晚返回，也不能覆盖当前来源。
         guard !Task.isCancelled, repositoryLoadGeneration == generation,
               selectedSourceID == requestedSourceID else { return }
+        if !append {
+            historySourceCounts = counts
+            isPreparingHistoryRange = false
+        }
         if page.readFailed, append {
             appendFailed = true
             return
@@ -505,6 +538,23 @@ final class AwesomeStore {
            !repositories.contains(where: { $0.id == selectedRepositoryID }) {
             self.selectedRepositoryID = nil
         }
+    }
+
+    private func readPage(sourceID: String?, offset: Int, window: ExploreHistoryWindow?) async -> AwesomeRepositoryPage {
+        if let window {
+            return await repository.repositoryPage(sourceID: sourceID, limit: Self.repositoryPageSize, offset: offset, historyWindow: window)
+        }
+        return await repository.repositoryPage(sourceID: sourceID, limit: Self.repositoryPageSize, offset: offset)
+    }
+
+    private func readSections(sourceID: String?, window: ExploreHistoryWindow?) async -> [String] {
+        if let window { return await repository.repositorySections(sourceID: sourceID, historyWindow: window) }
+        return await repository.repositorySections(sourceID: sourceID)
+    }
+
+    private func readHistoryCounts(_ window: ExploreHistoryWindow?) async -> AwesomeHistoryCounts? {
+        guard let window else { return nil }
+        return await repository.historyCounts(window)
     }
 
     private func resumeActiveCustomSourceParses() {

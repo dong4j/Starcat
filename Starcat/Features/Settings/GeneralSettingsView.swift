@@ -15,6 +15,7 @@ struct GeneralSettingsView: View {
     @Environment(AppDependencies.self) private var dependencies
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var localeStore = LocaleStore.shared
+    @State private var isHistoryCategoriesExpanded = false
     @State private var isAdvancedExpanded = false
     /// 捕获打开确认时的账号；切换账号后不允许将旧确认应用到新账号。
     @State private var listPreferencesResetLogin: String?
@@ -32,6 +33,7 @@ struct GeneralSettingsView: View {
             // 感兴趣语言是长期候选池，保持在 macOS 集成之后，不与显示语言混排。
             InterestedLanguagesSettingsSection(languages: $settings.interestedLanguages)
             ExploreCatalogSettingsSection()
+            historyScopeSection
 
             if DistributionChannel.current.isDirect {
                 directUpdateSection
@@ -229,6 +231,120 @@ struct GeneralSettingsView: View {
             }
         } header: {
             SettingsSectionHeader("settings.general.macOSIntegration", systemImage: "macwindow.on.rectangle")
+        }
+    }
+
+    /// 分类历史范围是本机偏好；只勾选受影响栏目，来源、语言和日期子项继承父栏目。
+    private var historyScopeSection: some View {
+        @Bindable var settings = settings
+
+        return Section {
+            centeredPreferenceRow(
+                "settings.general.historyScope.range",
+                description: "settings.general.historyScope.description"
+            ) {
+                Picker("settings.general.historyScope.range", selection: $settings.exploreHistoryPreference.dateRange) {
+                    Text("settings.general.historyScope.unlimited").tag(ExploreHistoryDateRange.unlimited)
+                    Text("settings.general.historyScope.pastYear").tag(ExploreHistoryDateRange.pastYear)
+                    Text("settings.general.historyScope.currentYear").tag(ExploreHistoryDateRange.currentYear)
+                }
+                .pickerStyle(.menu)
+            }
+
+            // 时间控件独立于折叠树；收起只隐藏胶囊，不写回偏好。
+            DisclosureGroup(isExpanded: $isHistoryCategoriesExpanded) {
+                TagChipFlowLayout(spacing: 8, constrainsItemWidth: true) {
+                    ForEach(ExploreHistoryCategory.allCases) { category in
+                        historyCategoryChip(category)
+                    }
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("settings.general.historyScope.categories")
+                    let selected = ExploreHistoryCategory.allCases.filter { settings.exploreHistoryPreference.categories.contains($0) }
+                    if !selected.isEmpty {
+                        TagChipFlowLayout(spacing: 6, constrainsItemWidth: true) {
+                            ForEach(selected) { historyCategoryLabel($0).font(.caption) }
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .disclosureGroupStyle(SettingsDisclosureGroupStyle(
+                accessibilityLabel: Text("settings.general.historyScope.categories"),
+                accessibilityHint: Text(verbatim: selectedHistoryCategoriesDescription)
+            ))
+        } header: {
+            SettingsSectionHeader("settings.general.historyScope.title", systemImage: "clock.arrow.circlepath")
+        }
+    }
+
+    private var selectedHistoryCategoriesDescription: String {
+        let titles = ExploreHistoryCategory.allCases.filter { settings.exploreHistoryPreference.categories.contains($0) }
+            .map { $0 == .linuxDo ? "Linux.do" : String.l10n(historyCategoryTitle($0)) }
+        return titles.joined(separator: ", ")
+    }
+
+    /// 和语言候选共用填色；另用 VoiceOver trait 表达当前选中状态。
+    private func historyCategoryChip(_ category: ExploreHistoryCategory) -> some View {
+        let selected = settings.exploreHistoryPreference.categories.contains(category)
+        return Button {
+            settings.exploreHistoryPreference.categories.formSymmetricDifference([category])
+        } label: {
+            historyCategoryLabel(category, isSelectedChip: selected)
+                .font(.callout)
+                .settingsSelectionCapsule(isSelected: selected)
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func historyCategoryTitle(_ category: ExploreHistoryCategory) -> String {
+        switch category {
+        case .recommendations: "recommendations.daily.navigationTitle.short"
+        case .weekly: "explore.mode.weekly"
+        case .linuxDo: "Linux.do"
+        case .xProjects: "explore.mode.xProjects"
+        case .allStars: "settings.general.historyScope.starredAllRepos"
+        case .awesome: "explore.mode.awesome"
+        case .dailyRadar: "dailyRadar.title"
+        }
+    }
+
+    private func historyCategoryLabel(_ category: ExploreHistoryCategory, isSelectedChip: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            Group {
+                switch category {
+                case .recommendations:
+                    BusinessIcon(.recommendations, pointSize: 14)
+                        .foregroundStyle(ExploreMode.recommendations.sidebarIconColor)
+                        // 蓝色栏目标识保留原色，用小白底与蓝色选中胶囊区分。
+                        .background {
+                            if isSelectedChip {
+                                RoundedRectangle(cornerRadius: 3).fill(.white).padding(-1)
+                            }
+                        }
+                case .weekly:
+                    BusinessIcon(.weekly, pointSize: 14).foregroundStyle(ExploreMode.weekly.sidebarIconColor)
+                case .linuxDo:
+                    Image("LinuxDoOfficialLogo").resizable().frame(width: 14, height: 14)
+                case .xProjects:
+                    XProjectsMark(pointSize: 14).foregroundStyle(ExploreMode.xProjects.sidebarIconColor)
+                case .allStars:
+                    Image(systemName: "star.fill").font(.system(size: 14)).foregroundStyle(.yellow)
+                case .awesome:
+                    BusinessIcon(ExploreMode.awesome.businessIcon, pointSize: 14).foregroundStyle(ExploreMode.awesome.sidebarIconColor)
+                case .dailyRadar:
+                    BusinessIcon(.dailyRadar, pointSize: 14).foregroundStyle(.indigo)
+                }
+            }
+            .accessibilityHidden(true)
+            if category == .linuxDo {
+                Text(verbatim: "Linux.do")
+            } else {
+                Text(LocalizedStringKey(historyCategoryTitle(category)))
+            }
         }
     }
 

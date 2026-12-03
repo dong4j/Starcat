@@ -28,9 +28,9 @@ actor LinuxDoRepository {
 
     func providerIdentity() async -> String { await api.linuxDoProviderIdentity() }
 
-    func catalogSummary(providerID: String) throws -> LinuxDoCatalogSummary? {
+    func catalogSummary(providerID: String, historyWindow: ExploreHistoryWindow? = nil) throws -> LinuxDoCatalogSummary? {
         _ = try cached(.catalog, providerID: providerID)
-        return try database().catalogSummary(providerID: providerID)
+        return try database().catalogSummary(providerID: providerID, historyWindow: historyWindow)
     }
 
     func page(

@@ -6,6 +6,7 @@ import SwiftUI
 
 struct XProjectsView: View {
     let model: XProjectsListModel
+    var historyWindow: ExploreHistoryWindow?
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSettings.self) private var settings
     @Environment(AuthSession.self) private var authSession
@@ -28,7 +29,9 @@ struct XProjectsView: View {
     }
     private var hasFilters: Bool { model.query.hasFilters }
     private var request: XProjectsListRequest? {
-        store.summary.map { XProjectsListRequest(key: $0.metadata.key, query: model.query) }
+        var query = model.query
+        query.historyWindow = historyWindow
+        return store.summary.map { XProjectsListRequest(key: $0.metadata.key, query: query) }
     }
     private var showsCurrentQuery: Bool {
         if let request, let displayed = model.request {

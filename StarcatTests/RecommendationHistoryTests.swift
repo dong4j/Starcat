@@ -195,12 +195,12 @@ struct RecommendationHistoryTests {
     }
 
     @Test("日期与搜索反馈组合，切日期重置分页并清除不可见选择")
-    func dateSelectionAndPagination() {
+    func dateSelectionAndPagination() async {
         let model = RecommendationHistoryListModel()
         model.activate(scope: "42|1")
         let entries = (1...120).map { entry(Int64($0), day: "2026-11-15") }
             + [entry(121, day: "2026-11-14"), entry(122, day: nil)]
-        model.rebuild(entries: entries, starredIDs: [121])
+        await model.rebuild(entries: entries, starredIDs: [121])
         model.loadMore()
         #expect(model.rows.count == 40)
         let identity = model.paginationIdentity
@@ -208,7 +208,7 @@ struct RecommendationHistoryTests {
         model.dateScope = .day("2026-11-14")
         model.filter = .starred
         model.search = "repo121"
-        model.rebuild(entries: entries, starredIDs: [121])
+        await model.rebuild(entries: entries, starredIDs: [121])
         #expect(model.rows.map(\.id) == [121])
         #expect(model.selectedID == nil)
         #expect(model.visibleLimit == 20)
@@ -216,7 +216,7 @@ struct RecommendationHistoryTests {
         model.dateScope = .unknown
         model.filter = .all
         model.search = ""
-        model.rebuild(entries: entries, starredIDs: [])
+        await model.rebuild(entries: entries, starredIDs: [])
         #expect(model.rows.map(\.id) == [122])
         model.activate(scope: "99|2")
         #expect(model.dateScope == .all)

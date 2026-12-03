@@ -18,6 +18,8 @@ struct ExploreView: View {
     /// 由 Repo List 窗口会话持有，跨 Manage / Explore / Activity 切换不销毁。
     let discoveryViewModel: ExploreDiscoveryViewModel
     let linuxDoListModel: LinuxDoListModel
+    var linuxDoHistoryWindow: ExploreHistoryWindow?
+    var xProjectsHistoryWindow: ExploreHistoryWindow?
     let xProjectsListModel: XProjectsListModel
     let recommendationHistoryModel: RecommendationHistoryListModel
     let onShowDailyRecommendations: () -> Void
@@ -49,13 +51,16 @@ struct ExploreView: View {
             // ViewModel 继续由 ExploreView 的 @State 持有，因此切换分类不会丢缓存。
             switch selectedMode {
             case .recommendations:
-                RecommendationHistoryListView(model: recommendationHistoryModel, onShowDailyRecommendations: onShowDailyRecommendations, onCountChange: onRepoCountChange)
+                RecommendationHistoryListView(
+                    model: recommendationHistoryModel,
+                    onShowDailyRecommendations: onShowDailyRecommendations
+                )
             case .trending:
                 trendingContent
             case .weekly:
                 weeklyContent
             case .xProjects:
-                XProjectsView(model: xProjectsListModel)
+                XProjectsView(model: xProjectsListModel, historyWindow: xProjectsHistoryWindow)
             case .awesome:
                 awesomeContent
             case .discover, .popular, .newReleases:
@@ -65,7 +70,8 @@ struct ExploreView: View {
                         model: linuxDoListModel,
                         selectedRepoID: $selectedDiscoveryRepoID,
                         selectedRepo: $selectedDiscoveryRepo,
-                        onRepoCountChange: onLinuxDoRepoCountChange
+                        onRepoCountChange: onLinuxDoRepoCountChange,
+                        historyWindow: linuxDoHistoryWindow
                     )
                 } else {
                     discoveryContent

@@ -32,6 +32,7 @@ final class DailyRadarWorkspaceViewModel {
     var category: String?
     private(set) var edition: String?
     var selectedEdition: String?
+    private(set) var historyBounds: DailyRadarHistoryBounds?
     private(set) var contentLanguage = "en"
     var scope = ""
     @ObservationIgnored private var generation: UInt64 = 0
@@ -45,7 +46,13 @@ final class DailyRadarWorkspaceViewModel {
     private var eventsCatalog: DailyRadarCatalog?
 
     var categoryPeriod: String { availableCategories.first(where: { $0.id == category })?.period ?? "daily" }
-    var identity: String { "\(scope)|\(category ?? "")|\(selectedEdition ?? "latest")|\(contentLanguage)" }
+    var identity: String { "\(scope)|\(category ?? "")|\(effectiveSelectedEdition ?? "latest")|\(contentLanguage)|\(historyIdentity)" }
+    var historyIdentity: String { historyBounds.map { "\($0.from)|\($0.to)" } ?? "" }
+
+    private var effectiveSelectedEdition: String? {
+        guard let selectedEdition else { return nil }
+        return historyBounds?.contains(selectedEdition) == false ? nil : selectedEdition
+    }
     var featured: DailyRadarReport? { items.first(where: { $0.id == featuredID }) ?? items.first }
     /// 当前筛选期次必须严格按日期判断。选择历史日期时接口返回的首页可能就是
     /// 该日期前最近一期；不能用 `!=` 判断“往期”，否则会把同一期前的内容误当作当前期。
@@ -76,11 +83,21 @@ final class DailyRadarWorkspaceViewModel {
     }
     /// 侧栏使用独立目录快照，进入文章前即可从缓存和服务恢复计数
     var categoryCounts: [String: Int] {
-        let weekly = (weeklyCatalog?.categoryCounts ?? [:]).filter { $0.key != "ai-weekly-events" }
-        let events = (eventsCatalog?.categoryCounts ?? [:]).filter { $0.key == "ai-weekly-events" }
-        return weekly.merging(events) { _, latest in latest }
+        let weekly = weeklyCatalog?.confirmsCounts(for: historyBounds) == true ? weeklyCatalog?.categoryCounts ?? [:] : [:]
+        let events = eventsCatalog?.confirmsCounts(for: historyBounds) == true ? eventsCatalog?.categoryCounts ?? [:] : [:]
+        return weekly.filter { $0.key != "ai-weekly-events" }
+            .merging(events.filter { $0.key == "ai-weekly-events" }) { _, latest in latest }
     }
+    func categoryCount(_ id: String) -> Int? {
+        guard historyBounds != nil else { return categoryCounts[id] }
+        let source = id == "ai-weekly-events" ? eventsCatalog : weeklyCatalog
+        guard source?.confirmsCounts(for: historyBounds) == true else { return nil }
+        return source?.categoryCounts?[id] ?? 0
+    }
+
     var totalCount: Int? {
+        if historyBounds != nil,
+           (weeklyCatalog?.confirmsCounts(for: historyBounds) != true || eventsCatalog?.confirmsCounts(for: historyBounds) != true) { return nil }
         guard let total = weeklyCatalog?.totalCount else { return nil }
         return total - (weeklyCatalog?.categoryCounts?["ai-weekly-events"] ?? 0)
             + (eventsCatalog?.categoryCounts?["ai-weekly-events"] ?? 0)
@@ -91,21 +108,47 @@ final class DailyRadarWorkspaceViewModel {
     /// 日期切换会先更新 selectedEdition、再由身份驱动异步 reload，因此这里必须
     /// 优先使用用户刚选择的日期，否则连续点击会按旧 edition 计算出错误目标。
     var previousEdition: String? {
-        guard let currentEdition = selectedEdition ?? edition else { return nil }
+        guard let currentEdition = effectiveSelectedEdition ?? edition else { return nil }
         return dates.first(where: { $0.date < currentEdition })?.date
     }
     var nextEdition: String? {
-        guard let currentEdition = selectedEdition ?? edition else { return nil }
+        guard let currentEdition = effectiveSelectedEdition ?? edition else { return nil }
         return dates.last(where: { $0.date > currentEdition })?.date
     }
     var availableDates: Set<String> { Set(dates.map(\.date)) }
     private var query: DailyRadarQuery {
-        .init(category: category, period: categoryPeriod, language: contentLanguage, fallback: false, dateTo: selectedEdition)
+        .init(category: category, period: categoryPeriod, language: contentLanguage, fallback: false, dateTo: effectiveSelectedEdition, historyBounds: historyBounds)
+    }
+
+    /// A settings change invalidates every browse result and cursor without rewriting a pinned article.
+    private func applyHistoryBounds(_ bounds: DailyRadarHistoryBounds?) {
+        guard historyBounds != bounds else { return }
+        generation &+= 1
+        catalogGeneration &+= 1
+        weeklyTopicGeneration &+= 1
+        historyBounds = bounds
+        selectedEdition = effectiveSelectedEdition
+        catalog = nil
+        weeklyCatalog = nil
+        eventsCatalog = nil
+        dates = []
+        items = []
+        edition = nil
+        featuredID = nil
+        nextCursor = nil
+        total = 0
+        failed = false
+        isLoading = false
+        isLoadingMore = false
+        weeklyTopicReports = []
+        weeklyTopicIsLoading = false
+        publishedIdentity = nil
     }
 
     /// 账户/服务身份不同先清理可观察状态，避免新请求开始前露出上一会话内容。
-    func configure(repository: DailyRadarRepository, scope: String, locale: Locale) {
+    func configure(repository: DailyRadarRepository, scope: String, locale: Locale, historyBounds: DailyRadarHistoryBounds? = nil) {
         self.repository = repository
+        applyHistoryBounds(historyBounds)
         // 简体、繁体及港台地区的中文界面统一读取已发布的中文报告，
         // zh-Hans 是内容版本标识，不要求再生成一份繁体文件或回退英语。
         let requestedLanguage = locale.language.languageCode?.identifier == "zh" ? "zh-Hans" : "en"
@@ -143,7 +186,7 @@ final class DailyRadarWorkspaceViewModel {
         let token = weeklyTopicGeneration
         let expectedScope = scope
         let language = contentLanguage
-        var request = DailyRadarQuery(category: "ai-weekly-events", period: "weekly", language: language, limit: Self.weeklyTopicLimit)
+        var request = DailyRadarQuery(category: "ai-weekly-events", period: "weekly", language: language, limit: Self.weeklyTopicLimit, historyBounds: historyBounds)
         let catalogPath = "\(Self.root)/catalog"
         let reportsPath = "\(Self.root)/reports"
         weeklyTopicIsLoading = true
@@ -202,7 +245,7 @@ final class DailyRadarWorkspaceViewModel {
         await withTaskGroup(of: Void.self) { group in
             let categories: [String?] = [nil, "ai-weekly-events"]
             for category in categories {
-                let query = DailyRadarQuery(category: category, language: language)
+                let query = DailyRadarQuery(category: category, language: language, historyBounds: historyBounds)
                 group.addTask {
                     await self.reloadSidebarCatalog(repository: repository, query: query, token: token, force: force)
                 }
@@ -283,12 +326,11 @@ final class DailyRadarWorkspaceViewModel {
                 guard generation == token, identity == expectedIdentity else { return }
                 catalog = cached.value
                 // 首次升级尚无完整快照时仍可恢复既有接口缓存；先恢复目录再计算周期
-                var base = query
+                var base = requestWithCurrentPeriod(snapshotQuery, catalog: cached.value).datesQuery
                 base.catalogRevision = cached.value.catalogRevision
-                base.dateTo = nil
                 if let cachedDates = await repository.cached(DailyRadarDates.self, path: "\(Self.root)/dates", parameters: base.parameters),
                    generation == token, identity == expectedIdentity {
-                    base.dateTo = selectedEdition ?? cachedDates.value.latestAvailableDate
+                    base.dateTo = snapshotQuery.dateTo ?? cachedDates.value.latestAvailableDate
                     if
                    let page = await repository.cached(DailyRadarPage.self, path: "\(Self.root)/reports", parameters: base.parameters),
                    cachedDates.value.catalogRevision == page.value.catalogRevision,
@@ -310,12 +352,12 @@ final class DailyRadarWorkspaceViewModel {
         for attempt in 0...1 {
             do {
                 let loadedCatalog = try await repository.fetch(DailyRadarCatalog.self, path: "\(Self.root)/catalog", parameters: catalogParameters, force: force || attempt > 0)
-                var request = requestWithCurrentPeriod(query, catalog: loadedCatalog.value)
+                guard generation == token, identity == expectedIdentity, !Task.isCancelled else { return }
+                var request = requestWithCurrentPeriod(snapshotQuery, catalog: loadedCatalog.value).datesQuery
                 request.catalogRevision = loadedCatalog.value.catalogRevision
-                request.dateTo = nil
                 let loadedDates = try await repository.fetch(DailyRadarDates.self, path: "\(Self.root)/dates", parameters: request.parameters, force: force || attempt > 0)
                 // 每个主题使用自己的最近出刊日，不拿全站最新日期制造周报空态。
-                request.dateTo = selectedEdition ?? loadedDates.value.latestAvailableDate
+                request.dateTo = snapshotQuery.dateTo ?? loadedDates.value.latestAvailableDate
                 let page = try await repository.fetch(DailyRadarPage.self, path: "\(Self.root)/reports", parameters: request.parameters, force: force || attempt > 0)
                 guard generation == token, identity == expectedIdentity else { return }
                 guard loadedCatalog.value.catalogRevision == page.value.catalogRevision,
@@ -329,7 +371,7 @@ final class DailyRadarWorkspaceViewModel {
             } catch {
                 diagnostic.event(phase: "fetchFailed", fields: ["attempt": .integer(attempt + 1)])
                 diagnosticOutcome = DiagnosticFailure.isCancellation(error) ? .cancelled : .failed
-                guard generation == token else { return }
+                guard generation == token, identity == expectedIdentity, !Task.isCancelled else { return }
                 if (error as? DailyRadarError)?.catalogChanged == true, attempt == 0 { continue }
                 let outputAvailable = publishedIdentity == expectedIdentity
                 UserFacingError.map(error, operation: "dailyRadar.reload", service: "DailyRadar",
@@ -351,7 +393,7 @@ final class DailyRadarWorkspaceViewModel {
 
     /// 翻页绑定已发布目录版本；目录变化仅替换新首屏，不把旧游标接到新集合。
     func loadMore() async {
-        guard let repository, let nextCursor, !isLoading, !isLoadingMore, !failed else { return }
+        guard let repository, let nextCursor, publishedIdentity == identity, !isLoading, !isLoadingMore, !failed else { return }
         let token = generation
         let expectedIdentity = identity
         var request = query
@@ -390,13 +432,13 @@ final class DailyRadarWorkspaceViewModel {
     func selectEarlierEdition() {
         // 直接从当前选择计算目标，避免在同一个调用里依赖可观察计算属性，
         // 保证用户在异步 reload 完成前连续点击也始终只前进一期。
-        let currentEdition = selectedEdition ?? edition
+        let currentEdition = effectiveSelectedEdition ?? edition
         guard let target = dates.first(where: { $0.date < (currentEdition ?? "") })?.date else { return }
         selectedEdition = target
     }
 
     func selectLaterEdition() {
-        let currentEdition = selectedEdition ?? edition
+        let currentEdition = effectiveSelectedEdition ?? edition
         guard let target = dates.last(where: { $0.date > (currentEdition ?? "") })?.date else { return }
         selectedEdition = target
     }

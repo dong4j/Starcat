@@ -55,7 +55,7 @@ struct ExploreHistoryScopeTests {
         #expect(ExploreHistoryScope.preference(old, for: .allStars) == nil)
         let updated = ExploreHistoryPreference(categories: [.linuxDo, .xProjects, .allStars], dateRange: .currentYear)
         #expect(try decoder.decode(ExploreHistoryPreference.self, from: JSONEncoder().encode(updated)) == updated)
-        #expect(Set(ExploreHistoryCategory.allCases.map(\.rawValue)) == ["weekly", "recommendations", "linuxDo", "xProjects", "allStars"])
+        #expect(Set(ExploreHistoryCategory.allCases.map(\.rawValue)) == ["weekly", "recommendations", "linuxDo", "xProjects", "allStars", "awesome", "dailyRadar"])
         #expect(ExploreHistoryPreference().dateRange == .unlimited)
         #expect(ExploreHistoryPreference().categories.isEmpty)
     }

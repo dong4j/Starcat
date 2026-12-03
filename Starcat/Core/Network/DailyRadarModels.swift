@@ -8,6 +8,26 @@
 
 import Foundation
 
+/// Edition dates are inclusive day keys, unlike the half-open timestamps used by repositories.
+struct DailyRadarHistoryBounds: Hashable, Sendable {
+    let from: String
+    let to: String
+
+    init(window: ExploreHistoryWindow, timeZone: TimeZone = .current) {
+        // API dates are zero-padded; recommendation storage uses unpadded internal day keys.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        func apiDay(_ date: Date) -> String {
+            let parts = calendar.dateComponents([.year, .month, .day], from: date)
+            return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        }
+        from = apiDay(window.start)
+        to = apiDay(window.end.addingTimeInterval(-1))
+    }
+
+    func contains(_ date: String) -> Bool { date >= from && date <= to }
+}
+
 /// 内容语言不等同于界面语言；来源只发布中英文时明确保留真实语言。
 struct DailyRadarQuery: Hashable, Sendable {
     var category: String?
@@ -19,6 +39,14 @@ struct DailyRadarQuery: Hashable, Sendable {
     var catalogRevision: String?
     var cursor: String?
     var limit = 20
+    var historyBounds: DailyRadarHistoryBounds?
+
+    /// The date picker lists the full settings window; only reports use the picked day as a tighter bound.
+    var datesQuery: Self {
+        var result = self
+        result.dateTo = historyBounds?.to
+        return result
+    }
 
     /// 仅独立编辑栏目需要服务身份；其他分类继续共享 Weekly 的完整目录
     var catalogParameters: [URLQueryItem] {
@@ -27,6 +55,10 @@ struct DailyRadarQuery: Hashable, Sendable {
             URLQueryItem(name: "fallback", value: fallback ? "true" : "false")
         ]
         if category == "ai-weekly-events" { values.append(.init(name: "category", value: category)) }
+        if let historyBounds {
+            values.append(.init(name: "date_from", value: historyBounds.from))
+            values.append(.init(name: "date_to", value: historyBounds.to))
+        }
         return values
     }
 
@@ -38,7 +70,7 @@ struct DailyRadarQuery: Hashable, Sendable {
             URLQueryItem(name: "limit", value: String(limit))
         ]
         for (name, value) in [
-            ("category", category), ("date_from", dateFrom), ("date_to", dateTo),
+            ("category", category), ("date_from", dateFrom ?? historyBounds?.from), ("date_to", dateTo ?? historyBounds?.to),
             ("catalog_revision", catalogRevision), ("cursor", cursor)
         ] {
             if let value { values.append(.init(name: name, value: value)) }
@@ -62,10 +94,19 @@ struct DailyRadarCatalog: Decodable, Sendable {
     /// 按请求语言去重后的各分类报告总数（覆盖全部期次，不按 period 过滤）。
     let categoryCounts: [String: Int]?
     let totalCount: Int?
+    let dateFrom: String?
+    let dateTo: String?
+
+    /// Older servers still filter dates/reports but their unscoped catalog counts are not usable.
+    func confirmsCounts(for bounds: DailyRadarHistoryBounds?) -> Bool {
+        guard let bounds else { return true }
+        return dateFrom == bounds.from && dateTo == bounds.to && categoryCounts != nil && totalCount != nil
+    }
     enum CodingKeys: String, CodingKey {
         case catalogRevision = "catalog_revision", categories
         case availableLanguages = "available_languages", latestAvailableDate = "latest_available_date"
         case categoryCounts = "category_counts", totalCount = "total_count"
+        case dateFrom = "date_from", dateTo = "date_to"
     }
 }
 

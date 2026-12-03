@@ -215,6 +215,50 @@ struct AwesomeRepositoryTests {
         #expect(first.repositories.first?.evidence.map(\.source.id) == ["one", "two"])
     }
 
+    @Test("Awesome 限定按项目更新时间过滤，再做跨来源去重和分页")
+    func historyWindowUsesUpdatedAtBeforePagination() async throws {
+        let api = FakeAwesomeAPI()
+        await api.setCatalog([Self.source(id: "one", order: 1), Self.source(id: "two", order: 2)], etag: "scope")
+        await api.setEntries(sourceID: "one", entries: [
+            Self.entry(repoID: 1, title: "Outside", order: 1, sectionPath: ["Old"], updatedAt: "2025-03-14T23:59:59Z"),
+            Self.entry(repoID: 2, title: "Start", order: 2, updatedAt: "2025-03-15T00:00:00Z"),
+            Self.entry(repoID: 3, title: "Current", order: 3, updatedAt: "2026-01-01T00:00:00Z"),
+            Self.entry(repoID: 4, title: "Unknown", order: 4, updatedAt: ""),
+            Self.entry(repoID: 5, title: "Tomorrow", order: 5, updatedAt: "2026-03-16T00:00:00Z")
+        ])
+        await api.setEntries(sourceID: "two", entries: [Self.entry(repoID: 2, title: "Duplicate", updatedAt: "2025-03-15T00:00:00Z")])
+        let repo = AwesomeRepository(api: api, database: try InMemoryDatabaseManager())
+        _ = try await repo.refreshCatalog()
+        try await repo.completeSourceSetup(enabledSourceIDs: ["one", "two"])
+        #expect(await repo.refreshEnabledEntries().isEmpty)
+
+        let now = try #require(ISO8601DateFormatter.githubDate(from: "2026-03-15T12:00:00Z"))
+        let utc = try #require(TimeZone(secondsFromGMT: 0))
+        let rolling = try #require(ExploreHistoryWindow(range: .pastYear, now: now, timeZone: utc))
+        let year = try #require(ExploreHistoryWindow(range: .currentYear, now: now, timeZone: utc))
+        let first = await repo.repositoryPage(sourceID: nil, limit: 1, offset: 0, historyWindow: rolling)
+        let next = await repo.repositoryPage(sourceID: nil, limit: 1, offset: 1, historyWindow: rolling)
+        #expect(first.repositories.map(\.id) == [2])
+        #expect(first.repositories.first?.evidence.count == 2)
+        #expect(first.totalCount == 2 && first.hasMore)
+        #expect(next.repositories.map(\.id) == [3])
+        #expect(!next.hasMore)
+        #expect(await repo.historyCounts(rolling)?.total == 2)
+        #expect(await repo.historyCounts(rolling)?.bySource == ["one": 2, "two": 1])
+        #expect(await repo.repositorySections(sourceID: "one", historyWindow: rolling) == ["Tools"])
+        #expect(await repo.repositories(sourceID: nil, historyWindow: year).map(\.id) == [3])
+        #expect(await repo.repositoryPage(sourceID: nil, limit: 20, offset: 0).totalCount == 5)
+
+        let custom = Self.customSource()
+        // A custom source uses GitHub project DTO metadata too, never the source sync time.
+        try await repo.saveCustomSource(custom, entries: [
+            Self.entry(repoID: 6, title: "Custom project", updatedAt: "2026-01-01T00:00:00Z"),
+            Self.entry(repoID: 7, title: "Invalid date", updatedAt: "not-a-date")
+        ])
+        #expect(await repo.repositoryPage(sourceID: custom.id, limit: 20, offset: 0, historyWindow: year).repositories.map(\.id) == [6])
+        #expect(await repo.historyCounts(year)?.bySource[custom.id] == 1)
+    }
+
     @Test("章节目录使用轻量查询返回完整顺序")
     func repositorySectionsDoNotDependOnLoadedPage() async throws {
         let api = FakeAwesomeAPI()
@@ -527,7 +571,8 @@ struct AwesomeRepositoryTests {
         repoID: Int64,
         title: String,
         order: Int = 1,
-        sectionPath: [String] = ["Tools"]
+        sectionPath: [String] = ["Tools"],
+        updatedAt: String = "2026-08-23T12:34:56Z"
     ) -> AwesomeEntryDTO {
         AwesomeEntryDTO(
             ghRepoID: repoID,
@@ -549,7 +594,7 @@ struct AwesomeRepositoryTests {
             isArchived: false,
             isFork: false,
             pushedAt: "2026-08-23T11:00:00Z",
-            updatedAt: "2026-08-23T12:34:56Z",
+            updatedAt: updatedAt,
             createdAt: "2020-01-02T03:04:05Z",
             entryTitle: title,
             entryDescription: "Source description",

@@ -196,6 +196,7 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
     }
 
     private var exploreRepoCountSubtitle: String {
+        if selectedExploreMode == .awesome, awesomeStore.isPreparingHistoryRange { return "" }
         if selectedExploreMode == .xProjects {
             let catalog = xProjectsStore.summary?.metadata
             var expectedQuery = xProjectsListModel.query
@@ -315,7 +316,8 @@ private struct RepoListNavigationSubtitleModifier: ViewModifier {
         case .awesome:
             return (
                 metrics.trendingRepoCount,
-                awesomeStore.selectedSourceID == nil ? nil : awesomeStore.currentRepositoryCount
+                awesomeStore.historyWindow != nil ? awesomeStore.repositoryTotalCount :
+                    (awesomeStore.selectedSourceID == nil ? nil : awesomeStore.currentRepositoryCount)
             )
         }
     }

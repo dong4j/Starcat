@@ -307,6 +307,8 @@ struct GeneralSettingsView: View {
         case .linuxDo: "Linux.do"
         case .xProjects: "explore.mode.xProjects"
         case .allStars: "settings.general.historyScope.starredAllRepos"
+        case .awesome: "explore.mode.awesome"
+        case .dailyRadar: "dailyRadar.title"
         }
     }
 
@@ -331,6 +333,10 @@ struct GeneralSettingsView: View {
                     XProjectsMark(pointSize: 14).foregroundStyle(ExploreMode.xProjects.sidebarIconColor)
                 case .allStars:
                     Image(systemName: "star.fill").font(.system(size: 14)).foregroundStyle(.yellow)
+                case .awesome:
+                    BusinessIcon(ExploreMode.awesome.businessIcon, pointSize: 14).foregroundStyle(ExploreMode.awesome.sidebarIconColor)
+                case .dailyRadar:
+                    BusinessIcon(.dailyRadar, pointSize: 14).foregroundStyle(.indigo)
                 }
             }
             .accessibilityHidden(true)

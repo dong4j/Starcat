@@ -223,7 +223,8 @@ struct AwesomeEntryDTO: Codable, Hashable, Sendable {
             topics = try container.decode([String].self, forKey: .topics)
             isArchived = try container.decode(Bool.self, forKey: .isArchived)
             isFork = try container.decode(Bool.self, forKey: .isFork)
-            updatedAt = try container.decode(String.self, forKey: .updatedAt)
+            // Older snapshots may omit the repo timestamp; keep the item, with an unknown update date.
+            updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt) ?? ""
             createdAt = try container.decode(String.self, forKey: .createdAt)
         } else {
             owner = try container.decodeIfPresent(String.self, forKey: .owner) ?? ""

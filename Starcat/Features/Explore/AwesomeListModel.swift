@@ -25,6 +25,8 @@ struct AwesomeListQuery: Hashable, Sendable {
     var wikiAvailability: [Int64: Bool] = [:]
     var healthIDs: Set<Int64> = []
     var openSSFIDs: Set<Int64> = []
+    // History modifies the source set, so it must also reset the visible pagination window.
+    var historyWindow: ExploreHistoryWindow? = nil
 
     /// 保留用户条件，去掉可在同一个条件下后台更新的筛选证据。
     var presentation: Self {

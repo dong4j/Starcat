@@ -128,6 +128,14 @@ test-package-lock: ## 使用隔离目录验证锁文件恢复与版本漂移检�
 test-codebase-fetch: ## 不联网或修改真实资源，验证归档与二进制身份检查
 	@python3 -m unittest discover -s scripts/tests -p test_codebase_fetch.py
 
+.PHONY: test-vector-fixtures
+test-vector-fixtures: ## 用独立公开的 STARCAT_EMBEDDING_FIXTURE、STARCAT_RERANK_FIXTURE 验证合成索引
+	@bash scripts/test-granite-fixture.sh vector
+
+.PHONY: test-granite-fixture
+test-granite-fixture: ## 使用 STARCAT_GRANITE_FIXTURE 固定公开模型、隔离验证生成，不入册
+	@bash scripts/test-granite-fixture.sh
+
 .PHONY: test-codex-session
 test-codex-session: ## 用 STARCAT_CODEX_FIXTURE_PACKAGE 的已核验包验证只读会话；仅连本机夹具
 	@python3 -I scripts/tests/codex_session_smoke.py

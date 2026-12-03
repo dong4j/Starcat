@@ -1463,10 +1463,7 @@ struct InterestedLanguagesSettingsSection: View {
                             .font(.caption)
                             .lineLimit(1)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.secondary.opacity(0.1), in: Capsule())
-                    .foregroundStyle(.primary)
+                    .settingsSelectionSummaryCapsule()
                     .help(language)
                 }
 
@@ -3360,6 +3357,14 @@ private enum StorageResetAppLifecycle {
 }
 
 extension View {
+    /// 折叠概要共用紧凑的展示胶囊，不沿用展开后可点击胶囊的选中填色。
+    func settingsSelectionSummaryCapsule() -> some View {
+        padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color.secondary.opacity(0.1), in: Capsule())
+            .foregroundStyle(.primary)
+    }
+
     /// 设置页的多选胶囊共用选中态；图标可在调用处保留语言或业务原色。
     func settingsSelectionCapsule(isSelected: Bool) -> some View {
         padding(.horizontal, 10)

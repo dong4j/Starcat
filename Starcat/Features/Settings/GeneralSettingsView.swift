@@ -13,6 +13,7 @@ import SwiftUI
 struct GeneralSettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppDependencies.self) private var dependencies
+    @Environment(\.locale) private var locale
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var localeStore = LocaleStore.shared
     @State private var isHistoryCategoriesExpanded = false
@@ -261,13 +262,7 @@ struct GeneralSettingsView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("settings.general.historyScope.categories")
-                    let selected = ExploreHistoryCategory.allCases.filter { settings.exploreHistoryPreference.categories.contains($0) }
-                    if !selected.isEmpty {
-                        TagChipFlowLayout(spacing: 6, constrainsItemWidth: true) {
-                            ForEach(selected) { historyCategoryLabel($0).font(.caption) }
-                        }
-                        .foregroundStyle(.secondary)
-                    }
+                    selectedHistoryCategoriesSummary
                 }
             }
             .disclosureGroupStyle(SettingsDisclosureGroupStyle(
@@ -279,10 +274,40 @@ struct GeneralSettingsView: View {
         }
     }
 
+    private var selectedHistoryCategories: [ExploreHistoryCategory] {
+        ExploreHistoryCategory.allCases.filter { settings.exploreHistoryPreference.categories.contains($0) }
+    }
+
+    /// 与语言概要一样限制在单行；完整名称仍由折叠行的无障碍提示提供。
+    private var selectedHistoryCategoriesSummary: some View {
+        let selected = selectedHistoryCategories
+        return HStack(spacing: 6) {
+            if selected.isEmpty {
+                Text("settings.filters.interestedLanguages.noneSelected")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(verbatim: String(format: String.l10n("tagPicker.selectedCountFormat"), locale: locale, selected.count))
+                    .foregroundStyle(.secondary)
+                    .layoutPriority(1)
+
+                ForEach(Array(selected.prefix(3))) { category in
+                    historyCategoryLabel(category, compact: true)
+                        .settingsSelectionSummaryCapsule()
+                }
+
+                if selected.count > 3 {
+                    Text(verbatim: "+\((selected.count - 3).formatted(.number.locale(locale)))")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .font(.caption)
+        .lineLimit(1)
+    }
+
     private var selectedHistoryCategoriesDescription: String {
-        let titles = ExploreHistoryCategory.allCases.filter { settings.exploreHistoryPreference.categories.contains($0) }
-            .map { $0 == .linuxDo ? "Linux.do" : String.l10n(historyCategoryTitle($0)) }
-        return titles.joined(separator: ", ")
+        let titles = selectedHistoryCategories.map { $0 == .linuxDo ? "Linux.do" : String.l10n(historyCategoryTitle($0)) }
+        return titles.isEmpty ? String.l10n("settings.filters.interestedLanguages.noneSelected") : titles.joined(separator: ", ")
     }
 
     /// 和语言候选共用填色；另用 VoiceOver trait 表达当前选中状态。
@@ -312,12 +337,15 @@ struct GeneralSettingsView: View {
         }
     }
 
-    private func historyCategoryLabel(_ category: ExploreHistoryCategory, isSelectedChip: Bool = false) -> some View {
-        HStack(spacing: 6) {
+    private func historyCategoryLabel(
+        _ category: ExploreHistoryCategory, isSelectedChip: Bool = false, compact: Bool = false
+    ) -> some View {
+        let iconSize: CGFloat = compact ? 13 : 14
+        return HStack(spacing: compact ? 4 : 6) {
             Group {
                 switch category {
                 case .recommendations:
-                    BusinessIcon(.recommendations, pointSize: 14)
+                    BusinessIcon(.recommendations, pointSize: iconSize)
                         .foregroundStyle(ExploreMode.recommendations.sidebarIconColor)
                         // 蓝色栏目标识保留原色，用小白底与蓝色选中胶囊区分。
                         .background {
@@ -326,17 +354,17 @@ struct GeneralSettingsView: View {
                             }
                         }
                 case .weekly:
-                    BusinessIcon(.weekly, pointSize: 14).foregroundStyle(ExploreMode.weekly.sidebarIconColor)
+                    BusinessIcon(.weekly, pointSize: iconSize).foregroundStyle(ExploreMode.weekly.sidebarIconColor)
                 case .linuxDo:
-                    Image("LinuxDoOfficialLogo").resizable().frame(width: 14, height: 14)
+                    Image("LinuxDoOfficialLogo").resizable().frame(width: iconSize, height: iconSize)
                 case .xProjects:
-                    XProjectsMark(pointSize: 14).foregroundStyle(ExploreMode.xProjects.sidebarIconColor)
+                    XProjectsMark(pointSize: iconSize).foregroundStyle(ExploreMode.xProjects.sidebarIconColor)
                 case .allStars:
-                    Image(systemName: "star.fill").font(.system(size: 14)).foregroundStyle(.yellow)
+                    Image(systemName: "star.fill").font(.system(size: iconSize)).foregroundStyle(.yellow)
                 case .awesome:
-                    BusinessIcon(ExploreMode.awesome.businessIcon, pointSize: 14).foregroundStyle(ExploreMode.awesome.sidebarIconColor)
+                    BusinessIcon(ExploreMode.awesome.businessIcon, pointSize: iconSize).foregroundStyle(ExploreMode.awesome.sidebarIconColor)
                 case .dailyRadar:
-                    BusinessIcon(.dailyRadar, pointSize: 14).foregroundStyle(.indigo)
+                    BusinessIcon(.dailyRadar, pointSize: iconSize).foregroundStyle(.indigo)
                 }
             }
             .accessibilityHidden(true)

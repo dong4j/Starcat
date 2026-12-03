@@ -130,6 +130,8 @@ worktree 干净且无独有本地数据，以非强制方式删除后端专项 w
 
 | 分支 | 处理结论 | 清理依据 |
 |---|---|---|
+| `dong4j/v199-04-history-scope` | V199-04 首批范围由本地 `dev` 语义覆盖；符合清理条件。 | 分支头 `b0d023fa`；规划、周刊、每日推荐及公共设置由 `f38d472c` 语义覆盖。此前共享基线 `7700bd56` 仍由 `feature/1.9.9` 保留。旧 worktree 干净、无活跃执行者，96 个包缓存无修改，本机配置与主工作区一致。 |
+| `dong4j/v199-04-scope-latency-review` | V199-04 性能、扩展与已验收 UI 已进入本地 `dev`；本地分支和工作区暂留。 | 原分支头 `8c6d31c9`；`ab92f4cf` 包含已交付范围，保留 dev 原有分页规则。该工作区仍承载运行中的 Direct App 和当前执行者，且版本清单补丁尚未进入 `feature/1.9.9`；不终止应用、不强制删除。Awesome、每日热点待接口协调。 |
 | `dong4j/review-session-01a20e02` | 已合入本地 `dev`；保留分支及 Orca `gurnard` worktree。 | 2026-11-29 将 `18444f48` 的 X 提及收藏需求、技术方案与外部平台集成决策合入；主仓 `main` 和远端未改动。 |
 | `dong4j/gist-management` | 已合入本地 `dev`，已删除本地分支及 `/Users/dong4j/orca/workspaces/Starcat/gist-management` worktree。 | 2026-11-28，分支头 `d65b4d49` 经 `d450fa81` 合入。确认 Gist 独有提交为 0、worktree 干净后按授权清理。分支上 54 项定向测试通过，合并后代码与测试内容一致。 |
 | `codex/skill-workspace-redesign` | 已合入本地 `dev`，已删除本地分支及 `../Starcat-skill-workspace-redesign` worktree。 | 2026-11-27，改版提交 `987995e9` 随分支头 `9594605e` 合入本地 `dev`。清理前核实专项独有提交为 0，工作区干净。按 dong4j 授权退出专项 Debug，删除 worktree、本地分支及覆盖 91 个旧文件的备份 `622eed50`。上次定向测试的两处窗口最小尺寸断言仍待处理。 |

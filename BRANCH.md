@@ -130,12 +130,15 @@ worktree 干净且无独有本地数据，以非强制方式删除后端专项 w
 
 ## V199-04 每日热点配套工作区
 
-两个独立 Go 仓均在上表工作区的 `supports/` 下检出 `dong4j/v199-04-daily-radar-scope`，主检出仍在 `feature/1.9.9`，未写入或切换。Weekly 从 `dev@ec11487` 开始，本地提交 `1b786ca`；AI Events 从 `dev@8408dbe` 开始，本地提交 `017bd0e`。两路验证后保留本地工作区；部署需另行授权，并由聚合 `starcat-api` 同时固定两个版本。
+Weekly 专项从 `dev@ec11487` 开始，AI Events 专项从 `dev@8408dbe` 开始。2026-12-03 经 dong4j 授权，`1b786ca` 与 `017bd0e` 分别快进至两仓的 `feature/1.9.9`，本地与远端 SHA 一致。聚合 `feature/1.9.9@032ffc2` 固定两笔提交，Fly `starcat-api` v52 已通过线上只读验收。
+
+三个后端后续沿用各自的 `feature/1.9.9`。App 专项仍承载 `8504d17d`、`563ae80a` 等独有提交，继续等待界面验收。部署证据见[专项 Checklist](docs/2-产品/需求讨论/V199-04-分类历史浏览范围/03-任务Checklist.md#2026-12-03-每日热点后端部署与清理)。
 
 ## 近期已清理分支
 
 | 分支 | 处理结论 | 清理依据 |
 |---|---|---|
+| Weekly API、AI Events API 的 `dong4j/v199-04-daily-radar-scope` | 2026-12-03 删除两仓本地专项分支及 App 专项 `supports/` 下对应 worktree。 | Fly v52 线上验证通过，两个专项与各自 `feature/1.9.9` 同头，独有提交和目录差异为零，工作区干净且无文件占用；Weekly 仅有可再生 `coverage.out`。通过 `git worktree remove` 与 `git branch -d` 删除。 |
 | `prototype/annual-report-210` | 已归档到 `feature/1.9.9` 并删除远端分支。 | 2026-12-01，`b4deb4fe` 合入原始提交 `1bf93729`，保留 [年度报告 HTML 原型](docs/prototypes/Starcat-Wrapped.html)；[Issue #210 交接评论](https://github.com/starcat-app/Starcat/issues/210#issuecomment-7209816273) 已改用归档提交的永久链接。 |
 | `dong4j/review-session-01a20e02` | 已合入本地 `dev`；保留分支及 Orca `gurnard` worktree。 | 2026-11-29 将 `18444f48` 的 X 提及收藏需求、技术方案与外部平台集成决策合入；主仓 `main` 和远端未改动。 |
 | `dong4j/gist-management` | 已合入本地 `dev`，已删除本地分支及 `/Users/dong4j/orca/workspaces/Starcat/gist-management` worktree。 | 2026-11-28，分支头 `d65b4d49` 经 `d450fa81` 合入。确认 Gist 独有提交为 0、worktree 干净后按授权清理。分支上 54 项定向测试通过，合并后代码与测试内容一致。 |

@@ -104,3 +104,11 @@
 - **部署依赖**：`starcat-weekly-api@1b786ca`、`starcat-ai-events-api@017bd0e` 已通过 Go 1.26.11 的 `go build ./...`、`go vet ./...`、`make check`。需另行获准在 `starcat-api` 同时固定并部署两仓版本；未访问生产服务或线上数据。
 - **设置与公共能力**：沿用真实彩色图标、共享胶囊、时间常驻和折叠列表；复用已有 17 语种 key。未恢复中栏切换按钮。公共 `get_public_settings` 自动只读返回新稳定 ID，既有 `list_awesome_*`、报告详情和写入能力不变。
 - **客户端验证**：`8504d17d`；Swift 8 组定向、149 项通过，App Store 与 Direct build-only 和签名校验均通过；两路 Go 目录夹具另通过 `-race`。缺配套 `supports/starcat-cli/AGENTS.md`，跨仓契约静态脚本未完成，App 公共能力定向测试已通过。未启停应用，真实界面与聚合部署后的联调待验收。
+
+## 2026-12-03 每日热点后端部署与清理
+
+- Weekly `1b786ca` 与 AI Events `017bd0e` 分别快进到各自的 `feature/1.9.9`。聚合 `starcat-api` 在同名分支提交 `032ffc2`，`dependencies.json` 仅更新这两条完整 SHA。三仓均已推送并回读远端。
+- Go 1.26.11 下两路 `make check`、`go build ./...` 与范围夹具 `-race` 通过，AI Events 分支 CI 通过。聚合从锁定的 Git 对象导出，在同一上下文跑 `go vet`、全量 `go test -race` 和构建，再按镜像摘要部署 Fly `starcat-api` v52。
+- 运行镜像为 `sha256:4cbf0a8f24a6f7f2df0fdca98cd046e3e04de705833f7e35859ad20e7ef6345d`。已回读镜像清单、两路 `/api/v1/ping` 及八服务健康，沿用原实例和数据卷。回滚镜像为 v51 `sha256:5043ee9caea5bffebc15da5f523d5f596ce9247ba17dd889e6d61677ac4c0d8d`。
+- 同一目录修订下，中文无日期请求各为 2,247 / 48 份，与部署前一致；两路各取最新期次往前七天的闭区间，范围总量 54 / 2 份，与逐期次的日期、分类和报告分页逐一对上。空窗返回 0，过期 `catalog_revision` 返回 `409 CATALOG_CHANGED`。
+- 线上通过后清理两仓同名本地专项分支 `dong4j/v199-04-daily-radar-scope` 和对应 worktree。App 独有客户端提交仍由原专项分支承载，Awesome 与每日热点界面继续待验收。

@@ -65,21 +65,15 @@ struct WeeklyContentView: View {
     private let onRepoCountChange: (Int) -> Void
     @State private var isQuickSearchExpanded = false
     @State private var quickSearchDraft = ""
-    var isHistoryScopeTemporarilyUnrestricted = false
-    var onToggleHistoryScope: (() -> Void)?
 
     init(
         viewModel: WeeklyContentViewModel? = nil,
         selectedLanguage: Binding<String?>,
-        onRepoCountChange: @escaping (Int) -> Void = { _ in },
-        isHistoryScopeTemporarilyUnrestricted: Bool = false,
-        onToggleHistoryScope: (() -> Void)? = nil
+        onRepoCountChange: @escaping (Int) -> Void = { _ in }
     ) {
         _viewModel = State(initialValue: viewModel)
         _selectedLanguage = selectedLanguage
         self.onRepoCountChange = onRepoCountChange
-        self.isHistoryScopeTemporarilyUnrestricted = isHistoryScopeTemporarilyUnrestricted
-        self.onToggleHistoryScope = onToggleHistoryScope
     }
 
     // R-01 §3.1.4 Step 7.3：refreshAngle / reduceMotion 已无外层用途，统一由 SyncIconButton 内部处理。
@@ -282,15 +276,6 @@ struct WeeklyContentView: View {
             )
             .controlSize(.regular)
 
-            if ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .weekly) != nil {
-                Button(
-                    isHistoryScopeTemporarilyUnrestricted
-                        ? "recommendations.history.restoreScope"
-                        : "recommendations.history.viewEarlier"
-                ) {
-                    onToggleHistoryScope?()
-                }
-            }
 
             Spacer()
 
@@ -778,8 +763,7 @@ struct WeeklyContentView: View {
     }
 
     private var effectiveHistoryPreference: ExploreHistoryPreference? {
-        guard !isHistoryScopeTemporarilyUnrestricted,
-              let preference = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .weekly) else { return nil }
+        guard let preference = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .weekly) else { return nil }
         return ExploreHistoryPreference(categories: [.weekly], dateRange: preference.dateRange)
     }
 

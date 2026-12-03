@@ -15,7 +15,6 @@ struct LinuxDoView: View {
     @Binding var selectedRepo: DiscoveryRepoDTO?
     let onRepoCountChange: (Int) -> Void
     var historyWindow: ExploreHistoryWindow?
-    var onToggleHistoryScope: (() -> Void)?
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSettings.self) private var settings
     @Environment(AuthSession.self) private var authSession
@@ -74,11 +73,6 @@ struct LinuxDoView: View {
                 iconSource: { $0 == .recommended ? .business(.recentUpdate) : $0.iconSource }
             )
 
-            if ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .linuxDo) != nil {
-                Button(historyWindow == nil ? "recommendations.history.restoreScope" : "recommendations.history.viewEarlier") {
-                    onToggleHistoryScope?()
-                }
-            }
             Spacer()
                 .layoutPriority(AdaptiveToolbarStatusText.spacerPriority)
 

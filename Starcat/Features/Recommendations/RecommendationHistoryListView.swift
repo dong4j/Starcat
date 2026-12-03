@@ -11,11 +11,8 @@ import SwiftUI
 struct RecommendationHistoryListView: View {
     @Bindable var model: RecommendationHistoryListModel
     let onShowDailyRecommendations: () -> Void
-    var isHistoryScopeTemporarilyUnrestricted = false
-    var onToggleHistoryScope: (() -> Void)?
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AuthSession.self) private var authSession
-    @Environment(AppSettings.self) private var settings
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var quickSearchDraft = ""
     @State private var isQuickSearchExpanded = false
@@ -27,9 +24,6 @@ struct RecommendationHistoryListView: View {
         return id
     }
     private var scope: String { "\(accountID.map(String.init) ?? "anonymous")|\(dependencies.databaseScopeRevision)" }
-    private var isHistoryScopeActive: Bool {
-        ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .recommendations) != nil
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -75,15 +69,6 @@ struct RecommendationHistoryListView: View {
             }
             Button("recommendations.history.today", action: onShowDailyRecommendations)
                 .disabled(accountID == nil)
-            if isHistoryScopeActive {
-                Button(
-                    isHistoryScopeTemporarilyUnrestricted
-                        ? "recommendations.history.restoreScope"
-                        : "recommendations.history.viewEarlier"
-                ) {
-                    onToggleHistoryScope?()
-                }
-            }
         }
         .padding(.horizontal, ManageListFilterBarMetrics.horizontalPadding)
         .padding(.top, ManageListFilterBarMetrics.topPadding)

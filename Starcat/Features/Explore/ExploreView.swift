@@ -23,8 +23,6 @@ struct ExploreView: View {
     let xProjectsListModel: XProjectsListModel
     let recommendationHistoryModel: RecommendationHistoryListModel
     let onShowDailyRecommendations: () -> Void
-    var isHistoryScopeTemporarilyUnrestricted = false
-    var onToggleHistoryScope: (() -> Void)?
     @Binding var trendingViewModel: TrendingViewModel?
     @Binding var weeklyViewModel: WeeklyContentViewModel?
 
@@ -55,17 +53,14 @@ struct ExploreView: View {
             case .recommendations:
                 RecommendationHistoryListView(
                     model: recommendationHistoryModel,
-                    onShowDailyRecommendations: onShowDailyRecommendations,
-                    isHistoryScopeTemporarilyUnrestricted: isHistoryScopeTemporarilyUnrestricted,
-                    onToggleHistoryScope: onToggleHistoryScope
+                    onShowDailyRecommendations: onShowDailyRecommendations
                 )
             case .trending:
                 trendingContent
             case .weekly:
                 weeklyContent
             case .xProjects:
-                XProjectsView(model: xProjectsListModel, historyWindow: xProjectsHistoryWindow,
-                              onToggleHistoryScope: onToggleHistoryScope)
+                XProjectsView(model: xProjectsListModel, historyWindow: xProjectsHistoryWindow)
             case .awesome:
                 awesomeContent
             case .discover, .popular, .newReleases:
@@ -76,8 +71,7 @@ struct ExploreView: View {
                         selectedRepoID: $selectedDiscoveryRepoID,
                         selectedRepo: $selectedDiscoveryRepo,
                         onRepoCountChange: onLinuxDoRepoCountChange,
-                        historyWindow: linuxDoHistoryWindow,
-                        onToggleHistoryScope: onToggleHistoryScope
+                        historyWindow: linuxDoHistoryWindow
                     )
                 } else {
                     discoveryContent
@@ -139,9 +133,7 @@ struct ExploreView: View {
             WeeklyContentView(
                 viewModel: weeklyViewModel,
                 selectedLanguage: $selectedWeeklyLanguage,
-                onRepoCountChange: onRepoCountChange,
-                isHistoryScopeTemporarilyUnrestricted: isHistoryScopeTemporarilyUnrestricted,
-                onToggleHistoryScope: onToggleHistoryScope
+                onRepoCountChange: onRepoCountChange
             )
         } else {
             RepoSkeletonListView(rowCount: 10)

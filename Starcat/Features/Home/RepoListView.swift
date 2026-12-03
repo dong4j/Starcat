@@ -530,8 +530,6 @@ struct RepoListView: View {
     var starredHistoryWindow: ExploreHistoryWindow?
     var xProjectsHistoryWindow: ExploreHistoryWindow?
     var linuxDoHistoryWindow: ExploreHistoryWindow?
-    var isHistoryScopeTemporarilyUnrestricted = false
-    var onToggleHistoryScope: (() -> Void)?
     @Binding var selectedExploreMode: ExploreMode
     @Binding var selectedTrendingLanguage: TrendingLanguage
     /// 当前选中的 Trending repo ID（用于卡片高亮和 README 加载）。
@@ -1562,8 +1560,6 @@ struct RepoListView: View {
                     xProjectsListModel: xProjectsListModel,
                     recommendationHistoryModel: recommendationHistoryModel,
                     onShowDailyRecommendations: onShowDailyRecommendations,
-                    isHistoryScopeTemporarilyUnrestricted: isHistoryScopeTemporarilyUnrestricted,
-                    onToggleHistoryScope: onToggleHistoryScope,
                     trendingViewModel: $trendingViewModel,
                     weeklyViewModel: $weeklyViewModel,
                     selectedMode: $selectedExploreMode,
@@ -1842,12 +1838,6 @@ struct RepoListView: View {
                 Spacer()
                     .layoutPriority(AdaptiveToolbarStatusText.spacerPriority)
 
-                if viewModel.selection == .allStars,
-                   ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .allStars) != nil {
-                    Button(isHistoryScopeTemporarilyUnrestricted ? "recommendations.history.restoreScope" : "recommendations.history.viewEarlier") {
-                        onToggleHistoryScope?()
-                    }
-                }
                 if let text = manageSyncDescription {
                     AdaptiveToolbarStatusText(text: text)
                         .font(.caption)

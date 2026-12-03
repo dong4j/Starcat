@@ -179,31 +179,24 @@ struct HomeView: View {
     }
 
     private var recommendationHistoryPreference: ExploreHistoryPreference? {
-        if selectedExploreMode == .recommendations, isHistoryScopeTemporarilyUnrestricted { return nil }
         return ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .recommendations)
     }
 
     private var starredHistoryWindow: ExploreHistoryWindow? {
-        if selectedSidebarPage == .manage, viewModel.selection == .allStars, isHistoryScopeTemporarilyUnrestricted { return nil }
         let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .allStars)?.dateRange
         return ExploreHistoryWindow(range: range, now: historyReferenceDate)
     }
 
     private var xProjectsHistoryWindow: ExploreHistoryWindow? {
-        if isHistoryScopeTemporarilyUnrestricted, selectedExploreMode == .xProjects { return nil }
         let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .xProjects)?.dateRange
         return ExploreHistoryWindow(range: range, now: historyReferenceDate)
     }
 
     private var linuxDoHistoryWindow: ExploreHistoryWindow? {
-        if isHistoryScopeTemporarilyUnrestricted, selectedExploreMode == .discover,
-           dependencies.linuxDoStore.selectedSource == .linuxDo { return nil }
         let range = ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .linuxDo)?.dateRange
         return ExploreHistoryWindow(range: range, now: historyReferenceDate)
     }
 
-    /// 临时查看只作用于当前窗口的日期条件，离开探索分类或换账号后自动恢复。
-    @State private var isHistoryScopeTemporarilyUnrestricted = false
     /// 每日热点目录与分类状态由主窗口持有，左栏二级分类和右侧覆盖层共享同一数据源。
     @State private var dailyRadarModel = DailyRadarWorkspaceViewModel()
     /// 新功能圆点由主窗口持有一份，让顶部统计入口和 Explore 侧栏共享同一次“首次点击”记录。
@@ -864,9 +857,6 @@ struct HomeView: View {
         .task(id: starredHistoryWindow) {
             await viewModel.applyStarredHistoryWindow(starredHistoryWindow)
         }
-        .onChange(of: viewModel.selection) { _, selection in
-            if selectedSidebarPage == .manage, selection != .allStars { isHistoryScopeTemporarilyUnrestricted = false }
-        }
         .task(id: recommendationProjectionIdentity) {
             guard let identity = recommendationProjectionIdentity, !Task.isCancelled else { return }
             let store = dependencies.dailyRecommendationStore
@@ -1070,7 +1060,6 @@ struct HomeView: View {
         }
         // Manage ↔ Trending 切换时，记住各自的上次选择，切换回来时恢复
         .onChange(of: selectedSidebarPage) { oldPage, newPage in
-            isHistoryScopeTemporarilyUnrestricted = false
             commandRouter.activate(.list)
             handleSidebarPageChange(oldPage: oldPage, newPage: newPage)
         }
@@ -1159,14 +1148,12 @@ struct HomeView: View {
             commandRouter.activate(.list)
             persistListPreference(mode.rawValue, key: ListPreferenceKey.exploreMode)
             restoreExploreLanguagePreference(for: mode)
-            isHistoryScopeTemporarilyUnrestricted = false
         }
         .onChange(of: settings.exploreCatalogPreferences, initial: true) { _, _ in
             reconcileExploreCatalogPreferences()
             reconcileDailyRadarPreferences()
         }
         .onChange(of: dependencies.linuxDoStore.selectedSource) { _, _ in
-            isHistoryScopeTemporarilyUnrestricted = false
             reconcileExploreCatalogPreferences()
         }
         .onChange(of: selectedTrendingLanguage) { _, language in
@@ -1668,8 +1655,6 @@ struct HomeView: View {
             starredHistoryWindow: starredHistoryWindow,
             xProjectsHistoryWindow: xProjectsHistoryWindow,
             linuxDoHistoryWindow: linuxDoHistoryWindow,
-            isHistoryScopeTemporarilyUnrestricted: isHistoryScopeTemporarilyUnrestricted,
-            onToggleHistoryScope: { isHistoryScopeTemporarilyUnrestricted.toggle() },
             selectedExploreMode: $selectedExploreMode,
             selectedTrendingLanguage: $selectedTrendingLanguage,
             selectedTrendingRepoID: $selectedTrendingRepoID,
@@ -1821,7 +1806,6 @@ struct HomeView: View {
         recommendationHistoryModel.activate(
             scope: "\(dependencies.database.currentUserId.map(String.init) ?? "anonymous")|\(revision)"
         )
-        isHistoryScopeTemporarilyUnrestricted = false
         guard revision > 0 else { return }
         viewModel.invalidateRepoPinsForDatabaseChange()
         dependencies.awesomeStore.resetForAccountChange()

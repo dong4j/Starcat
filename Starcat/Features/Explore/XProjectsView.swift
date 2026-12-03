@@ -7,7 +7,6 @@ import SwiftUI
 struct XProjectsView: View {
     let model: XProjectsListModel
     var historyWindow: ExploreHistoryWindow?
-    var onToggleHistoryScope: (() -> Void)?
     @Environment(AppDependencies.self) private var dependencies
     @Environment(AppSettings.self) private var settings
     @Environment(AuthSession.self) private var authSession
@@ -109,11 +108,6 @@ struct XProjectsView: View {
                 .appLocaleEnvironment()
             }
             filterButton
-            if ExploreHistoryScope.preference(settings.exploreHistoryPreference, for: .xProjects) != nil {
-                Button(historyWindow == nil ? "recommendations.history.restoreScope" : "recommendations.history.viewEarlier") {
-                    onToggleHistoryScope?()
-                }
-            }
             Spacer().layoutPriority(AdaptiveToolbarStatusText.spacerPriority)
             if let stamp = dataTime {
                 AdaptiveToolbarStatusText(text: stamp).font(interfaceScale.font(.caption)).foregroundStyle(.secondary)

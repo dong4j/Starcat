@@ -1,11 +1,11 @@
 # V199-07 iCloud用户数据同步 · 任务Checklist
 
-> 代码基线 `feature/1.9.9@7700bd56`，规划提交 `59f132a3`。2026-12-01 dong4j 已授权 V199-07 实施，现进入首关准备。两渠道实际双向读写和后续业务验收待执行。
+> 代码基线 `feature/1.9.9@7700bd56`，规划提交 `59f132a3`。2026-12-04 双渠道 Debug 的 Development 私有库探针互通与记录清理通过。业务同步和 Production 验收待执行。
 
 ## 审阅与实施清单
 
 - [x] 产品决策 07-A 至 07-E 已确认，范围见[需求文档](01-需求文档.md)。
-- [ ] 两渠道用签名产物和测试账号完成同一私有容器双向读写，记录环境和实际证据。
+- [x] 两渠道 Debug 用签名产物和同一测试账号验证 Development 私有容器双向读改及清理，见[脱敏回执](05-Development互通回执.jsonl)。
 - [ ] 对六组同步对象逐项追踪真实读写入口、稳定标识和删除语义；列出本机独有字段。
 - [ ] 追加迁移，验证已发布数据库升级、首次两端非空合并、空库加入和再次开启。
 - [ ] 验证事务中断、部分失败、重复提交、游标过期、离线重连及墓碑防复活。
@@ -43,7 +43,12 @@
 
   首轮预检退出 `1` 的原始输出见本机 `build/v19907-signing.30nHQb/preflight.txt`。修复后实物预检退出 `0`，两渠道的签名核对记录见本机 `build/v19907-signing.cGmTU4/`。Production 使用 Store 导出包及 Developer ID 最终重签包的签名和 profile 证据，待取得正式分发样本后单独核对。[首关取证方法](02-实现方案.md)
 
-- [ ] 用同一测试 iCloud 账号在同一私有容器执行 Store 写 → Direct 读改 → Store 读回，再做反向新建与读改，核对标记值并清理本次测试记录。记录两个方向各自的成功或错误，签名可读或单端本地测试不能勾选此项。
+- [x] **本轮 Development 探针测试包** — Studio 上 `make build-appstore`、`make build-direct` 均退出 `0`，两份最终包的签名预检和离线入口验证通过。Store `4424`、Direct `202612041741`（均为 `1.9.8-beta.3`）；测试包、命令及回执判据见[实机指南](04-实机测试指南.md)。
+- [x] **Development 私有库双向读写与清理** — 2026-12-04 `10:22:27–10:22:39Z`，Studio（macOS `27.2.1`，Store `4424`）与 m4（macOS `27.0`，Direct `202612041816`）使用已验签 Debug 包和同一 Development 私有容器，完成两条固定合成记录的双向读写。Store 写 `S1` → Direct 读 `S1`、改 `D2` → Store 读 `D2`；Direct 写 `D1` → Store 读 `D1`、改 `S2` → Direct 读 `S2`。两条均有删除回执，随后对端各自读取返回 `CKErrorDomain/11`（`unknownItem`）。[12 步脱敏回执](05-Development互通回执.jsonl)与 Orca item 74 对应，保留成功实测当时的回执。Production 和业务同步验收待执行。
+
+  首次尝试（2026-12-04 `09:47–09:49Z`）的 Store 创建及两端独立回读均返回 `CKError.serverRejectedRequest`（`15`），当时没有确认创建或删除；历史证据见本机 `build/v19907-probe-20261204-1738-3611/live.jsonl` 与 `live-failure-readback.txt`。本次通过不解释先前拒绝的原因。
+
+  2026-12-04 单独授权的 `diagnose`：Studio（Store `4424`，`10:19:08Z`）与 m4（Direct `202612041816`，`10:19:27Z`）均为 `accountStatus=available`，针对同一 Store 标记各有一次逐项读取回执，均返回 `CKErrorDomain/11`（`unknownItem`）、底层 `CKInternalErrorDomain/2003`，当时未找到该条记录。两台均未写入、删除或读取反向标记；这不解释此前的拒绝，也不构成双向读写或清理通过。脱敏回执见本机 `build/v19907-diagnose-20261204-181344/{store,direct}-diagnose.json`。
 
 ### 2　本地数据与账号
 

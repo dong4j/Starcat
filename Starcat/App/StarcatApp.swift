@@ -22,7 +22,10 @@ extension Notification.Name {
     static let starcatListPreferencesDidReset = Notification.Name("starcat.listPreferencesDidReset")
 }
 
+// Debug 由独立入口先分流签名探针，避免构造 App 时打开真实用户库。
+#if !DEBUG
 @main
+#endif
 struct StarcatApp: App {
 
     /// macOS app 生命周期桥接。

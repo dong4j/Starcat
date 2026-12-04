@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!--
+      Direct Debug 专用签名权限。
+      仅用于本地 Development 签名与 iCloud 测试容器验证；Release 与正式打包继续使用
+      StarcatDirect.entitlements / StarcatDirectDistribution.entitlements，避免把测试环境
+      声明带进 Direct 分发路径。
+    -->
+
+    <!-- Universal Links：Direct 渠道与 App Store 渠道共用公开仓库链接。 -->
+    <key>com.apple.developer.associated-domains</key>
+    <array>
+        <string>applinks:starcat.ink</string>
+    </array>
+
+    <!--
+      Direct Widget 使用独立共享容器，避免与 App Store 版同时安装时串数据。
+      使用无需 provisioning profile 授权的 Team ID 前缀，并与 Widget / 发布重签
+      配置保持一致，避免 macOS 15+ 将访问视为外部容器访问而反复询问用户。
+    -->
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>8WCUMGCWMB.com.starcat.app.direct.widgets</string>
+        <!-- 两个主 App 共用；Widget / 屏保 / 辅助二进制均不授予。 -->
+        <string>8WCUMGCWMB.com.starcat.app.localai</string>
+    </array>
+
+    <!--
+      iCloud Debug 测试容器：App Store 与 Direct 两个 Debug 主 App 共用同一显式容器，
+      用于首关双向读写验证。这里固定 Development 环境，且仅由 Debug 配置引用。
+    -->
+    <key>com.apple.developer.icloud-container-identifiers</key>
+    <array>
+        <string>iCloud.com.starcat.app.debug</string>
+    </array>
+    <key>com.apple.developer.icloud-services</key>
+    <array>
+        <string>CloudKit</string>
+    </array>
+    <key>com.apple.developer.icloud-container-environment</key>
+    <string>Development</string>
+</dict>
+</plist>

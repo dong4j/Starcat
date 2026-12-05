@@ -18,6 +18,7 @@
 | `dev` | 本地及 `origin/dev` | 日常开发与功能集成主线。 | `开发中` | 集成已验收功能，按发布流程同步 `main`。 |
 | `feature/1.9.9` | 根目录 worktree `.` 及 `origin/feature/1.9.9` | 从 `dev@33248ea1` 启动 1.9.9，承载主窗口工作区、Skill 商店、官网与手册更新等本版任务。 | `开发中` | 按 [1.9.9 Checklist](docs/4-工程进度/版本迭代/1.9.9-迭代计划.md) 实施和验收，完成后合回 `dev`。 |
 | `codex/v199-r01-dependency-model-audit` | `../Starcat-v199-r01-dependency-model-audit` | 从 `feature/1.9.9@cf43a479` 核对第三方依赖、二进制、内嵌资源与本地 AI 模型候选。 | `开发中`，核查文档已提交。 | 审阅核查结果和入册建议，验收后合回 `feature/1.9.9`。 |
+| `dong4j/v199-07-icloud-business` | `~/orca/workspaces/Starcat/v199-07-icloud-business` | 从 `feature/1.9.9@b00f9da1` 实现 V199-07 双渠道 iCloud 业务同步。 | `已合并`至本地版本分支；业务实机与 Production 尚未验收。 | 保留 worktree 内业务测试包；完成验收、确认保留事项后再审查清理。 |
 | `dong4j/v199-02-skill-store` | `~/orca/workspaces/fix-release-tests/v199-02-skill-store` | 从 `feature/1.9.9@7700bd56` 实现 Direct Skill 商店的搜索、预览与导入。 | `开发中`，首批实现已提交。 | 完成主窗口联调、真实搜索和导入验收及译文审核后，合回 `feature/1.9.9`。 |
 | `dong4j/v199-02-marketplace-review` | `~/orca/workspaces/Starcat/v199-02-marketplace-review` | 基于 V199-02 实施提交 `78b702d1` 复验 Skill 商店搜索与导入。 | `开发中`，worktree 有待提交改动。 | 完成复验，与 V199-02 实施分支核对改动后纳入 `feature/1.9.9`。 |
 | `dong4j/v199-04-scope-latency-review` | 仅本地，分支头 `891bcf58`，专项 worktree 已移除。 | 从 `feature/1.9.9@7700bd56` 延续 V199-04 历史范围设置、性能与界面复验。 | `已合并`，客户端和专项验收记录已整合至本地 `dev@60c5c1ef`。Git 因提交拓扑拒绝安全删除，保留分支。 | Awesome 与每日热点继续在 `dev` 做实机验收，验收细节见专项 Checklist。 |

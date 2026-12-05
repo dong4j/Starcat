@@ -315,7 +315,7 @@ security find-identity -v -p codesigning
 
 ### 7.4 Provisioning Profiles
 
-工程使用 `CODE_SIGN_STYLE = Automatic`。下表两份 **macOS Development** 描述文件用于主 App 的 Debug 签名，共用测试容器 `iCloud.com.starcat.app.debug`。在 [Apple Developer → Profiles](https://developer.apple.com/account/resources/profiles/list) 选择 Team `8WCUMGCWMB`，按 **App ID** 确认渠道，不要只看名称里的 `m4`。
+工程默认使用 `CODE_SIGN_STYLE = Automatic`。`StarcatDirect` 主 App 的 Debug 配置使用手动签名，按名称选取 `Starcat Direct Debug m4`，适用于 `make build-direct` 和 `make run-direct`。下表两份 **macOS Development** 描述文件共用测试容器 `iCloud.com.starcat.app.debug`。下载时选择 Team `8WCUMGCWMB`，按 **App ID** 确认渠道。[Apple Developer → Profiles](https://developer.apple.com/account/resources/profiles/list)
 
 | Scheme | Debug Bundle ID | Portal 中的 profile 名称 | 仓库本地文件名 |
 |---|---|---|---|
@@ -323,7 +323,7 @@ security find-identity -v -p codesigning
 | `StarcatDirect` | `com.starcat.app.direct.debug` | `Starcat Direct Debug m4` | `Starcat-Direct-Debug.provisionprofile` |
 
 1. **确认设备和证书。** 在新 Mac 的「系统信息 → 硬件」中查看 **Provisioning UDID**（不是 Hardware UUID），与 Team 的 Devices 登记核对。当前两份文件覆盖 `dong4js.mbp`、`m4`、`studio`。换到未覆盖的 Mac 时，由团队管理员登记设备，在**两份** profile 中追加它并保留原有设备。按 §7.2–7.3 准备 profile 选中的 `Apple Development` 证书及其私钥；若新 Mac 改用另一张开发证书，两份 profile 也要包含它。
-2. **下载并留存。** 如果设备或证书有变，先在 Portal 重新生成两份 profile，再下载；过期文件也要更新。在仓库根目录创建 `secrets/provisioning/`，按表中本地文件名保存两份下载文件。该目录已被 Git 忽略，重新 clone 不会带回这些文件。不要将它们加入 Git 或 App 的 Resources。
+2. **下载并留存。** 如果设备或证书有变，先在 Portal 重新生成两份 profile，再下载；过期文件也要更新。重新生成 Direct 描述文件时沿用表中的 profile 名称，供 Debug 配置匹配。在仓库根目录创建 `secrets/provisioning/`，按表中本地文件名保存两份下载文件。该目录已被 Git 忽略，重新 clone 不会带回这些文件。不要将它们加入 Git 或 App 的 Resources。
 3. **让 Xcode 获取描述文件。** 在新 Mac 的 Xcode → Settings → Accounts（Apple Accounts）登录同一 Team，选择 **Download Manual Profiles**。仓库里的文件只是留存副本，复制到目录不等于安装或选中；不需要迁移旧 Mac 的 Xcode 缓存，也不要将 profile UUID 写死在 `project.yml` 中。
 
 在仓库根目录运行以下只读检查。它逐份报告当前 Mac 是否在设备清单中，不打印 UDID：

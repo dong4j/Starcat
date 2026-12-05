@@ -35,25 +35,30 @@ def find_native_target_id(project_text: str, target_name: str) -> str:
 
 def add_system_capability(project_text: str, target_id: str, capability_name: str) -> str:
     """Add one capability to the target attributes block if missing."""
+    capability_entry = (
+        f"\t\t\t\t\t\t\t{capability_name} = {{\n"
+        "\t\t\t\t\t\t\t\tenabled = 1;\n"
+        "\t\t\t\t\t\t\t};\n"
+    )
+    system_capabilities_line = "\t\t\t\t\t\tSystemCapabilities = {\n"
+    capability_block = system_capabilities_line + capability_entry + "\t\t\t\t\t\t};\n"
     block_pattern = re.compile(
         rf"(\n\t\t\t\t\t{target_id} = \{{\n)(.*?)(\n\t\t\t\t\t\}};)",
         re.DOTALL,
     )
     match = block_pattern.search(project_text)
     if not match:
-        raise RuntimeError(f"Cannot find TargetAttributes block for {target_id}")
+        # XcodeGen omits the target entry when signing styles differ by configuration.
+        target_attributes_line = "\t\t\t\tTargetAttributes = {\n"
+        if target_attributes_line not in project_text:
+            raise RuntimeError("Cannot find TargetAttributes")
+        target_entry = f"\t\t\t\t\t{target_id} = {{\n{capability_block}\t\t\t\t\t}};\n"
+        return project_text.replace(target_attributes_line, target_attributes_line + target_entry, 1)
 
     prefix, body, suffix = match.groups()
     if capability_name in body:
         return project_text
 
-    capability_entry = (
-        f"\t\t\t\t\t\t\t{capability_name} = {{\n"
-        "\t\t\t\t\t\t\t\tenabled = 1;\n"
-        "\t\t\t\t\t\t\t};\n"
-    )
-
-    system_capabilities_line = "\t\t\t\t\t\tSystemCapabilities = {\n"
     if system_capabilities_line in body:
         body = body.replace(
             system_capabilities_line,
@@ -61,12 +66,6 @@ def add_system_capability(project_text: str, target_id: str, capability_name: st
             1,
         )
     else:
-        capability_block = (
-            system_capabilities_line
-            + capability_entry
-            + "\t\t\t\t\t\t};\n"
-        )
-
         provisioning_line = "\t\t\t\t\t\tProvisioningStyle = Automatic;\n"
         if provisioning_line in body:
             body = body.replace(provisioning_line, provisioning_line + capability_block, 1)

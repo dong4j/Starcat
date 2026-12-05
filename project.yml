@@ -327,6 +327,10 @@ targets:
           # Debug 专用 iCloud 测试容器仅用于 Development 签名；Release 继续使用
           # base 中的 StarcatDirect.entitlements，避免测试环境进入 Direct 分发包。
           CODE_SIGN_ENTITLEMENTS: Starcat/StarcatDirectDebug.entitlements
+          # 自动签名可能选中缺少 CloudKit 权限的旧描述文件。
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Development
+          PROVISIONING_PROFILE_SPECIFIER: Starcat Direct Debug m4
           STARCAT_LICENSE_API_ENVIRONMENT: test
         Release:
           STARCAT_LICENSE_API_ENVIRONMENT: live

@@ -73,6 +73,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
         Self.applyActivationPolicy(hideDockIcon: AppSettings.shared.hideDockIcon)
+        Self.dependencies?.iCloudSync.startObservingSystem()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Self.dependencies?.iCloudSync.wake()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -83,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         guard let dependencies = Self.dependencies else { return }
+        dependencies.iCloudSync.stopObservingSystem()
         dependencies.mainWindowWorkspaceSession?.close(dependencies: dependencies)
     }
 

@@ -55,16 +55,16 @@ struct GRDBRepoTagRepository: RepoTagRepositoryProtocol {
     }
 
     /// 替换式更新（适合 picker 一次提交）。
-    /// 实现：单事务内 delete + batch insert，
-    /// 保证 UI 关掉 picker 时数据库状态与 picker 选中态完全一致。
+    /// 在同一事务只写净增删：不重写未改关联的创建日期，也不会制造新的同步修订。
     func setTags(repoId: Int64, tagIds: [String]) async throws {
         let now = ISO8601DateFormatter.shared.string(from: Date())
+        let desired = Set(tagIds)
         try await database.writer.write { db in
-            try db.execute(
-                sql: "DELETE FROM repo_tags WHERE repo_id = ?",
-                arguments: [repoId]
-            )
-            for tagId in tagIds {
+            let previous = try Set(String.fetchAll(db, sql: "SELECT tag_id FROM repo_tags WHERE repo_id = ?", arguments: [repoId]))
+            for tagId in previous.subtracting(desired) {
+                try db.execute(sql: "DELETE FROM repo_tags WHERE repo_id = ? AND tag_id = ?", arguments: [repoId, tagId])
+            }
+            for tagId in desired.subtracting(previous) {
                 try db.execute(
                     sql: "INSERT OR IGNORE INTO repo_tags (repo_id, tag_id, created_at) VALUES (?, ?, ?)",
                     arguments: [repoId, tagId, now]

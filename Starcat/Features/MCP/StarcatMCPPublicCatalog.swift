@@ -258,6 +258,8 @@ enum StarcatMCPPublicCatalog {
         ]) { _, new in new }, permission: "write", network: "github_and_configured_ai", task: true),
         .init(name: "start_sync", summary: "Start a real GitHub Stars synchronization. Query task status after timeout; never blindly replay.", properties: preview.merging(["force": boolean]) { _, new in new }, permission: "write", network: "github", task: true),
         .init(name: "get_sync_status", summary: "Read the real Stars sync state and known progress; no fabricated percentages.", properties: [:]),
+        .init(name: "get_icloud_sync_status", summary: "Read local iCloud user-data sync status, pending and conflict counts, and last success without account identifiers or content.", properties: [:]),
+        .init(name: "retry_icloud_sync", summary: "Retry iCloud user-data sync in the scope already enabled in the app. Preview by default; poll the returned task ID after execution.", properties: preview, permission: "write", network: "cloudkit+github", task: true),
         .init(name: "start_knowledge_index", summary: "Explicitly rebuild Knowledge sources and configured indexes as an App task; may download README and consume embedding quota. Optional selector limits to one Knowledge repository.", properties: selector.merging(preview) { _, new in new }, permission: "write", network: "github_and_configured_indexes", task: true),
         .init(name: "get_task_status", summary: "Read a process-local public task state; retained for one hour after completion.", properties: ["task_id": string()], required: ["task_id"]),
         .init(name: "get_task_result", summary: "Read a finished public task result; account change and App restart invalidate handles.", properties: ["task_id": string()], required: ["task_id"]),

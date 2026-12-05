@@ -142,6 +142,87 @@ enum DatabaseMigrations {
         registerV27(into: &migrator)
         registerV28(into: &migrator)
         registerV29(into: &migrator)
+        registerV30(into: &migrator)
+    }
+
+    /// 仅建立本机同步账本；升级不绑定 iCloud、不启用开关、不扫描或修改存量业务数据。
+    private static func registerV30(into migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("v30-icloud-user-data") { db in
+            try db.execute(sql: """
+                CREATE TABLE icloud_sync_scopes (
+                    github_user_id INTEGER NOT NULL CHECK (github_user_id > 0),
+                    icloud_user_key TEXT NOT NULL,
+                    is_enabled INTEGER NOT NULL DEFAULT 0 CHECK (is_enabled IN (0, 1)),
+                    sync_search_history INTEGER NOT NULL DEFAULT 0 CHECK (sync_search_history IN (0, 1)),
+                    PRIMARY KEY (github_user_id, icloud_user_key)
+                ) WITHOUT ROWID;
+                -- 历史区另存游标；主区成功或切换历史同意都不推进另一区的进度。
+                CREATE TABLE icloud_sync_zones (
+                    github_user_id INTEGER NOT NULL,
+                    icloud_user_key TEXT NOT NULL,
+                    zone TEXT NOT NULL CHECK (zone IN ('user-data', 'search-history')),
+                    change_token BLOB,
+                    first_merge_completed INTEGER NOT NULL DEFAULT 0 CHECK (first_merge_completed IN (0, 1)),
+                    last_success_at TEXT,
+                    PRIMARY KEY (github_user_id, icloud_user_key, zone),
+                    FOREIGN KEY (github_user_id, icloud_user_key)
+                        REFERENCES icloud_sync_scopes ON DELETE CASCADE
+                ) WITHOUT ROWID;
+                CREATE TABLE icloud_local_business_scope (
+                    github_user_id INTEGER PRIMARY KEY,
+                    icloud_user_key TEXT NOT NULL,
+                    capture_changes INTEGER NOT NULL DEFAULT 1 CHECK (capture_changes IN (0, 1)),
+                    automatic_reading INTEGER NOT NULL DEFAULT 0 CHECK (automatic_reading IN (0, 1)),
+                    automatic_membership INTEGER NOT NULL DEFAULT 0 CHECK (automatic_membership IN (0, 1)),
+                    FOREIGN KEY (github_user_id, icloud_user_key) REFERENCES icloud_sync_scopes
+                );
+                -- 归档只保留停用组合的本机业务快照，绝不经过云传输编码器。
+                CREATE TABLE icloud_local_business_archive (
+                    github_user_id INTEGER NOT NULL,
+                    icloud_user_key TEXT NOT NULL,
+                    snapshot BLOB NOT NULL,
+                    PRIMARY KEY (github_user_id, icloud_user_key),
+                    FOREIGN KEY (github_user_id, icloud_user_key) REFERENCES icloud_sync_scopes
+                ) WITHOUT ROWID;
+                -- 不删分片：保留原分片 ID、人工覆盖外键和历史会话引用。读路径只看活动视图。
+                CREATE TABLE icloud_local_inactive_rag_chunks (
+                    chunk_id INTEGER PRIMARY KEY NOT NULL REFERENCES rag_chunks ON DELETE CASCADE,
+                    github_user_id INTEGER NOT NULL,
+                    icloud_user_key TEXT NOT NULL,
+                    original_source_id TEXT NOT NULL,
+                    FOREIGN KEY (github_user_id, icloud_user_key) REFERENCES icloud_sync_scopes
+                );
+                CREATE INDEX idx_icloud_local_inactive_rag_scope
+                    ON icloud_local_inactive_rag_chunks (github_user_id, icloud_user_key);
+                CREATE VIEW rag_active_chunks AS
+                    SELECT c.* FROM rag_chunks c
+                    WHERE NOT EXISTS (SELECT 1 FROM icloud_local_inactive_rag_chunks a WHERE a.chunk_id = c.id);
+                CREATE TABLE icloud_sync_received (
+                    github_user_id INTEGER NOT NULL,
+                    icloud_user_key TEXT NOT NULL,
+                    zone TEXT NOT NULL,
+                    record_name TEXT NOT NULL,
+                    remote_value BLOB NOT NULL,
+                    pending_apply INTEGER NOT NULL DEFAULT 0,
+                    conflict_local_value BLOB,
+                    PRIMARY KEY (github_user_id, icloud_user_key, zone, record_name),
+                    FOREIGN KEY (github_user_id, icloud_user_key) REFERENCES icloud_sync_scopes ON DELETE CASCADE
+                ) WITHOUT ROWID;
+                CREATE TABLE icloud_sync_dirty (
+                    github_user_id INTEGER NOT NULL,
+                    icloud_user_key TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    business_key TEXT NOT NULL,
+                    change_id TEXT NOT NULL,
+                    is_deleted INTEGER NOT NULL CHECK (is_deleted IN (0, 1)),
+                    is_automatic INTEGER NOT NULL CHECK (is_automatic IN (0, 1)),
+                    payload BLOB,
+                    PRIMARY KEY (github_user_id, icloud_user_key, kind, business_key),
+                    FOREIGN KEY (github_user_id, icloud_user_key) REFERENCES icloud_sync_scopes ON DELETE CASCADE
+                ) WITHOUT ROWID;
+                """)
+            try ICloudSyncChangeJournal.installTriggers(in: db)
+        }
     }
 
     /// v28 已随 Direct 1.9.7 Beta 1 分发；只收口此后两步开发迁移。

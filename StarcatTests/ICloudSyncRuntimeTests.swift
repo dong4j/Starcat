@@ -1,0 +1,237 @@
+// 合成身份、私有区传输与 GRDB 账本覆盖应用同步生命周期和公共重试。
+
+import CloudKit
+import Foundation
+import GRDB
+import Testing
+@testable import Starcat
+
+@MainActor
+@Suite("iCloud 生命周期与公共边界")
+struct ICloudSyncRuntimeTests {
+    @Test("默认关闭、匿名、无签名、无本渠道 Pro 均不请求云身份或业务区")
+    func gatesBeforeNetwork() async throws {
+        let fixture = try Fixture()
+        await #expect(throws: ICloudSyncRuntime.Failure.disabled) { try await fixture.runtime.retry() }
+        let before = try await fixture.runtime.readStatus()
+        #expect(!before.enabled && !before.historyEnabled)
+        #expect(fixture.githubChecks == 0 && fixture.appleChecks == 0)
+        try await fixture.bind()
+        fixture.pro = false
+        await #expect(throws: ICloudSyncRuntime.Failure.requiresPro) { try await fixture.runtime.retry() }
+        fixture.pro = true
+        fixture.githubID = nil
+        await #expect(throws: ICloudSyncRuntime.Failure.signedOut) { try await fixture.runtime.retry() }
+        fixture.githubID = 1
+        let unsigned = fixture.makeRuntime(configured: false)
+        await #expect(throws: ICloudSyncRuntime.Failure.setupUnavailable) { try await unsigned.retry() }
+        #expect(fixture.githubChecks == 0 && fixture.appleChecks == 0)
+        #expect(await fixture.transport.calls.isEmpty)
+    }
+
+    @Test("会话、前台、网络恢复互通；只有独立同意才访问历史区")
+    func lifecycleAndHistoryOptIn() async throws {
+        let fixture = try Fixture()
+        try await fixture.bind()
+        fixture.runtime.authenticatedSessionChanged()
+        try await waitUntil { fixture.runtime.status.lastSuccess != nil }
+        let first = await fixture.transport.userPulls
+        fixture.runtime.wake() // AppKit 前台回调使用同一入口。
+        try await waitUntil { await fixture.transport.userPulls > first }
+        #expect(await fixture.transport.historyCalls == 0)
+
+        await fixture.transport.setFailure(.quotaExceeded)
+        await #expect(throws: CKError.self) { try await fixture.runtime.retry() }
+        #expect(fixture.runtime.status.phase == .quota)
+        #expect(fixture.runtime.status.lastSuccess != nil)
+        fixture.runtime.networkChanged(reachable: false)
+        await fixture.transport.setFailure(nil)
+        fixture.runtime.networkChanged(reachable: true)
+        try await waitUntil { fixture.runtime.status.phase == .idle }
+        #expect(await fixture.transport.historyCalls == 0)
+
+        let history = GRDBSearchHistoryRepository(database: fixture.database)
+        try await history.record("synthetic private phrase")
+        try await fixture.runtime.setHistoryEnabled(true)
+        try await waitUntil { await fixture.transport.historyCalls >= 2 && fixture.runtime.status.phase == .idle }
+        try await fixture.runtime.setHistoryEnabled(false)
+        let previous = await fixture.transport.historyCalls
+        try await history.record("synthetic local only")
+        try await fixture.runtime.retry()
+        #expect(await fixture.transport.historyCalls == previous)
+        try await fixture.runtime.disable()
+        let identityReads = fixture.appleChecks
+        await #expect(throws: ICloudSyncRuntime.Failure.disabled) { try await fixture.runtime.retry() }
+        try await history.record("synthetic edit after disable")
+        #expect(fixture.appleChecks == identityReads)
+    }
+
+    @Test("切库前等待忽略取消的回执，旧页及游标均不提交")
+    func lateOldAccountReceiptIsDiscarded() async throws {
+        let fixture = try Fixture()
+        try await fixture.bind()
+        let oldWriter = fixture.database.writer
+        await fixture.transport.holdNextPage()
+        let run = Task { try await fixture.runtime.retry() }
+        try await waitUntil { await fixture.transport.hasHeldPage }
+        let switchAccount = Task {
+            await fixture.runtime.beginAccountChange()
+            try await fixture.database.reopen(userId: 2)
+            fixture.githubID = 2
+            fixture.runtime.finishAccountChange()
+        }
+        try await waitUntil { fixture.runtime.accountRevision == 1 }
+        #expect(fixture.database.currentUserId == 1)
+        await #expect(throws: CancellationError.self) { try await fixture.runtime.retry() }
+        await fixture.transport.releaseHeldPage()
+        try await switchAccount.value
+        await #expect(throws: CancellationError.self) { try await run.value }
+        #expect(fixture.database.currentUserId == 2)
+        let oldRows = try await oldWriter.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM icloud_sync_received") }
+        let oldCursor = try await oldWriter.read { db in try Data.fetchOne(db, sql: "SELECT change_token FROM icloud_sync_zones") }
+        let newRows = try await fixture.database.writer.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM icloud_sync_received") }
+        #expect(oldRows == 0 && oldCursor == nil && newRows == 0)
+    }
+
+    @Test("iCloud 切号不触碰旧队列；公共预览只读、显式重试返回任务句柄")
+    func appleAccountAndPublicRetry() async throws {
+        let fixture = try Fixture()
+        try await fixture.bind()
+        let tags = GRDBTagRepository(database: fixture.database)
+        try await tags.create(Starcat.Tag(id: "local-fixture", name: "Not public status", color: nil, icon: nil, sortOrder: 0,
+                                         isPreset: false, parentId: nil, createdAt: "fixture", updatedAt: "fixture"))
+        fixture.appleID = "icloud-test-B"
+        await #expect(throws: ICloudSyncRuntime.Failure.accountChanged) { try await fixture.runtime.retry() }
+        #expect(await fixture.transport.calls.isEmpty)
+        #expect(fixture.runtime.status.pendingCount == 1)
+        let tasks = StarcatMCPTaskStore()
+        let api = StarcatMCPPublicFacade(database: fixture.database, signedInUserID: { fixture.githubID }, tasks: tasks)
+        let name = "retry_icloud_sync"
+        let status = try await api.iCloudSyncOperation("get_icloud_sync_status", dryRun: true, runtime: fixture.runtime)
+        #expect(status.objectValue?["pending_count"]?.intValue == 1)
+        #expect(status.objectValue?["phase"]?.stringValue == "accountChanged")
+        let json = String(decoding: try JSONEncoder().encode(status), as: UTF8.self)
+        #expect(!json.contains("icloud-test") && !json.contains("local-fixture") && !json.contains("Not public status"))
+        _ = try await api.iCloudSyncOperation(name, dryRun: true, runtime: fixture.runtime)
+        #expect(!tasks.hasActive(kind: name))
+        #expect(await fixture.transport.calls.isEmpty)
+        await #expect(throws: StarcatPublicCapabilityError.self) {
+            _ = try await api.iCloudSyncOperation(name, dryRun: false, runtime: fixture.runtime)
+        }
+
+        fixture.appleID = "icloud-test-A"
+        try await fixture.runtime.retry()
+        let job = try await api.iCloudSyncOperation(name, dryRun: false, runtime: fixture.runtime)
+        let id = try #require(job.objectValue?["task_id"]?.stringValue)
+        try await waitUntil { !tasks.isActive(id: id) }
+        let finished = try tasks.status(id: id)
+        #expect(finished.objectValue?["state"]?.stringValue == "succeeded")
+    }
+
+    @Test("CloudKit 的服务端冷却时长阻止重复重试，配额与断网状态保留上次成功")
+    func serverCooldown() async throws {
+        let fixture = try Fixture()
+        try await fixture.bind()
+        try await fixture.runtime.retry()
+        let success = fixture.runtime.status.lastSuccess
+        await fixture.transport.setFailure(.requestRateLimited, retryAfter: 120)
+        await #expect(throws: CKError.self) { try await fixture.runtime.retry() }
+        let calls = await fixture.transport.userPulls
+        #expect(fixture.runtime.status.phase == .offline && fixture.runtime.status.lastSuccess == success)
+        await #expect(throws: ICloudSyncRuntime.Failure.deferred) { try await fixture.runtime.retry() }
+        #expect(await fixture.transport.userPulls == calls)
+    }
+
+    /// 合成回调在 App 所有的独立 Task 中完成，轮询只用于等测试的可观察条件。
+    private func waitUntil(_ condition: @MainActor () async throws -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while try await !condition() {
+            guard ContinuousClock.now < deadline else { throw FixtureFailure.timedOut }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+    }
+}
+
+private enum FixtureFailure: Error { case timedOut }
+
+/// 所有认证状态可由测试单独变更，签名检查由 fixture 是否提供传输替代。
+@MainActor
+private final class Fixture {
+    let database: InMemoryDatabaseManager
+    let transport = RuntimeTransport()
+    var pro = true
+    var githubID: Int64? = 1
+    var appleID = "icloud-test-A"
+    var githubChecks = 0
+    var appleChecks = 0
+    lazy var runtime = makeRuntime()
+
+    init() throws { database = try InMemoryDatabaseManager(userId: 1) }
+
+    func bind() async throws {
+        let scope = try #require(ICloudSyncScope(githubUserID: 1, container: "fixture", iCloudRecordName: appleID))
+        try await database.writer.write { db in
+            try ICloudLocalBusinessScope.activateAndEnable(scope, startingData: .current, currentGitHubID: 1, in: db)
+        }
+    }
+
+    func makeRuntime(configured: Bool = true) -> ICloudSyncRuntime {
+        // Fixture 结束后，App 拥有的唤醒仍可能在排队；与生产装配一样用弱引用结束回调。
+        let client = ICloudSyncRuntime.Client(identity: { [weak self] id in
+            guard let self else { throw CancellationError() }
+            self.appleChecks += 1
+            return try #require(ICloudSyncScope(githubUserID: id, container: "fixture", iCloudRecordName: self.appleID))
+        }, transport: transport)
+        return .init(database: database, client: configured ? client : nil,
+            currentGitHubID: { [weak self] in self?.githubID }, verifyGitHubID: { [weak self] in
+                guard let self else { throw CancellationError() }
+                self.githubChecks += 1
+                return try #require(self.githubID)
+            }, hasCloudPro: { [weak self] in self?.pro == true }, repository: { _ in nil }, activate: { [database] scope, startingData in
+                let id = database.currentUserId
+                try await database.writer.write { db in
+                    try ICloudLocalBusinessScope.activateAndEnable(scope, startingData: startingData, currentGitHubID: id, in: db)
+                }
+            }, deviceID: { "fixture-device" })
+    }
+}
+
+/// 回调可故意忽略取消，证明引擎在提交真实事务前重新检查边界。
+private actor RuntimeTransport: ICloudSyncTransport {
+    private(set) var calls: [ICloudSyncZone] = []
+    private(set) var userPulls = 0
+    var historyCalls: Int { calls.filter { $0 == .searchHistory }.count }
+    var hasHeldPage: Bool { heldPage != nil }
+    private var failure: CKError.Code?
+    private var retryAfter: Double?
+    private var hold = false
+    private var heldPage: CheckedContinuation<Void, Never>?
+
+    func setFailure(_ code: CKError.Code?, retryAfter: Double? = nil) {
+        failure = code
+        self.retryAfter = retryAfter
+    }
+    func holdNextPage() { hold = true }
+    func releaseHeldPage() { heldPage?.resume(); heldPage = nil }
+
+    func pull(scope: ICloudSyncScope, zone: ICloudSyncZone, cursor: Data?) async throws -> ICloudSyncPage {
+        calls.append(zone)
+        if zone == .userData { userPulls += 1 }
+        if let failure {
+            let info = retryAfter.map { [CKErrorRetryAfterKey: $0] } ?? [:]
+            throw CKError(failure, userInfo: info)
+        }
+        if hold {
+            hold = false
+            await withCheckedContinuation { heldPage = $0 }
+            let tag = ICloudSyncPayload.tag(id: "late-tag", name: "synthetic old account", color: nil, icon: nil, parentID: nil, sortOrder: 0)
+            return .init(records: [.init(recordName: tag.recordName, revision: .init(counter: 1, deviceID: "origin", mutationID: "late-1"),
+                                          base: nil, isAutomatic: false, payload: tag)], cursor: Data([7]), moreComing: false)
+        }
+        return .init(records: [], cursor: Data([1]), moreComing: false)
+    }
+
+    func save(_ mutation: ICloudSyncMutation, expected: ICloudSyncRevision?, scope: ICloudSyncScope, zone: ICloudSyncZone) async throws {
+        calls.append(zone)
+    }
+}

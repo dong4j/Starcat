@@ -1172,14 +1172,14 @@ struct GRDBRepoRepository {
         case .available:
             whereClauses.append("""
                 EXISTS (
-                    SELECT 1 FROM rag_chunks c_readme
+                    SELECT 1 FROM rag_active_chunks c_readme
                     WHERE c_readme.repo_id = r.id AND c_readme.source = 'readme'
                 )
                 """)
         case .missing:
             whereClauses.append("""
                 NOT EXISTS (
-                    SELECT 1 FROM rag_chunks c_readme
+                    SELECT 1 FROM rag_active_chunks c_readme
                     WHERE c_readme.repo_id = r.id AND c_readme.source = 'readme'
                 )
                 """)
@@ -1190,7 +1190,7 @@ struct GRDBRepoRepository {
         case .available:
             whereClauses.append("""
                 EXISTS (
-                    SELECT 1 FROM rag_chunks c_indexable
+                    SELECT 1 FROM rag_active_chunks c_indexable
                     WHERE c_indexable.repo_id = r.id
                       AND NOT EXISTS (
                           SELECT 1 FROM rag_chunk_overrides o_indexable
@@ -1202,7 +1202,7 @@ struct GRDBRepoRepository {
         case .missing:
             whereClauses.append("""
                 NOT EXISTS (
-                    SELECT 1 FROM rag_chunks c_indexable
+                    SELECT 1 FROM rag_active_chunks c_indexable
                     WHERE c_indexable.repo_id = r.id
                       AND NOT EXISTS (
                           SELECT 1 FROM rag_chunk_overrides o_indexable
@@ -1218,7 +1218,7 @@ struct GRDBRepoRepository {
         case .issues(let embeddingModel):
             whereClauses.append("""
                 EXISTS (
-                    SELECT 1 FROM rag_chunks c_rag
+                    SELECT 1 FROM rag_active_chunks c_rag
                     WHERE c_rag.repo_id = r.id
                       AND NOT EXISTS (
                           SELECT 1 FROM rag_chunk_overrides o_rag

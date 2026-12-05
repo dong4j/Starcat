@@ -149,6 +149,8 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
     private static let maxIDsPerQuery = 900
     private let database: any DatabaseManaging
 
+    // 读分片（含外部检索 ID 的回读）走 rag_active_chunks。保留底表中的停用组合行，
+    // 不会切断人工覆盖及已保存会话引用；变更入口同样先确认分片仍属于活动组合。
     init(database: any DatabaseManaging) {
         self.database = database
     }
@@ -170,7 +172,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
             })
             let existing = try RAGChunk.fetchAll(
                 db,
-                sql: "SELECT * FROM rag_chunks WHERE repo_id = ? AND source = ?",
+                sql: "SELECT * FROM rag_active_chunks WHERE repo_id = ? AND source = ?",
                 arguments: [repoId, source.rawValue]
             )
             let existingByIdentity = Dictionary(uniqueKeysWithValues: existing.map {
@@ -320,7 +322,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
             let arguments = ids.map { $0 as DatabaseValueConvertible }
             return try RAGChunk.fetchAll(
                 db,
-                sql: "SELECT * FROM rag_chunks WHERE id IN (\(placeholders)) ORDER BY chunk_index",
+                sql: "SELECT * FROM rag_active_chunks WHERE id IN (\(placeholders)) ORDER BY chunk_index",
                 arguments: StatementArguments(arguments)
             )
         }
@@ -330,7 +332,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
         try await database.writer.read { db in
             let rows = try Row.fetchAll(
                 db,
-                sql: "SELECT id, source FROM rag_chunks WHERE repo_id = ? ORDER BY id",
+                sql: "SELECT id, source FROM rag_active_chunks WHERE repo_id = ? ORDER BY id",
                 arguments: [repoId]
             )
             return rows.compactMap { row in
@@ -355,7 +357,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
             }.joined(separator: " OR ")
             return try RAGChunk.fetchAll(db, sql: """
                 SELECT c.*
-                FROM rag_chunks c
+                FROM rag_active_chunks c
                 JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                 WHERE (\(parentConditions))
                   AND NOT EXISTS (SELECT 1 FROM rag_chunk_overrides o WHERE o.chunk_id = c.id AND o.is_excluded = 1)
@@ -372,7 +374,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
                 let placeholders = Array(repeating: "?", count: batch.count).joined(separator: ",")
                 result += try RAGChunk.fetchAll(db, sql: """
                     SELECT c.*
-                    FROM rag_chunks c
+                    FROM rag_active_chunks c
                     JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                     WHERE c.repo_id IN (\(placeholders))
                       AND c.source = 'metadata'
@@ -393,7 +395,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
         try await database.writer.read { db in
             try Int.fetchOne(db, sql: """
                 SELECT COUNT(*)
-                FROM rag_chunks c
+                FROM rag_active_chunks c
                 JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                 WHERE c.embedding_status IN ('pending', 'failed', 'stale')
                   AND NOT EXISTS (SELECT 1 FROM rag_chunk_overrides o WHERE o.chunk_id = c.id AND o.is_excluded = 1)
@@ -407,7 +409,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
                 SELECT
                     COALESCE(SUM(CASE WHEN c.embedding_status = 'ready' AND c.embedding_model = ? THEN 1 ELSE 0 END), 0) AS ready_chunks,
                     COALESCE(SUM(CASE WHEN c.embedding_status != 'keyword_only' THEN 1 ELSE 0 END), 0) AS total_chunks
-                FROM rag_chunks c
+                FROM rag_active_chunks c
                 JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                 WHERE NOT EXISTS (
                     SELECT 1 FROM rag_chunk_overrides o
@@ -426,7 +428,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
         return try await database.writer.read { db in
             try RAGChunk.fetchAll(db, sql: """
                 SELECT c.*
-                FROM rag_chunks c
+                FROM rag_active_chunks c
                 JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                 WHERE c.embedding_status IN ('pending', 'failed', 'stale')
                   AND c.embedding_claim_id IS NULL
@@ -458,9 +460,10 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
                     WHERE id = ? AND content_hash = ?
                       AND embedding_status IN ('pending', 'failed', 'stale')
                       AND embedding_claim_id IS NULL
-                    """, arguments: [claimID, chunk.chunkID, chunk.contentHash])
+                      AND id IN (SELECT id FROM rag_active_chunks WHERE id = ?)
+                    """, arguments: [claimID, chunk.chunkID, chunk.contentHash, chunk.chunkID])
                 guard db.changesCount == 1,
-                      let row = try RAGChunk.fetchOne(db, key: chunk.chunkID) else { continue }
+                      let row = try Self.activeChunk(db, id: chunk.chunkID) else { continue }
                 claimed.append(row)
             }
             return claimed
@@ -499,7 +502,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
                 return try Bool.fetchOne(db, sql: """
                     SELECT EXISTS(
                         SELECT 1
-                        FROM rag_chunks c
+                        FROM rag_active_chunks c
                         JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                         WHERE c.embedding_status = 'ready' AND c.embedding_model = ?
                           AND c.repo_id IN (\(placeholders))
@@ -532,7 +535,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
             arguments.append(limit)
             let rows = try Row.fetchAll(db, sql: """
                 SELECT c.id, c.repo_id, c.embedding
-                FROM rag_chunks c
+                FROM rag_active_chunks c
                 JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                 WHERE c.embedding_status = 'ready'
                   AND c.embedding_model = ?
@@ -560,7 +563,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
                 arguments.append(contentsOf: idBatch)
                 return try RAGChunk.fetchAll(db, sql: """
                     SELECT c.*
-                    FROM rag_chunks c
+                    FROM rag_active_chunks c
                     JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                     WHERE c.embedding_status = 'ready'
                       AND c.embedding_model = ?
@@ -583,7 +586,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
                 arguments.append(contentsOf: repoIDBatch)
                 return try RAGChunk.fetchAll(db, sql: """
                     SELECT c.*
-                    FROM rag_chunks c
+                    FROM rag_active_chunks c
                     JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                     WHERE c.embedding_status = 'ready'
                       AND c.embedding_model = ?
@@ -607,7 +610,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
                 arguments.append(contentsOf: repoIDBatch)
                 return try RAGChunk.fetchAll(db, sql: """
                     SELECT c.*
-                    FROM rag_chunks c
+                    FROM rag_active_chunks c
                     JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                     WHERE c.repo_id IN (\(placeholders))
                       AND NOT EXISTS (SELECT 1 FROM rag_chunk_overrides o WHERE o.chunk_id = c.id AND o.is_excluded = 1)
@@ -630,7 +633,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
             let rows = try Row.fetchAll(db, sql: """
                 SELECT c.*, bm25(rag_chunks_fts, 4.0, 2.0, 1.0) AS keyword_rank
                 FROM rag_chunks_fts
-                JOIN rag_chunks c ON c.id = rag_chunks_fts.rowid
+                JOIN rag_active_chunks c ON c.id = rag_chunks_fts.rowid
                 JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                 WHERE rag_chunks_fts MATCH ?
                   AND c.repo_id IN (\(placeholders))
@@ -706,7 +709,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
                     SUM(CASE WHEN c.embedding_status = 'failed' THEN 1 ELSE 0 END) AS failed_chunks,
                     SUM(CASE WHEN c.embedding_status = 'stale' OR (c.embedding_model IS NOT NULL AND c.embedding_model != ?) THEN 1 ELSE 0 END) AS stale_chunks
                 FROM repo_notes n
-                LEFT JOIN rag_chunks c ON c.repo_id = n.repo_id
+                LEFT JOIN rag_active_chunks c ON c.repo_id = n.repo_id
                     AND NOT EXISTS (
                         SELECT 1 FROM rag_chunk_overrides o
                         WHERE o.chunk_id = c.id AND o.is_excluded = 1
@@ -794,7 +797,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
                     SUM(CASE WHEN c.embedding_status = 'failed' THEN 1 ELSE 0 END) AS failed_chunks,
                     SUM(CASE WHEN c.embedding_status = 'stale' OR (c.embedding_model IS NOT NULL AND c.embedding_model != ?) THEN 1 ELSE 0 END) AS stale_chunks
                 FROM repo_notes n
-                LEFT JOIN rag_chunks c ON c.repo_id = n.repo_id
+                LEFT JOIN rag_active_chunks c ON c.repo_id = n.repo_id
                     AND NOT EXISTS (
                         SELECT 1 FROM rag_chunk_overrides o
                         WHERE o.chunk_id = c.id AND o.is_excluded = 1
@@ -841,7 +844,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
             let arguments = StatementArguments(values)!
             let chunks = try RAGChunk.fetchAll(db, sql: """
                 SELECT c.*
-                FROM rag_chunks c
+                FROM rag_active_chunks c
                 JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                 WHERE (\(predicate))
                   AND NOT EXISTS (SELECT 1 FROM rag_chunk_overrides o WHERE o.chunk_id = c.id AND o.is_excluded = 1)
@@ -859,7 +862,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
         try await database.writer.read { db in
             try RAGChunk.fetchAll(db, sql: """
                 SELECT c.*
-                FROM rag_chunks c
+                FROM rag_active_chunks c
                 JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                 LEFT JOIN rag_chunk_overrides o ON o.chunk_id = c.id
                 WHERE c.repo_id = ? AND COALESCE(o.is_excluded, 0) = 0
@@ -874,7 +877,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
             let rows = try Row.fetchAll(db, sql: """
                 SELECT c.*, COALESCE(o.is_excluded, 0) AS browser_is_excluded,
                        CASE WHEN o.override_content IS NULL THEN 0 ELSE 1 END AS browser_has_override
-                FROM rag_chunks c
+                FROM rag_active_chunks c
                 JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                 LEFT JOIN rag_chunk_overrides o ON o.chunk_id = c.id
                 LEFT JOIN rag_chunk_tombstones t ON t.repo_id = c.repo_id
@@ -905,7 +908,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
             // 否则 Inspector 点到的第 N 条会滚到浏览器里另一条。
             let ids = try Int64.fetchAll(db, sql: """
                 SELECT c.id
-                FROM rag_chunks c
+                FROM rag_active_chunks c
                 JOIN repo_notes n ON n.repo_id = c.repo_id AND n.library_state = 'in_library'
                 LEFT JOIN rag_chunk_tombstones t ON t.repo_id = c.repo_id
                     AND t.source = c.source
@@ -923,6 +926,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
         let cleanContent = content.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanContent.isEmpty else { return }
         try await database.writer.write { db in
+            guard try Self.activeChunk(db, id: id) != nil else { return }
             try ensureOverrideBaseline(db, chunkID: id)
             let now = ISO8601DateFormatter.shared.string(from: Date())
             let tokenCount = max(1, cleanContent.count / 4)
@@ -945,9 +949,10 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
     func setKnowledgeChunkExcluded(id: Int64, isExcluded: Bool) async throws {
         try await database.writer.write { db in
             if isExcluded,
-               try RAGChunk.fetchOne(db, key: id)?.source == .metadata {
+               try Self.activeChunk(db, id: id)?.source == .metadata {
                 throw RAGChunkMutationError.metadataIsSystemManaged
             }
+            guard try Self.activeChunk(db, id: id) != nil else { return }
             try ensureOverrideBaseline(db, chunkID: id)
             try db.execute(sql: "UPDATE rag_chunk_overrides SET is_excluded = ?, updated_at = ? WHERE chunk_id = ?", arguments: [isExcluded, ISO8601DateFormatter.shared.string(from: Date()), id])
         }
@@ -956,7 +961,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
     /// 第二次删除写入 tombstone 后再删除索引行，保留“不可恢复”的用户意图而不保留可召回数据。
     func permanentlyDeleteKnowledgeChunk(id: Int64) async throws {
         try await database.writer.write { db in
-            guard let chunk = try RAGChunk.fetchOne(db, key: id) else { return }
+            guard let chunk = try Self.activeChunk(db, id: id) else { return }
             guard chunk.source != .metadata else {
                 throw RAGChunkMutationError.metadataIsSystemManaged
             }
@@ -974,7 +979,8 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
 
     func restoreKnowledgeChunk(id: Int64) async throws {
         try await database.writer.write { db in
-            guard let row = try Row.fetchOne(db, sql: "SELECT * FROM rag_chunk_overrides WHERE chunk_id = ?", arguments: [id]) else { return }
+            guard try Self.activeChunk(db, id: id) != nil,
+                  let row = try Row.fetchOne(db, sql: "SELECT * FROM rag_chunk_overrides WHERE chunk_id = ?", arguments: [id]) else { return }
             let originalTitle: String = row["original_title"]
             let originalPath: String = row["original_section_path"]
             let originalContent: String = row["original_content"]
@@ -998,17 +1004,22 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
         try await database.writer.read { db in
             try Int64.fetchOne(db, sql: """
                 SELECT COALESCE(SUM(length(content) + COALESCE(length(embedding), 0)), 0)
-                FROM rag_chunks
+                FROM rag_active_chunks
                 """) ?? 0
         }
     }
 
     func deleteAll() async throws {
         try await database.writer.write { db in
-            _ = try RAGChunk.deleteAll(db)
+            try db.execute(sql: "DELETE FROM rag_chunks WHERE id IN (SELECT id FROM rag_active_chunks)")
             // 清空知识库后旧统计不再代表当前索引，避免下次打开 Inspector 显示过期的成功摘要。
             try db.execute(sql: "DELETE FROM rag_index_refresh_summary")
         }
+    }
+
+    /// 主键可能来自旧界面或外部检索，不能绕过当前整理范围。
+    private static func activeChunk(_ db: Database, id: Int64) throws -> RAGChunk? {
+        try RAGChunk.fetchOne(db, sql: "SELECT * FROM rag_active_chunks WHERE id = ?", arguments: [id])
     }
 
     private static func identity(sourceId: String, chunkKey: String) -> String {
@@ -1025,7 +1036,7 @@ struct GRDBRAGChunkRepository: RAGChunkRepositoryProtocol {
         let now = ISO8601DateFormatter.shared.string(from: Date())
         try db.execute(sql: """
             INSERT INTO rag_chunk_overrides (chunk_id, original_title, original_section_path, original_content, is_excluded, updated_at)
-            SELECT id, title, section_path, content, 0, ? FROM rag_chunks WHERE id = ?
+            SELECT id, title, section_path, content, 0, ? FROM rag_active_chunks WHERE id = ?
             ON CONFLICT(chunk_id) DO NOTHING
             """, arguments: [now, chunkID])
     }

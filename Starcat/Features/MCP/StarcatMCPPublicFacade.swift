@@ -69,6 +69,36 @@ final class StarcatMCPPublicFacade {
         sessionChanging = !succeeded
     }
 
+    /// 预览只读聚合状态。任务不拥有共享执行器，客户端不能取消其他入口发起的同步。
+    func iCloudSyncOperation(_ name: String, dryRun: Bool, runtime: ICloudSyncRuntime) async throws -> Value {
+        let status: ICloudSyncStatus
+        do { status = try await runtime.readStatus() }
+        catch is CancellationError { throw CancellationError() }
+        catch {
+            throw StarcatPublicCapabilityError(code: "ICLOUD_STATUS_UNAVAILABLE", message: "iCloud sync status could not be read.")
+        }
+        let publicStatus = try StarcatMCPJSON.value(status)
+        if name == "get_icloud_sync_status" { return publicStatus }
+        if dryRun { return preview(name, target: publicStatus) }
+        guard status.enabled, ![.unavailable, .requiresPro, .signedOut, .accountChanged].contains(status.phase) else {
+            throw StarcatPublicCapabilityError(code: "ICLOUD_SYNC_UNAVAILABLE", message: "Check iCloud sync settings in Starcat.")
+        }
+        guard !tasks.hasActive(kind: name) else {
+            throw StarcatPublicCapabilityError(code: "TASK_CONFLICT", message: "An iCloud sync retry is already active.")
+        }
+        return try tasks.start(kind: name, supportsCancellation: false) {
+            do {
+                try await runtime.retry()
+                return try StarcatMCPJSON.value(await runtime.readStatus())
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // CloudKit/GitHub 的原始错误可能带记录及账号，任务结果只返回稳定的错误码。
+                throw StarcatPublicCapabilityError(code: "ICLOUD_SYNC_FAILED", message: "iCloud sync did not finish. Check its status in Starcat.")
+            }
+        }
+    }
+
     func requireReadySession() throws {
         guard !sessionChanging else {
             throw StarcatPublicCapabilityError(code: "SESSION_CHANGING", message: "The account database is changing or unavailable.")
@@ -164,6 +194,8 @@ final class StarcatMCPPublicFacade {
             return try tasks.cancel(id: id)
         case "get_sync_status":
             return syncStatus(app.syncManager)
+        case "get_icloud_sync_status", "retry_icloud_sync":
+            return try await iCloudSyncOperation(name, dryRun: dryRun, runtime: app.iCloudSync)
         default:
             break
         }

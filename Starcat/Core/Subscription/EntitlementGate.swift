@@ -130,6 +130,18 @@ final class EntitlementGate {
         throw EntitlementGateError.requiresPro(feature: feature)
     }
 
+    /// 云写入会跨设备持久化；不能沿用给纯本地测试和 Debug 界面使用的 Pro 兜底。
+    /// 不改变其它功能的权益行为，也不接受另一分发渠道的购买。
+    func requireCloudSyncPro(for channel: DistributionChannel, now: Date = Date()) throws {
+        try requirePro(.cloudSync)
+        let entitlement = entitlementProvider.entitlement
+        let expectedSource: ProEntitlement.Source = channel.isAppStore ? .storeKit : .directLicense
+        guard entitlement.source == expectedSource, entitlement.verifiedAt != nil,
+              entitlement.expirationDate.map({ $0 > now }) ?? true else {
+            throw EntitlementGateError.requiresPro(feature: .cloudSync)
+        }
+    }
+
     /// Pro-only 功能校验（本地 AI 免费，dong4j 2026-09-12 拍板）。
     ///
     /// `usesLocalOnly == true` 表示该功能的全部模型依赖都解析到 `.localAI`

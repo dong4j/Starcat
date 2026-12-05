@@ -229,11 +229,11 @@ struct KnowledgeBaseAnalyticsExecutor: KnowledgeBaseAnalyticsExecuting {
         case .repositoriesWithRecentlyGeneratedAISummaries:
             return "COUNT(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM ai_summaries s WHERE s.repo_id = r.id AND datetime(s.generated_at) >= datetime('now', '-30 days')) THEN r.id END)"
         case .excludedRAGChunks:
-            return "SUM((SELECT COUNT(*) FROM rag_chunks c JOIN rag_chunk_overrides o ON o.chunk_id = c.id AND o.is_excluded = 1 WHERE c.repo_id = r.id))"
+            return "SUM((SELECT COUNT(*) FROM rag_active_chunks c JOIN rag_chunk_overrides o ON o.chunk_id = c.id AND o.is_excluded = 1 WHERE c.repo_id = r.id))"
         case .repositoriesWithoutREADME:
-            return "COUNT(DISTINCT CASE WHEN NOT EXISTS (SELECT 1 FROM rag_chunks c WHERE c.repo_id = r.id AND c.source = 'readme') THEN r.id END)"
+            return "COUNT(DISTINCT CASE WHEN NOT EXISTS (SELECT 1 FROM rag_active_chunks c WHERE c.repo_id = r.id AND c.source = 'readme') THEN r.id END)"
         case .repositoriesWithoutIndexableSource:
-            return "COUNT(DISTINCT CASE WHEN NOT EXISTS (SELECT 1 FROM rag_chunks c WHERE c.repo_id = r.id AND NOT EXISTS (SELECT 1 FROM rag_chunk_overrides o WHERE o.chunk_id = c.id AND o.is_excluded = 1)) THEN r.id END)"
+            return "COUNT(DISTINCT CASE WHEN NOT EXISTS (SELECT 1 FROM rag_active_chunks c WHERE c.repo_id = r.id AND NOT EXISTS (SELECT 1 FROM rag_chunk_overrides o WHERE o.chunk_id = c.id AND o.is_excluded = 1)) THEN r.id END)"
         case .repositoriesOrganized:
             return "COUNT(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM repo_tags rt WHERE rt.repo_id = r.id) OR NULLIF(TRIM(n.content), '') IS NOT NULL OR n.status IN ('read', 'using') THEN r.id END)"
         case .repositoriesUntagged:

@@ -2,7 +2,7 @@
 
 > 登记 Starcat 主仓库中仍存在的分支。分支是否存在及 worktree 归属以 Git refs 和 `git worktree list` 为准。
 >
-> 分支操作遵循 [Git 分支与 Worktree 操作规范](docs/5-规范/Git-分支与Worktree规范.md)。最近核对日期为 2026-12-03。
+> 分支操作遵循 [Git 分支与 Worktree 操作规范](docs/5-规范/Git-分支与Worktree规范.md)。最近核对日期为 2026-12-05。
 
 ## 登记说明
 
@@ -16,10 +16,5 @@
 |---|---|---|---|---|
 | `main` | 本地及 `origin/main` | 稳定发布主线。 | `长期保留` | 按发布流程同步已验收的变更。 |
 | `dev` | 本地及 `origin/dev` | 日常开发与功能集成主线。 | `开发中` | 集成已验收功能，按发布流程同步 `main`。 |
-| `feature/1.9.9` | 根目录 worktree `.` 及 `origin/feature/1.9.9` | 从 `dev@33248ea1` 启动 1.9.9，承载主窗口工作区、官网与手册更新等本版任务。 | `开发中` | 按 [1.9.9 Checklist](docs/4-工程进度/版本迭代/1.9.9-迭代计划.md) 实施和验收，完成后合回 `dev`。 |
-| `codex/v199-r01-dependency-model-audit` | `../Starcat-v199-r01-dependency-model-audit` | 从 `feature/1.9.9@cf43a479` 核对第三方依赖、二进制、内嵌资源与本地 AI 模型候选。 | `开发中`，核查文档已提交。 | 审阅核查结果和入册建议，验收后合回 `feature/1.9.9`。 |
+| `feature/1.9.9` | 根目录 worktree `.` 及 `origin/feature/1.9.9` | 从 `dev@33248ea1` 启动 1.9.9，承载主窗口工作区、分类历史范围、官网与手册、iCloud 同步等本版任务。 | `开发中` | 按 [1.9.9 Checklist](docs/4-工程进度/版本迭代/1.9.9-迭代计划.md) 实施和验收，完成后合回 `dev`。 |
 | `dong4j/v199-07-icloud-business` | `~/orca/workspaces/Starcat/v199-07-icloud-business` | 从 `feature/1.9.9@b00f9da1` 实现 V199-07 双渠道 iCloud 业务同步。 | `已合并`至本地版本分支；业务实机与 Production 尚未验收。 | 保留 worktree 内业务测试包；完成验收、确认保留事项后再审查清理。 |
-| `dong4j/v199-04-scope-latency-review` | 仅本地，分支头 `891bcf58`，专项 worktree 已移除。 | 从 `feature/1.9.9@7700bd56` 延续 V199-04 历史范围设置、性能与界面复验。 | `已合并`，客户端和专项验收记录已整合至本地 `dev@60c5c1ef`。Git 因提交拓扑拒绝安全删除，保留分支。 | Awesome 与每日热点继续在 `dev` 做实机验收，验收细节见专项 Checklist。 |
-| `perf/v199-05-repo-deep-pagination` | 本地 | 从 `dev@33248ea1` 优化中栏深分页加载、头像缓存与深页定位。 | `已合并`，分支头已进入本地 `feature/1.9.9`。 | 在版本分支完成实机验收，本地分支待清理。 |
-
-> 2026-12-03 补充：`dong4j/v199-04-scope-latency-review@891bcf58` 已合入本地 `feature/1.9.9`；Awesome 与每日热点后续在版本分支验收。原专项分支暂时保留。

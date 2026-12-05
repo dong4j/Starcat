@@ -230,9 +230,8 @@ struct LinuxDoRepositoryTests {
         let gate = RepoCardPaginationGate()
         let page = RepoCardPaginationPage(identity: "linuxdo", visibleItemCount: 20, loadedItemCount: 20, hasMore: true)
         gate.update(page, isLoading: false)
-        // dev 保留原有 10 行预取门槛，剩 11 行时不能提前领取分页。
-        #expect(!gate.claim(page, appearingIndex: 8))
-        for index in 9..<20 where gate.claim(page, appearingIndex: index) {
+        // 20 行首屏已全部落在仓库卡片的预取区间；首行触发后同页只可领取一次。
+        for index in 0..<20 where gate.claim(page, appearingIndex: index) {
             await model.loadMore(requested: request, store: fixture.store)
         }
         #expect(model.rows.count == 40)

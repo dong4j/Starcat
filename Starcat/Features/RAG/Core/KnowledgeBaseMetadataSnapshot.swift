@@ -579,7 +579,7 @@ struct KnowledgeBaseMetadataSnapshotProvider: Sendable {
                         c.embedding_status = 'ready' AND c.embedding_model IS NOT NULL AND c.embedding_model != ?
                     ) THEN 1 ELSE 0 END), 0) AS stale_chunks
                 FROM repo_notes n
-                LEFT JOIN rag_chunks c ON c.repo_id = n.repo_id
+                LEFT JOIN rag_active_chunks c ON c.repo_id = n.repo_id
                     AND NOT EXISTS (SELECT 1 FROM rag_chunk_overrides o WHERE o.chunk_id = c.id AND o.is_excluded = 1)
                 WHERE n.library_state = 'in_library'
                 """, arguments: [embeddingModel, embeddingModel])!
@@ -602,7 +602,7 @@ struct KnowledgeBaseMetadataSnapshotProvider: Sendable {
                     ) AND (c.embedding_status = 'stale' OR (
                         c.embedding_status = 'ready' AND c.embedding_model IS NOT NULL AND c.embedding_model != ?
                     )) THEN 1 ELSE 0 END), 0) AS stale_chunk_count
-                FROM rag_chunks c
+                FROM rag_active_chunks c
                 JOIN repo_notes n ON n.repo_id = c.repo_id
                 WHERE n.library_state = 'in_library'
                 GROUP BY c.source
@@ -637,20 +637,20 @@ struct KnowledgeBaseMetadataSnapshotProvider: Sendable {
             let availability = try Row.fetchOne(db, sql: """
                 SELECT
                     COALESCE(SUM(CASE WHEN EXISTS (
-                        SELECT 1 FROM rag_chunks c
+                        SELECT 1 FROM rag_active_chunks c
                         JOIN rag_chunk_overrides o ON o.chunk_id = c.id AND o.is_excluded = 1
                         WHERE c.repo_id = n.repo_id
                     ) THEN (
-                        SELECT COUNT(*) FROM rag_chunks c
+                        SELECT COUNT(*) FROM rag_active_chunks c
                         JOIN rag_chunk_overrides o ON o.chunk_id = c.id AND o.is_excluded = 1
                         WHERE c.repo_id = n.repo_id
                     ) ELSE 0 END), 0) AS excluded_chunk_count,
                     COALESCE(SUM(CASE WHEN NOT EXISTS (
-                        SELECT 1 FROM rag_chunks c
+                        SELECT 1 FROM rag_active_chunks c
                         WHERE c.repo_id = n.repo_id AND c.source = 'readme'
                     ) THEN 1 ELSE 0 END), 0) AS without_readme_count,
                     COALESCE(SUM(CASE WHEN NOT EXISTS (
-                        SELECT 1 FROM rag_chunks c
+                        SELECT 1 FROM rag_active_chunks c
                         WHERE c.repo_id = n.repo_id
                           AND NOT EXISTS (
                               SELECT 1 FROM rag_chunk_overrides o
@@ -659,11 +659,11 @@ struct KnowledgeBaseMetadataSnapshotProvider: Sendable {
                     ) THEN 1 ELSE 0 END), 0) AS without_indexable_source_count
                     ,
                     COALESCE(SUM(CASE WHEN EXISTS (
-                        SELECT 1 FROM rag_chunks c
+                        SELECT 1 FROM rag_active_chunks c
                         WHERE c.repo_id = n.repo_id AND c.source = 'readme'
                     ) THEN 1 ELSE 0 END), 0) AS readme_source_count,
                     COALESCE(SUM(CASE WHEN EXISTS (
-                        SELECT 1 FROM rag_chunks c
+                        SELECT 1 FROM rag_active_chunks c
                         WHERE c.repo_id = n.repo_id
                           AND NOT EXISTS (
                               SELECT 1 FROM rag_chunk_overrides o
@@ -671,7 +671,7 @@ struct KnowledgeBaseMetadataSnapshotProvider: Sendable {
                           )
                     ) THEN 1 ELSE 0 END), 0) AS indexable_source_count,
                     COALESCE(SUM(CASE WHEN EXISTS (
-                        SELECT 1 FROM rag_chunks c
+                        SELECT 1 FROM rag_active_chunks c
                         WHERE c.repo_id = n.repo_id
                           AND c.embedding_status = 'ready'
                           AND c.embedding_model = ?
@@ -681,7 +681,7 @@ struct KnowledgeBaseMetadataSnapshotProvider: Sendable {
                           )
                     ) THEN 1 ELSE 0 END), 0) AS embedding_ready_count,
                     COALESCE(SUM(CASE WHEN EXISTS (
-                        SELECT 1 FROM rag_chunks c
+                        SELECT 1 FROM rag_active_chunks c
                         WHERE c.repo_id = n.repo_id
                           AND NOT EXISTS (
                               SELECT 1 FROM rag_chunk_overrides o

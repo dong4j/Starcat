@@ -72,6 +72,7 @@ struct GRDBSearchHistoryRepository: SearchHistoryRepositoryProtocol {
                 """,
                 arguments: [newID, trimmed, lower, nowISO, nowISO, nowISO]
             )
+            try ICloudSyncChangeJournal.recordSearch(lower, deleted: false, in: db)
 
             // 淘汰策略：每次 INSERT 后检查总数；超 limit 则按 decayedScore 升序删一条。
             // 这里我们没法在纯 SQL 里算 pow，所以 SELECT 出来在内存里算分淘汰。
@@ -97,6 +98,9 @@ struct GRDBSearchHistoryRepository: SearchHistoryRepositoryProtocol {
                 sql: "DELETE FROM search_history WHERE query_lower = ?",
                 arguments: [lower]
             )
+            if db.changesCount > 0 {
+                try ICloudSyncChangeJournal.recordSearch(lower, deleted: true, in: db)
+            }
         }
     }
 

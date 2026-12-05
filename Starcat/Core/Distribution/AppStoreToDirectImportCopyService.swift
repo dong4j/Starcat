@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import GRDB
 
 enum AppStoreToDirectImportError: Error, Equatable, LocalizedError {
     case storeAppRunning
@@ -94,6 +95,7 @@ struct AppStoreToDirectImportCopyService {
             throw AppStoreToDirectImportError.storeDataUnreadable
         }
 
+        try resetCloudConsent(in: stagedAppSupport)
         try commitStagedDirectory("app-support", under: stagingRoot, to: layout.directStarcatAppSupport)
         try commitStagedDirectory("product-support", under: stagingRoot, to: layout.directProductSupport)
         try commitStagedDirectory("kingfisher", under: stagingRoot, to: layout.directKingfisherCache)
@@ -125,6 +127,25 @@ struct AppStoreToDirectImportCopyService {
         if lowered.contains("storekit") { return false }
         if lowered.contains("transaction") { return false }
         return true
+    }
+
+    /// Direct 接收本机业务数据，但不是同一个云客户端。只清暂存副本上的同意与云游标，
+    /// 保留已归属的本机业务数据；任何故障都发生在替换 Direct 目录以前。
+    private func resetCloudConsent(in root: URL) throws {
+        let users = root.appendingPathComponent(AppConstants.usersDirectoryName, isDirectory: true)
+        guard fileManager.fileExists(atPath: users.path) else { return }
+        let directories = try fileManager.contentsOfDirectory(at: users, includingPropertiesForKeys: nil)
+        for directory in directories {
+            let file = directory.appendingPathComponent(AppConstants.databaseFileName)
+            guard fileManager.fileExists(atPath: file.path) else { continue }
+            // 非 SQLite 文件不属于云迁移；既有导入仍按原规则保留这些文件。
+            let input = try FileHandle(forReadingFrom: file)
+            let header = try input.read(upToCount: 16)
+            try input.close()
+            guard header == Data("SQLite format 3\0".utf8) else { continue }
+            let queue = try DatabaseQueue(path: file.path)
+            try queue.write { db in try ICloudSyncLocalLedger.resetImportedConsent(in: db) }
+        }
     }
 
     private func stageExistingDirectory(

@@ -14,6 +14,7 @@
 //  - Languages 行点击 → 设置 selection 为 .language(lang)
 //
 
+import AppKit
 import SwiftUI
 
 /// GitHub Stars List 编辑器 Sheet 载荷。
@@ -74,6 +75,8 @@ struct SidebarView: View {
     /// 静态界面的用户增加负担。与项目内 `ListRowRevealModifier` / `RepoLocalSections`
     /// / `BorderBeamSearchField` 等动画路径处理方式一致。
     @Environment(\.starcatReduceMotion) private var reduceMotion
+    @Environment(\.starcatContinuousAnimationsPaused) private var continuousAnimationsPaused
+    @State private var isSidebarWindowVisible = false
     /// HOM-126：自动整理调度器。Sidebar 底部观察 `isAutoTidyRunning` 决定是否
     /// 显示「AI 自动整理中 N/M」轻量行；点击 / hover 可查看 popover 详情。
     @Environment(AutoTidyScheduler.self) private var autoTidyScheduler
@@ -287,9 +290,6 @@ struct SidebarView: View {
         @Bindable var awesomeStore = dependencies.awesomeStore
         VStack(spacing: 0) {
             sidebarFixedHeader
-                // macOS Sheet 不会让宿主窗口退出前台。AI 分组窗口展示期间把侧栏的
-                // 12/20 FPS 装饰时钟切成静态分支，让出转场渲染预算。
-                .environment(\.starcatContinuousAnimationsPaused, showGitHubStarListAIGroupingSheet)
             // 两个板块在同一时段交接，不先把导航淡到全透明；固定容器避免列表尺寸参与过渡。
             ZStack(alignment: .topLeading) {
                 sidebarList(for: selectedPage)
@@ -988,9 +988,19 @@ struct SidebarView: View {
             // 语言提示向下浮出资料区，需要绘制在相邻贡献草坪上方。
             .zIndex(1)
 
-            // 贡献草坪：与 Activity 选中/tint 完全解耦；固定 id 保持 TimelineView identity。
+            // 草坪与仓库选中态解耦。Sheet 展示时主窗仍可见，因此保留独立暂停条件。
             SidebarContributionGraphSection()
                 .id("sidebar-contribution-graph")
+                .environment(
+                    \.starcatContinuousAnimationsPaused,
+                    continuousAnimationsPaused || showGitHubStarListAIGroupingSheet || !isSidebarWindowVisible
+                )
+                .background {
+                    SidebarWindowVisibilityProbe(isVisible: $isSidebarWindowVisible)
+                        .frame(width: 0, height: 0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
 
             rootNavigationBar
                 .padding(.horizontal, 8)
@@ -3185,5 +3195,65 @@ struct SidebarView: View {
     /// Sidebar 的语言高亮只读左侧单选 `repoLanguageFilter`，不再与全局筛选多选联动。
     private func isManageLanguageFilterSelected(_ filter: RepoLanguageFilter) -> Bool {
         viewModel.effectiveGlobalFilterState.repoLanguageFilter == filter
+    }
+}
+
+/// 只观察侧栏实际所在的窗口，不把失焦误当成被遮挡。
+struct SidebarWindowVisibilityProbe: NSViewRepresentable {
+    @Binding var isVisible: Bool
+
+    func makeNSView(context: Context) -> HostView {
+        let view = HostView(frame: .zero)
+        updateNSView(view, context: context)
+        return view
+    }
+
+    func updateNSView(_ nsView: HostView, context: Context) {
+        nsView.onVisibilityChange = { [binding = $isVisible] visible in
+            guard binding.wrappedValue != visible else { return }
+            binding.wrappedValue = visible
+        }
+    }
+
+    static func dismantleNSView(_ nsView: HostView, coordinator: ()) {
+        nsView.onVisibilityChange = nil
+        NotificationCenter.default.removeObserver(nsView)
+    }
+
+    final class HostView: NSView {
+        var onVisibilityChange: ((Bool) -> Void)?
+        private var isUpdateScheduled = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self)
+            if let window {
+                for name in [
+                    NSWindow.didChangeOcclusionStateNotification,
+                    NSWindow.didMiniaturizeNotification,
+                    NSWindow.didDeminiaturizeNotification
+                ] {
+                    center.addObserver(self, selector: #selector(windowVisibilityChanged), name: name, object: window)
+                }
+            }
+            scheduleVisibilityUpdate()
+        }
+
+        @objc private func windowVisibilityChanged(_ notification: Notification) {
+            scheduleVisibilityUpdate()
+        }
+
+        private func scheduleVisibilityUpdate() {
+            guard !isUpdateScheduled else { return }
+            isUpdateScheduled = true
+            // 挂窗时可能仍在 SwiftUI 更新事务内；延后并从最终宿主读取，避免旧窗状态回填。
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.isUpdateScheduled = false
+                let visible = self.window.map { !$0.isMiniaturized && $0.occlusionState.contains(.visible) } ?? false
+                self.onVisibilityChange?(visible)
+            }
+        }
     }
 }

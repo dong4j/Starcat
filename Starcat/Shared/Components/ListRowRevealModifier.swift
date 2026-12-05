@@ -50,14 +50,11 @@ extension View {
     ///   - snapshotID: 列表快照版本；快照变化时重新播放 reveal。
     ///   - skipAnimation: 少数调用方可显式跳过行动画（例如 Activity 切分类性能兜底）。
     ///     默认 false；排序切换 / 首次加载仍保留 reveal。
-    ///   - replayAfterSnapshotCommit: 是否在快照变化后先提交一帧隐藏状态再播放。
-    ///     默认关闭，避免改变现有列表的分页 / 刷新行为；只给明确拥有“发布完成”触发器的列表启用。
     @ViewBuilder
     func listRowReveal(
         index: Int,
         snapshotID: Int,
-        skipAnimation: Bool = false,
-        replayAfterSnapshotCommit: Bool = false
+        skipAnimation: Bool = false
     ) -> some View {
         // 只有首屏 15 行需要 reveal。更深的行直接返回原 View，避免给长列表每一行都
         // 分配两份 @State 和三个生命周期回调。
@@ -65,8 +62,7 @@ extension View {
             modifier(ListRowRevealModifier(
                 index: index,
                 snapshotID: snapshotID,
-                skipAnimation: skipAnimation,
-                replayAfterSnapshotCommit: replayAfterSnapshotCommit
+                skipAnimation: skipAnimation
             ))
         } else {
             self
@@ -123,12 +119,10 @@ private struct ListRowRevealModifier: ViewModifier {
     let index: Int
     let snapshotID: Int
     let skipAnimation: Bool
-    let replayAfterSnapshotCommit: Bool
 
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @Environment(\.starcatListInteractionSuppressed) private var interactionSuppressed
     @State private var isVisible = false
-    @State private var revealGeneration = 0
 
     /// 是否跳过动画。
     ///
@@ -142,59 +136,20 @@ private struct ListRowRevealModifier: ViewModifier {
         content
             .opacity(isVisible || bypassAnimation ? 1 : 0)
             .offset(y: isVisible || bypassAnimation ? 0 : ListRowRevealMetrics.verticalOffset)
-            .onAppear {
-                reveal(afterRenderCommit: false)
-            }
-            .onChange(of: snapshotID) { _, _ in
-                reveal(afterRenderCommit: replayAfterSnapshotCommit)
-            }
-            .onDisappear {
-                guard replayAfterSnapshotCommit else { return }
-                // 让已经离屏的 row 取消下一帧待执行的 reveal，避免快速切换后旧任务回写。
-                revealGeneration &+= 1
-            }
+            .onAppear { reveal() }
+            .onChange(of: snapshotID) { reveal() }
             .onChange(of: interactionSuppressed) { _, isSuppressed in
-                guard isSuppressed else { return }
-                revealGeneration &+= 1
-                isVisible = true
+                if isSuppressed { isVisible = true }
             }
     }
 
-    private func reveal(afterRenderCommit: Bool) {
-        guard afterRenderCommit else {
-            revealImmediately()
-            return
-        }
-
-        revealGeneration &+= 1
-        let generation = revealGeneration
-
+    private func reveal() {
         guard !bypassAnimation else {
             isVisible = true
             return
         }
 
         isVisible = false
-        // SwiftUI 可能合并同一轮更新里的 false -> true；非阻塞等待约一个显示帧，
-        // 让隐藏状态先有机会提交。只有首屏最多 15 个 row 会走到这里。
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(20))
-            guard generation == revealGeneration else { return }
-            animateReveal()
-        }
-    }
-
-    private func revealImmediately() {
-        guard !bypassAnimation else {
-            isVisible = true
-            return
-        }
-
-        isVisible = false
-        animateReveal()
-    }
-
-    private func animateReveal() {
         let delay = ListRowRevealMetrics.staggerDelay(for: index)
         withAnimation(.easeOut(duration: ListRowRevealMetrics.duration).delay(delay)) {
             isVisible = true

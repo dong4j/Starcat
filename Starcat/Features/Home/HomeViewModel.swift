@@ -182,7 +182,19 @@ final class HomeViewModel {
     ///
     /// D-04：`private(set)` 收敛——只有 ViewModel 内部 `sliceToCurrentPage()`
     /// 能改，避免外部 View 直接覆写引发状态漂移。
-    private(set) var items: [Repo] = []
+    private(set) var items: [Repo] = [] {
+        didSet {
+            rebuildLoadedRepoIndexIfNeeded(from: oldValue)
+        }
+    }
+
+    /// 已加载行的 ID → 位置索引。
+    ///
+    /// 深分页后同一个 `ensureRepoVisible` / `selectedRepo` 查询若继续线性扫全前缀，
+    /// 点击第 2,000 行仍要付出 O(loaded) 成本。这里只在纯追加时增量更新；
+    /// 排序 / 过滤 / 快照替换是低频操作，重建一次即可。
+    /// 注意：它只服务“当前已加载 UI 前缀”，不能当作全集索引。
+    @ObservationIgnored private var loadedRepoIndexByID: [Int64: Int] = [:]
 
     /// R-07（2026-06-15）：当前 filter + sort 后的"全集"。
     ///
@@ -247,6 +259,9 @@ final class HomeViewModel {
 
     /// 数据库 OFFSET 和内存切片使用同一中栏页大小。
     static let pageSize = ListPaginationPolicy.repoCardPageSize
+
+    /// 中栏首屏专用数量；页大小继续保留 20，用于兼容既有页码/定位语义。
+    static let initialPageSize = ListPaginationPolicy.repoCardInitialCount
 
     /// Manage 普通分类的数据库分页模式。
     ///
@@ -345,13 +360,39 @@ final class HomeViewModel {
             // 置顶快照仍是旧的 isStarred=false，但 All Stars 已含新行；
             // 列表会隐藏置顶卡改画列表行，详情必须跟着切过去，否则星星空心。
             // 仓还不在列表里时继续用置顶快照，挡住抢选第一条。
-            if let live = filteredSorted.first(where: { $0.id == pinned.id }) {
+            if let live = loadedRepo(for: pinned.id) ?? filteredSorted.first(where: { $0.id == pinned.id }) {
                 return live
             }
             return pinned
         }
         guard let id = selectedRepoID else { return nil }
+        if let loaded = loadedRepo(for: id) { return loaded }
         return filteredSorted.first { $0.id == id }
+    }
+
+    /// O(1) 查询已加载前缀；找不到返回 nil，不隐式扩大到全集。
+    private func loadedRepo(for repoId: Int64) -> Repo? {
+        loadedRepoIndexByID[repoId].map { items[$0] }
+    }
+
+    /// 增量维护索引；检测到非追加变化时一次性重建。
+    private func rebuildLoadedRepoIndexIfNeeded(from previous: [Repo]) {
+        let current = items
+        let isPureAppend = current.count > previous.count && current.starts(with: previous)
+        if isPureAppend {
+            for index in previous.count..<current.count {
+                loadedRepoIndexByID[current[index].id] = index
+            }
+            return
+        }
+        loadedRepoIndexByID = Dictionary(
+            uniqueKeysWithValues: current.enumerated().map { ($0.element.id, $0.offset) }
+        )
+    }
+
+    /// 供测试与诊断核对新旧行位置；生产路径请优先使用 `loadedRepo(for:)`。
+    func loadedRepoPosition(for repoId: Int64) -> Int? {
+        loadedRepoIndexByID[repoId]
     }
 
     /// 中栏列表加载中（首次加载，无缓存可用）。
@@ -3520,17 +3561,32 @@ final class HomeViewModel {
         let queryLimit: Int
         let queryOffset: Int
         if isAppend {
-            requestedLimit = Self.pageSize
-            queryLimit = Self.pageSize + 1
+            // OFFSET 已经是上一批的真实边界；新批大小只依据当前已加载行数决定。
+            // 这样浅层保持 40 行跟手，深层切换到 120 行，减少主线程发布次数。
+            requestedLimit = ListPaginationPolicy.repoCardAppendCount(
+                afterLoadedCount: databasePageOffset
+            )
+            queryLimit = requestedLimit + 1
             queryOffset = databasePageOffset
         } else {
             switch reason {
             case .refreshPreservingPage:
-                requestedLimit = max(pageWindows[listQuery], items.count)
+                requestedLimit = max(
+                    ListPaginationPolicy.repoCardInitialCount,
+                    pageWindows[listQuery],
+                    items.count
+                )
             case .jump(let targetCount):
-                requestedLimit = max(pageWindows[listQuery], targetCount)
+                requestedLimit = max(
+                    ListPaginationPolicy.repoCardInitialCount,
+                    pageWindows[listQuery],
+                    targetCount
+                )
             case .reset, .append:
-                requestedLimit = pageWindows[listQuery]
+                requestedLimit = max(
+                    ListPaginationPolicy.repoCardInitialCount,
+                    pageWindows[listQuery]
+                )
             }
             queryLimit = requestedLimit + 1
             queryOffset = 0
@@ -3655,7 +3711,9 @@ final class HomeViewModel {
                         let newRows = pageRows.filter { self.databasePageIDs.insert($0.id).inserted }
                         self.databasePageOffset += pageRows.count
                         self.items.append(contentsOf: newRows)
-                        self.pageWindows.remember(queryOffset + requestedLimit, for: requestedListQuery)
+                        // 记录真实加载边界，而不是“计划请求的数量”。尾批不足 40/120 时，
+                        // 后台刷新只能恢复实际已读前缀，否则数据增长后会意外多发布几十行。
+                        self.pageWindows.remember(queryOffset + pageRows.count, for: requestedListQuery)
                         self.rawItems = self.items
                         self.filteredSorted = self.items
                         self.visibleRepoTotalCount = queryTotalCount
@@ -3701,7 +3759,7 @@ final class HomeViewModel {
 
                     if let id = self.selectedRepoID,
                        self.temporaryPinnedRepo?.id != id,
-                       !self.filteredSorted.contains(where: { $0.id == id }) {
+                       self.loadedRepo(for: id) == nil {
                         self.selectedRepoID = nil
                     }
                 }
@@ -4406,7 +4464,11 @@ final class HomeViewModel {
             }
             reloadCoordinator.installActionTask(task, generation: actionGeneration)
         } else {
-            currentPage += 1
+            // 内存路径与 DB 路径使用同一增长曲线。40/120 都是旧页大小 20 的整数倍，
+            // 因此 currentPage 仍表达“20 行页数”，既有排序/定位逻辑不需要重写。
+            currentPage += ListPaginationPolicy.repoCardAppendCount(
+                afterLoadedCount: items.count
+            ) / Self.pageSize
             pageWindows.remember(currentPage * Self.pageSize, for: listQuery)
             sliceToCurrentPage(reason: .append)
         }
@@ -4419,7 +4481,7 @@ final class HomeViewModel {
     /// 拉取目标页之前的前缀，确保 `ScrollViewReader` 拿得到真实 row anchor。
     /// 若用户在查询期间切换了分类或筛选，则放弃旧请求，避免覆盖新列表。
     func ensureRepoLoadedForExternalNavigation(repoId: Int64) async {
-        guard !items.contains(where: { $0.id == repoId }) else { return }
+        guard loadedRepo(for: repoId) == nil else { return }
 
         guard let scope = currentRepoListScopeForDatabasePaging(),
               isDatabasePagingActive
@@ -4485,7 +4547,12 @@ final class HomeViewModel {
     /// - 不在 filteredSorted 内（被 filter 过滤掉 / 不属于当前分类）→ no-op，不强行切
     ///   （强行切到该 repo 等于偷偷改 filter，违反用户预期；调用方应自己处理）
     func ensureRepoVisible(repoId: Int64) {
-        guard !items.contains(where: { $0.id == repoId }) else { return }
+        guard loadedRepo(for: repoId) == nil else { return }
+        // DB 分页的 filteredSorted 只镜像已加载前缀；索引未命中时再扫一遍也不会找到。
+        // 内存路径仍需要扫全集，因为外部选中行可能在尚未切片的数据中。
+        if currentRepoListScopeForDatabasePaging() != nil, isDatabasePagingActive {
+            return
+        }
         guard let index = filteredSorted.firstIndex(where: { $0.id == repoId }) else { return }
         let pageNeeded = (index / Self.pageSize) + 1
         if pageNeeded > currentPage {

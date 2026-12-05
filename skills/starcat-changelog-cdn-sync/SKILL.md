@@ -169,9 +169,8 @@ curl -sS -X POST 'http://127.0.0.1:36677/upload' \
 
 ### 4.3 渠道隔离（强制）
 
-- **App Store 专属**（如 `App Store 更新检查` / `App Store update checks`）：只出现在
-  根目录 `CHANGELOG-ZH.md` / `CHANGELOG.md`，**不要**写入 `supports/starcat-pro/`。
-- **Direct 专属**：只留在 `supports/starcat-pro/`，不要回写根目录 App Store 两份。
+- **App Store 专属**（如 `App Store 更新检查` / `App Store update checks`）：只写 `supports/starcat-site/appstore/` 下的两份 Markdown。
+- **Direct 专属**：只写 `supports/starcat-site/direct/` 下的两份 Markdown。
 - 公共功能条目：四份都要齐。
 
 ### 4.4 不要整文件覆盖
@@ -212,8 +211,8 @@ curl -sS -X POST 'http://127.0.0.1:36677/upload' \
 2. 改动了哪 4 个文件、哪些短标题的图/文被同步；
 3. 删除了哪些临时文件；
 4. 渠道专属条目是否被正确跳过；
-5. 提醒：Direct 调试需重跑 `scripts/run-debug-direct.sh`（读 `supports/starcat-pro`）；
-   App Store 调试读根目录两份。
+5. 提醒：Direct 调试入口为 `make run-direct`（读 `supports/starcat-site/direct/` 双语日志）；
+   App Store 调试入口为 `make run-appstore`（读 `supports/starcat-site/appstore/` 两份）。
 
 ---
 
@@ -223,7 +222,7 @@ curl -sS -X POST 'http://127.0.0.1:36677/upload' \
 |------|------|
 | `curl: Failed to connect to 127.0.0.1 port 36677` | 打开 PicList，开启内置 Server |
 | `success: false` | 看 PicList 日志；检查当前图床是否为 tcyun |
-| Direct 更新说明没图、App Store 有 | 用户跑的是 Direct，确认已同步 `supports/starcat-pro` 并重建 |
+| Direct 更新说明没图、App Store 有 | 用户跑的是 Direct，确认已同步 `supports/starcat-site/direct/` 两份并重建 |
 | 英文说明与中文不对齐 | 检查短标题映射表；补译后重跑同步段落 |
 | 误删风险 | 未过 CDN 校验绝不删；只删白名单内「本次」文件 |
 

@@ -140,11 +140,11 @@ struct HomeViewModelPaginationTests {
         #expect(vm.consumeSelectedRepoScroll(revision: 2) == 42)
     }
 
-    @Test("我的项目关键字查询能连续追加 20、40、45，并且全选覆盖同一查询")
+    @Test("我的项目关键字查询按 48/40/120 深分页追加，并且全选覆盖同一查询")
     func myProjectSearchKeepsSQLPagination() async throws {
         let (vm, database) = try makeSUT()
-        for index in 1...46 {
-            let name = index <= 45 ? "o/matching-app-\(index)" : "o/unrelated"
+        for index in 1...300 {
+            let name = index <= 288 ? "o/matching-app-\(index)" : "o/unrelated"
             try await insertRepo(database, id: Int64(index), fullName: name, starredAt: starredAt(forID: index))
         }
         try await database.writer.write { db in
@@ -162,17 +162,23 @@ struct HomeViewModelPaginationTests {
         vm.submitSearch("matching-app")
         await vm.reloadItems()
         let firstPage = vm.items.map(\.id)
-        #expect(firstPage.count == 20)
-        #expect(vm.visibleRepoTotalCount == 45)
+        #expect(firstPage.count == HomeViewModel.initialPageSize)
+        #expect(vm.visibleRepoTotalCount == 288)
         vm.loadMoreIfNeeded()
         await vm.awaitPendingListReloadForTesting()
-        #expect(vm.items.count == 40)
+        #expect(vm.items.count == 88)
         #expect(vm.items.map(\.id).starts(with: firstPage))
         vm.loadMoreIfNeeded()
         await vm.awaitPendingListReloadForTesting()
-        #expect(Set(vm.items.map(\.id)).count == 45)
+        vm.loadMoreIfNeeded()
+        await vm.awaitPendingListReloadForTesting()
+        #expect(Set(vm.items.map(\.id)).count == 168)
+        #expect(vm.hasMore)
+        vm.loadMoreIfNeeded()
+        await vm.awaitPendingListReloadForTesting()
+        #expect(Set(vm.items.map(\.id)).count == 288)
         #expect(!vm.hasMore)
-        #expect(await vm.selectionSnapshotsForCurrentQuery().count == 45)
+        #expect(await vm.selectionSnapshotsForCurrentQuery().count == 288)
     }
 
     @Test("全部仓库的搜索覆盖首屏后的窗内命中，解除范围保留搜索词")
@@ -255,7 +261,7 @@ struct HomeViewModelPaginationTests {
             try await insertRepo(db, id: Int64(i), fullName: "o/r\(i)", starredAt: starredAt(forID: i))
         }
         await vm.reloadItems()
-        #expect(vm.items.count == HomeViewModel.pageSize)
+        #expect(vm.items.count == HomeViewModel.initialPageSize)
 
         await vm.ensureRepoLoadedForExternalNavigation(repoId: targetId)
 
@@ -440,12 +446,12 @@ struct HomeViewModelPaginationTests {
 
         await vm.reloadItems()
 
-        #expect(vm.items.count == 20, "数据库分页只展示 20 条首屏")
+        #expect(vm.items.count == HomeViewModel.initialPageSize, "数据库分页首屏展示 48 行")
         #expect(vm.items.map(\.id).prefix(3) == [1, 2, 3], "按 starred_at desc 排序后 id 升序在前")
-        #expect(vm.filteredSorted.count == HomeViewModel.pageSize, "数据库分页模式下 filteredSorted 只镜像已加载页")
+        #expect(vm.filteredSorted.count == HomeViewModel.initialPageSize, "数据库分页模式下 filteredSorted 只镜像已加载行")
         #expect(vm.visibleRepoTotalCount == 100, "标题总数必须是当前查询全量,不能只显示已加载页")
         #expect(await vm.selectionSnapshotsForCurrentQuery().count == 100, "全集语义改走 id/owner/name 轻量 projection")
-        #expect(vm.currentPage == 1)
+        #expect(vm.currentPage == 3, "48 行首屏仍以旧页大小换算为 3 页，保证定位语义不变")
         #expect(vm.hasMore == true, "100 > pageSize → 还有更多可加载")
     }
 
@@ -460,9 +466,9 @@ struct HomeViewModelPaginationTests {
         vm.loadMoreIfNeeded()
         await vm.awaitPendingListReloadForTesting()
 
-        #expect(vm.items.count == HomeViewModel.pageSize * 2, "增长一页")
+        #expect(vm.items.count == 88, "首屏 48 行后按小步策略追加 40 行")
         #expect(vm.visibleRepoTotalCount == 100, "append 后标题总数仍应保持当前查询全量")
-        #expect(vm.currentPage == 2)
+        #expect(vm.currentPage == 5, "88 行按 20 行页语义换算为 5 页")
         #expect(vm.hasMore == true, "100 > 已加载条数,后续仍有更多")
     }
 
@@ -489,6 +495,26 @@ struct HomeViewModelPaginationTests {
         #expect(await pageFetchCounter.value() == 2, "首屏和 append 都必须查询各自 page")
         #expect(await countFetchCounter.value() == 1, "append 应复用首屏总数，避免重复 COUNT(*)")
         #expect(vm.visibleRepoTotalCount == 100)
+    }
+
+    @Test("深分页追加后选中详情命中已加载前缀索引")
+    func deepSelectionUsesLoadedRepoIndex() async throws {
+        let (vm, db) = try makeSUT()
+        for i in 1...200 {
+            try await insertRepo(db, id: Int64(i), fullName: "o/r\(i)", starredAt: starredAt(forID: i))
+        }
+        await vm.reloadItems()
+
+        #expect(vm.loadedRepoPosition(for: 48) == 47)
+        #expect(vm.items[vm.loadedRepoPosition(for: 48)!].id == 48)
+        #expect(vm.loadedRepoPosition(for: 100) == nil)
+
+        vm.loadMoreIfNeeded()
+        await vm.awaitPendingListReloadForTesting()
+        #expect(vm.items.count == 88)
+        #expect(vm.loadedRepoPosition(for: 88) == 87)
+        #expect(vm.items[vm.loadedRepoPosition(for: 88)!].id == 88)
+        #expect(vm.loadedRepoPosition(for: 100) == nil)
     }
 
     @Test("R-07: loadMoreIfNeeded 在 hasMore = false 时幂等不动 currentPage")
@@ -563,22 +589,22 @@ struct HomeViewModelPaginationTests {
         }
         try await noteRepo.updateStatus(repoId: 1, status: .using)
         try await noteRepo.updateStatus(repoId: 25, status: .read)
-        try await noteRepo.updateStatus(repoId: 45, status: .using)
+        try await noteRepo.updateStatus(repoId: 95, status: .using)
 
         await vm.reloadItems()
 
         #expect(vm.statusMap[1] == .using, "首屏状态应可立即显示")
-        #expect(vm.statusMap[25] == nil, "未加载页的状态不应被全表预读")
-        #expect(vm.statusMap[45] == nil, "远端页状态不应污染当前分页快照")
+        #expect(vm.statusMap[25] == .read, "首屏 48 行内的状态应可立即显示")
+        #expect(vm.statusMap[95] == nil, "远端页状态不应污染当前分页快照")
 
         vm.loadMoreIfNeeded()
         await vm.awaitPendingListReloadForTesting()
-        #expect(vm.statusMap[25] == .read, "第二页加载后应合并 repo 25 的状态")
-        #expect(vm.statusMap[45] == nil, "第二页仍未包含 repo 45,状态 map 不应提前全表扩张")
+        #expect(vm.statusMap[25] == .read, "追加页合并不能覆盖首屏状态")
+        #expect(vm.statusMap[95] == nil, "第二页仍未包含 repo 95,状态 map 不应提前全表扩张")
 
         vm.loadMoreIfNeeded()
         await vm.awaitPendingListReloadForTesting()
-        #expect(vm.statusMap[45] == .using, "第三页加载后再合并 repo 45 的状态")
+        #expect(vm.statusMap[95] == .using, "第三次追加到 168 行后再合并 repo 95 的状态")
     }
 
     // MARK: - R-07.1 修复 follow-up（2026-06-16 dong4j）
@@ -658,9 +684,9 @@ struct HomeViewModelPaginationTests {
         }
         await vm.awaitPendingListReloadForTesting()
 
-        #expect(vm.items.count == 100 + HomeViewModel.pageSize,
-                "loadMoreIfNeeded 让 items 增长一页,用户能继续向下滚动")
-        #expect(vm.hasMore == true, "200 > 已加载条数,后续仍有更多可加载")
+        #expect(vm.items.count == 140,
+                "100 行仍在浅层窗口内，本次继续小步追加 40 行")
+        #expect(vm.hasMore == true, "140 < 200，后续仍有更多可加载")
     }
 }
 

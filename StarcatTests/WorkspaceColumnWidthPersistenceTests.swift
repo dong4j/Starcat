@@ -13,6 +13,30 @@ import Testing
 @Suite("工作台栏宽恢复与保存")
 @MainActor
 struct WorkspaceColumnWidthPersistenceTests {
+    @Test("三面内嵌首开同宽，独立窗口与已保存的左右栏宽度不变")
+    func mainWindowWidthsRespectPresentationAndExistingPreferences() throws {
+        let suite = "EmbeddedColumnWidths.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let layouts = [RAGWorkspaceLayoutMetrics.columnLayout, AgentWorkspaceLayoutMetrics.columnLayout,
+                       SkillWorkspaceWindowMetrics.columnLayout]
+        let standaloneWidths: [CGFloat] = [318, 312, 240]
+        for (layout, standalone) in zip(layouts, standaloneWidths) {
+            let embedded = WorkspaceColumnWidthPersistence(layout: layout, isEmbedded: true, defaults: defaults)
+            #expect(embedded.initialLeftColumnWidth == 318)
+            #expect(embedded.initialRightColumnWidth == layout.right.ideal)
+            #expect(WorkspaceColumnWidthPersistence(layout: layout, defaults: defaults).initialLeftColumnWidth == standalone)
+            // 保存值恰等于原默认值时也不能当作未设置；其他分面的键不受影响。
+            defaults.set(Double(standalone), forKey: layout.left.defaultsKey)
+            let restored = WorkspaceColumnWidthPersistence(layout: layout, isEmbedded: true, defaults: defaults)
+            #expect(restored.initialLeftColumnWidth == standalone)
+            restored.scheduleLeftWidthPersistence(355, isCollapsed: false)
+            restored.scheduleLeftWidthPersistence(0, isCollapsed: true)
+            restored.persistLastMeasuredWidths()
+            #expect(WorkspaceColumnWidthPersistence(layout: layout, isEmbedded: true, defaults: defaults).initialLeftColumnWidth == 355)
+        }
+    }
+
     @Test("保存拖拽宽度只影响下次恢复，当前窗口的布局输入保持不变", arguments: [false, true])
     func savedWidthsOnlyAffectNextWindow(rag: Bool) throws {
         let layout = rag ? RAGWorkspaceLayoutMetrics.columnLayout : AgentWorkspaceLayoutMetrics.columnLayout

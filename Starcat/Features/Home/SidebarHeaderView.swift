@@ -34,10 +34,8 @@ struct SidebarHeaderView: View {
 
     @Environment(AuthSession.self) private var authSession
     @Environment(HomeViewModel.self) private var viewModel
-    /// 系统级"减少动效"开关，开启时把"渐变流动"退化为静态版（仍保留四周淡出 + 颜色切换补间）。
+    /// 减少动态效果时直接更新背景颜色，不播放选中项的颜色过渡。
     @Environment(\.starcatReduceMotion) private var reduceMotion
-    /// Sheet 转场期间让装饰性渐变切到静态帧，避免宿主窗口仍在前台时继续跑 TimelineView。
-    @Environment(\.starcatContinuousAnimationsPaused) private var continuousAnimationsPaused
     /// HOM-173：分享卡需要消费贡献草坪 payload；ContributionService 已在 AppDependencies 注入。
     @Environment(ContributionService.self) private var contributionService
     /// HOM-174：Pro 用户标识需要从 AppSettings 获取。
@@ -190,144 +188,44 @@ struct SidebarHeaderView: View {
         return .accentColor
     }
 
-    /// 头像卡背景：双层 LinearGradient mask 组合成椭圆 vignette，4 个角 + 4 个边中点
-    /// alpha 都自然淡出至 0，从根本上消除"色块硬边"。
-    ///
-    /// 演进史（**不要回退到 v2/v3 实现**）：
-    /// - **v1（LinearGradient 顶到底）**：dong4j 反馈左右底硬边突兀。
-    /// - **v2（RadialGradient + 2-stop）**：四周稍柔但仍有硬边可见。
-    /// - **v3（RadialGradient + 大 endRadius + 高中段 stops）**：反而更糟——
-    ///   中段 stops 太亮（0.55→45% / 0.85→12%）让 view 内大部分点都是高 alpha，
-    ///   view 边界外突然 alpha=0（被 clip），高 alpha → 0 alpha 对比让硬边更显眼。
-    /// - **v4（当前）**：双层 LinearGradient mask 相乘形成 vignette，物理上保证
-    ///   view 边界 alpha=0（无硬切），同时中部聚焦保留色块存在感。
-    ///
-    /// 物理根因（v3 教训）：圆形径向 mask 在矩形 view 内，要么 alpha=0 区域超出
-    /// view 边界（被 clip 出硬边），要么完全内嵌（只覆盖中心小区域），两难。
-    /// 横纵向独立控制 alpha（vignette 思路）才能让矩形 view 4 边都自然淡出。
-    ///
-    /// 双层 mask 设计：
-    /// - **`verticalFadeMask`**：顶部 alpha 100% → 底部 alpha 0%（保留 v1 顶亮底淡形态）
-    /// - **`horizontalFadeMask`**：左右两侧 alpha 0% → 中部 alpha 100%（左右淡出）
-    /// - **相乘** = 中部聚焦的椭圆 vignette：所有 view 边界点 alpha 接近 0。
-    ///
-    /// 持续流动动效：两层 mask 的关键 stops 位置随时间正弦漂移，周期解耦
-    /// （vertical 16s / horizontal 13s）形成 Lissajous-like 自然呼吸轨迹。
-    /// `@Environment(\.starcatReduceMotion)` 开启时退化为静态 stops 避免前庭不适。
-    ///
-    /// 关键技术铁律（已踩坑，**不要再犯**）：
-    /// SwiftUI 的 `LinearGradient(colors:)` / `RadialGradient(colors:)` 中 colors 数组
-    /// 不是 animatable property，直接套 `.animation(value:)` 切颜色是瞬切、没有补间。
-    /// 必须把"颜色"和"形态"分开：颜色交给 `Shape.fill(_: Color)`，形态/动画交给 mask。
-    ///
-    /// `opacity(0.35)` 比 v3 (0.32) 略提：vignette 让大部分 view 已是低 alpha 区，
-    /// 中心区需要提一档保证视觉存在感。`.allowsHitTesting(false)` 不挡上层按钮点击。
+    /// 沿用原静态帧的双层遮罩：四边透明，亮部集中在头像附近，不在标题栏形成硬边。
+    /// 颜色与形状分开，只有选中色变化时才补间，不为静止背景保留刷新时钟。
     private var sidebarTintBackground: some View {
-        Group {
-            if reduceMotion || continuousAnimationsPaused {
-                sidebarTintFrame(time: 0)
-            } else {
-                // 横纵两层 mask 共用同一个时钟。旧实现建了两个 30 FPS
-                // TimelineView，每帧各自使整个 header 重新求值；慢呼吸动画
-                // 收敛到单个 12 FPS 时钟后视觉节奏不变；12 能整除 60/120 Hz，
-                // 且对 9~15 秒周期的慢渐变足够连续。
-                TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { context in
-                    sidebarTintFrame(time: context.date.timeIntervalSinceReferenceDate)
-                }
-            }
-        }
-        .animation(
-            reduceMotion || dependencies.sidebarAnimationCoordinator.suppressSidebarTintAnimation
-                ? nil
-                : .easeInOut(duration: 0.45),
-            value: sidebarTintColor
-        )
-        .allowsHitTesting(false)
-    }
-
-    private func sidebarTintFrame(time: TimeInterval) -> some View {
-        Rectangle()
-            .fill(sidebarTintColor.opacity(0.35))
-            .mask(verticalFadeMask(time: time))
-            .mask(horizontalFadeMask(time: time))
-            // HomeView 的 toolbar 背景透明后，把光晕继续绘制到标题栏区域；只忽略
-            // 顶部 safe area，避免改变 SidebarHeaderView 自身的布局尺寸和命中区域。
+        let tint = sidebarTintColor
+        return Rectangle()
+            .fill(tint.opacity(0.35))
+            .mask(Self.verticalFadeMask)
+            .mask(Self.horizontalFadeMask)
+            // 向标题栏延伸，但不改变头像区尺寸或命中区域。
             .ignoresSafeArea(edges: .top)
+            .animation(
+                reduceMotion || dependencies.sidebarAnimationCoordinator.suppressSidebarTintAnimation
+                    ? nil
+                    : .easeInOut(duration: 0.45),
+                value: tint
+            )
+            .allowsHitTesting(false)
     }
 
-    /// 头像卡背景的 alpha mask：径向"中心亮 → 四周柔和淡出"形态，并按时间做"漂移 + 呼吸"。
-    ///
-    /// **消除四周分界线的两个关键设计**（dong4j 2026-06-02 21:07 反馈"四周还是有明显颜色分界"修正）：
-    /// 1. **`endRadius` 大幅扩大到 ~320pt**（远大于 sidebar header 区对角线约 270~300pt），
-    ///    让 alpha=0 的位置落在 view 边界**之外**——边界处 alpha 已经接近 0，
-    ///    色块自然融入周围 `.bar` material，看不出截断硬边。
-    /// 2. **`Gradient(stops:)` 多档非线性过渡**（4 个 stop 模拟 ease-out 衰减曲线）：
-    ///    - 0% 全黑（中心最亮），25% 还保留 88% alpha（中心区聚焦），
-    ///    - 55% 衰到 45% alpha（中段平滑），85% 衰到 12% alpha（边缘很淡），100% 完全透明。
-    ///    比 2-stop 线性 black → transparent 的淡出尾巴长一倍，肉眼几乎看不到"色块结束"。
-    ///
-    /// reduceMotion 开启 → 静态径向 mask（center 居中、固定 endRadius=320），同样套用多档 stops。
-    /// reduceMotion 关闭 → 与横向渐变共享同一个 12 FPS `TimelineView` 驱动：
-    /// - center 在 [0.32, 0.68] × [0.30, 0.60] 范围内正弦漂移（x/y 周期解耦，约 11s / 15s，
-    ///   形成无规律 Lissajous 轨迹，更像"自然呼吸"而非简单往复）；
-    /// - endRadius 在 [260, 380]pt 内呼吸（约 9s 周期，base 320 ± 60）。
-    ///
-    /// 12 FPS 对这种慢呼吸足够流畅，并避免两个 mask 各自创建刷新时钟。
-    /// 振幅刻意保守（中心点 ±18%、半径 ±60pt），让色块"飘"而不是"飞"，不抢 sidebar 列表注意力。
-    /// 第一层 mask：中部最饱和、上下都淡出的纵向 vignette。
-    ///
-    /// **22:27 改动**（dong4j 反馈"顶部分界线还是太明显"）：
-    /// 之前顶部 stop 是 `Color.black, location: 0.00`（alpha=1.0），意味着视图顶部
-    /// 就是 100% 满饱和——直接和 titlebar 形成硬色边。修复：把顶部 stop 改为
-    /// `Color.black.opacity(0.00)`，让 `0.00 → peakPosition` 这段成为"线性淡入区"。
-    /// 按头像区 ~200pt 高度算，淡入区覆盖 36~84pt（视 peakPosition 飘移而定），
-    /// 顶部 30pt 内 alpha 从 0 缓慢爬升，肉眼不再有硬分界。
-    ///
-    /// 设计权衡：损失一点"顶部色块感"（前 30pt 几乎看不到 tint），但换来与 titlebar
-    /// 的无缝过渡，符合"四周都渐变"的需求。如果以后又想加强顶部，可以把 0.00 处的
-    /// opacity 从 0 调到 0.10~0.15 之间——保留极弱底色但仍无硬边。
-    ///
-    /// reduceMotion → 静态 stops（peakPosition 固定 0.18）；动效模式下 peakPosition
-    /// 在 [0.10, 0.26] 漂移（约 16s 周期），让"高亮区"在头像上下缓慢游走，形成呼吸感。
-    /// 顶部 0.0 和底部 1.0 处始终 alpha=0，保证上下边界淡出干净（无硬切）。
-    ///
-    /// **2026-06-05 调整**（HOM-PROFILE follow-up，dong4j 反馈）：
-    /// 新增 `ProfileLinksRow` 后整个 header view 高度从 ~170pt 涨到 ~210pt，
-    /// 之前 peakPosition 0.30 在新高度下落到 ~63pt（identity 行附近，已经过头像底部），
-    /// 视觉上"渐变背景偏下了"。把 peakPosition 从 0.30 → 0.18（约 38pt 位置，
-    /// 落在头像中部）；同时让中段衰减 stop 提前（0.80 → 0.62），让色块上移聚焦头像，
-    /// 链接行和 stats 区域所在的下半部分尽量透明，不与下方草坪/导航栏抢色。
-    /// 漂移振幅相应收窄 0.12 → 0.08，避免下移时又落到 identity 行。
-    private func verticalFadeMask(time: TimeInterval) -> some View {
-        let peakPosition = 0.18 + sin(time * 0.38) * 0.08
-        return LinearGradient(
-            gradient: Gradient(stops: [
-                .init(color: Color.black.opacity(0.00), location: 0.00),
-                .init(color: Color.black, location: peakPosition),
-                .init(color: Color.black.opacity(0.30), location: 0.62),
-                .init(color: Color.black.opacity(0.00), location: 1.00)
-            ]),
-            startPoint: .top, endPoint: .bottom
-        )
-    }
+    private static let verticalFadeMask = LinearGradient(
+        gradient: Gradient(stops: [
+            .init(color: .clear, location: 0),
+            .init(color: .black, location: 0.18),
+            .init(color: .black.opacity(0.30), location: 0.62),
+            .init(color: .clear, location: 1)
+        ]),
+        startPoint: .top, endPoint: .bottom
+    )
 
-    /// 第二层 mask：左右淡出（左右边界 alpha=0、中部 alpha=100%），消除"左右两条硬色边"。
-    ///
-    /// reduceMotion → 静态 stops（左右各 28% 区域是淡出区，中部 44% 是全亮区）；
-    /// 动效模式下中心点在 [-0.10, 0.10] 横向漂移（约 13s 周期，与垂直周期 16s 解耦避免同步往复），
-    /// 让色块的"水平亮度中心"轻微左右浮动，配合 vertical mask 形成 Lissajous-like 自然呼吸轨迹。
-    private func horizontalFadeMask(time: TimeInterval) -> some View {
-        let centerOffset = sin(time * 0.48) * 0.10
-        return LinearGradient(
-            gradient: Gradient(stops: [
-                .init(color: Color.black.opacity(0.00), location: 0.00),
-                .init(color: Color.black, location: 0.28 + centerOffset),
-                .init(color: Color.black, location: 0.72 + centerOffset),
-                .init(color: Color.black.opacity(0.00), location: 1.00)
-            ]),
-            startPoint: .leading, endPoint: .trailing
-        )
-    }
+    private static let horizontalFadeMask = LinearGradient(
+        gradient: Gradient(stops: [
+            .init(color: .clear, location: 0),
+            .init(color: .black, location: 0.28),
+            .init(color: .black, location: 0.72),
+            .init(color: .clear, location: 1)
+        ]),
+        startPoint: .leading, endPoint: .trailing
+    )
 
     // MARK: - 未登录态
 

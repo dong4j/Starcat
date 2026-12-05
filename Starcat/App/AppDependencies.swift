@@ -20,6 +20,8 @@ import Foundation
 @MainActor
 @Observable
 final class AppDependencies {
+    @ObservationIgnored weak var mainWindowWorkspaceSession: MainWindowWorkspaceSession?
+    private(set) var isChangingWorkspaceAccount = false
     /// 窗口拥有工作台；公共 API 仅复用其业务编排，不负责创建窗口或延长窗口生命周期。
     @ObservationIgnored weak var activeKnowledgeRAGWorkspace: KnowledgeRAGWorkspaceViewModel?
     /// 公共后台请求与窗口可能同时存活；弱集合协调同一会话的取消，不延长窗口生命周期。
@@ -56,6 +58,8 @@ final class AppDependencies {
     let apiClient: any GitHubAPIClientProtocol
     let oauthService: any GithubOAuthServiceProtocol
     let authSession: AuthSession
+    /// App、设置和公共工具使用同一个同步任务与取消屏障。
+    @ObservationIgnored private(set) lazy var iCloudSync = makeICloudSyncRuntime()
     let gistService: GistService
     let gistAuthorization: GistAuthorization
     let gistWorkspace: GistWorkspace
@@ -211,6 +215,29 @@ final class AppDependencies {
     /// 关闭再打开 RAG 工作台时仍保留当前进程内的 `@repo` / 附件 / 输入文案；切用户库时必须清空，
     /// 避免把一个账号的本地附件路径或仓库上下文带到另一个账号。
     @ObservationIgnored var ragComposerDraftStore = RAGComposerDraftStore()
+    @ObservationIgnored private var workspaceRAGDraftFile: URL?
+
+    /// 冻结账号和会话身份；盘上 JSON 的读取、解码不能挡住工作区外壳的首帧。
+    func loadWorkspaceRAGDrafts(while isCurrent: () -> Bool) async -> Bool {
+        guard !isChangingWorkspaceAccount, isCurrent() else { return false }
+        let revision = databaseScopeRevision
+        let account = database.currentUserId
+        guard let file = MainWindowWorkspaceDraftFile.rag.url(databasePath: database.databasePath),
+              workspaceRAGDraftFile != file else { return true }
+        let beforeRead = ragComposerDraftStore
+        let restored = await MainWindowWorkspaceDraftFile.readRAGDrafts(from: file)
+        guard !Task.isCancelled, isCurrent(), !isChangingWorkspaceAccount,
+              databaseScopeRevision == revision, database.currentUserId == account else { return false }
+        // 同一账号的迟到读取不重复合并，也不得覆盖在此期间已经产生的新草稿。
+        guard workspaceRAGDraftFile != file else { return true }
+        if let restored { ragComposerDraftStore.restore(restored, keepingChangesSince: beforeRead) }
+        workspaceRAGDraftFile = file
+        return true
+    }
+
+    func saveWorkspaceRAGDrafts() {
+        MainWindowWorkspaceDraftFile.save(ragComposerDraftStore, to: workspaceRAGDraftFile)
+    }
     /// README / notes / summary / metadata 的增量 RAG 索引构建器。
     let knowledgeRAGIndexBuilder: KnowledgeRAGIndexBuilder
     /// 2026-06-12 向量索引改进：后台慢速预拉 + 全量重建服务（Settings 触发）。
@@ -942,7 +969,12 @@ final class AppDependencies {
         // closure 触发 `database.reopen(userId:)` 切到该 user 的 DB。
         let db: any DatabaseManaging
         do {
-            db = try DatabaseManager(userId: nil)
+            // XCTest 会在运行夹具前构造 App；不要让测试 host 给本机匿名库执行正式迁移。
+            if TestEnvironment.isRunning {
+                db = try InMemoryDatabaseManager()
+            } else {
+                db = try DatabaseManager(userId: nil)
+            }
         } catch {
             // 统一交给 StarcatApp 顶层映射并记录一次 critical issue，避免同一启动失败双记。
             throw error
@@ -2063,8 +2095,15 @@ final class AppDependencies {
         // 只捕获 DatabaseManager 实例而非 self：闭包挂在 session 上，
         // session 又被 self 强持，捕获 self 会成环。换号走 reopen 复用同一实例，捕获安全。
         session.activeDatabaseUserID = { [db] in db.currentUserId }
+        session.onAccountStatePublished = { [weak self] in self?.iCloudSync.authenticatedSessionChanged() }
         session.onUserSessionChanged = { [weak self] userId in
             guard let self else { return }
+            self.isChangingWorkspaceAccount = true
+            await self.iCloudSync.beginAccountChange()
+            defer {
+                self.isChangingWorkspaceAccount = false
+                self.iCloudSync.finishAccountChange()
+            }
             // P2-11：账号切换屏障整体区间；DatabaseManager 的 database.open /
             // database.migrate 会作为嵌套子区间落在其中，Instruments 按嵌套解读。
             let barrier = PerformanceTracer.shared.begin(.accountSwitchBarrier)
@@ -2090,7 +2129,9 @@ final class AppDependencies {
             if userId == nil {
                 self.screensaverRefreshCoordinator.clear()
             }
+            await self.mainWindowWorkspaceSession?.endAccountSession(dependencies: self)
             self.ragComposerDraftStore.removeAll()
+            self.workspaceRAGDraftFile = nil
             do { try DiskNotificationCommentDraftCache.shared.deleteEverything() }
             catch {
                 AppLog.general.warning(
@@ -2100,7 +2141,6 @@ final class AppDependencies {
             // 摘要 session 是进程内、按当前用户数据库构建的状态。先取消并清空，
             // 避免旧用户尚未完成的生成在切库后继续写入或显示给新用户。
             await self.repoAIInsightSessionStore.removeAll()
-            KnowledgeRAGWorkspaceWindowController.closeForUserDatabaseChange()
             await self.wikiKnowledgeBackfillCoordinator.suspendForUserDatabaseChange()
             await self.knowledgeRAGIndexBuilder.suspendForUserDatabaseChange()
             await self.knowledgeBaseMetadataSnapshotCache.removeAll()
@@ -2171,11 +2211,13 @@ final class AppDependencies {
             subscriptions.onEntitlementDidChange = { [weak self] in
                 self?.proEntitlementProvider.reloadFromSources()
                 self?.mcpService.refreshForCurrentSettings()
+                if distributionChannel.isAppStore { Task { await self?.iCloudSync.entitlementChanged() } }
             }
             if distributionChannel.isDirect {
                 directLicenseManager.onEntitlementDidChange = { [weak self] in
                     self?.proEntitlementProvider.reloadFromSources()
                     self?.mcpService.refreshForCurrentSettings()
+                    Task { await self?.iCloudSync.entitlementChanged() }
                 }
                 Task { [directLicenseManager] in
                     _ = await directLicenseManager.validateStoredLicenseIfNeeded()
@@ -2253,6 +2295,100 @@ final class AppDependencies {
             await batchAIQueueService.restoreDraftIfNeeded()
             await githubStarListAIGroupingSession.restoreDraftIfNeeded()
         }
+    }
+
+    private func makeICloudSyncRuntime() -> ICloudSyncRuntime {
+        // 专用客户端仅核对数值身份与公开仓库证据。其 401 由本轮处理，不从旧任务发起切库。
+        let api = GitHubAPIClient()
+        let channel = distributionGate.channel
+        let gate = entitlementGate
+        return ICloudSyncRuntime(
+            database: database, client: ICloudBusinessConfiguration.liveClient(),
+            currentGitHubID: { [weak authSession] in authSession?.state.user?.id },
+            verifyGitHubID: {
+                let response: APIResponse<GitHubUserDTO> = try await api.get(
+                    path: AppEndpoints.GitHubREST.Paths.currentUser,
+                    cachePolicy: .reloadIgnoringLocalCacheData, requiresAuthentication: true
+                )
+                return response.value.id
+            },
+            hasCloudPro: { (try? gate.requireCloudSyncPro(for: channel)) != nil },
+            repository: { id in
+                do {
+                    let response = try await api.repo(id: id, owner: "", name: "")
+                    guard response.id == id else { return nil }
+                    return ICloudSyncProjection.PublicRepository(verifiedResponse: response)
+                } catch NetworkError.notFound { return nil }
+                catch NetworkError.clientError(let code, _) where code == 403 || code == 451 { return nil }
+            },
+            activate: { [weak self] scope, startingData in
+                guard let self else { throw CancellationError() }
+                try await self.activateICloudBusinessScope(scope, startingData: startingData)
+            },
+            deviceID: {
+                // 每个安装单独产生，仅作为版本排序依据，不用硬件标识或账号标识。
+                let key = "icloudBusinessSyncDeviceID"
+                if let saved = UserDefaults.standard.string(forKey: key) { return saved }
+                let id = UUID().uuidString
+                UserDefaults.standard.set(id, forKey: key)
+                return id
+            },
+            didApply: { [weak self] changes in self?.publishICloudChanges(changes) }
+        )
+    }
+
+    /// 与正常仓储写入共用展示及索引通知；入站事务不经会改动其它业务字段或发出 GitHub 请求的入口。
+    private func publishICloudChanges(_ changes: [ICloudSyncLocalChange]) {
+        let center = NotificationCenter.default
+        for change in changes {
+            for id in change.repoIDs {
+                var info: [String: Any] = ["repoId": id]
+                let name: Notification.Name
+                switch change.kind {
+                case "tag", "repo-tag": name = .repoTagsDidChange
+                case "note":
+                    name = .repoNoteContentDidChange
+                    if case .note(_, let content, _, let date) = change.payload {
+                        info["content"] = content ?? ""
+                        info["editedAt"] = date
+                    } else { info["content"] = "" }
+                case "reading-status":
+                    name = .repoStatusDidChange
+                    if case .readingStatus(_, let status) = change.payload { info["status"] = status.rawValue }
+                    else { info["status"] = RepoStatus.unread.rawValue }
+                case "library-membership":
+                    name = .repoLibraryStateDidChange
+                    if case .libraryMembership(_, true) = change.payload { info["libraryState"] = LibraryState.inLibrary.rawValue }
+                    else { info["libraryState"] = LibraryState.outsideLibrary.rawValue }
+                case "release-subscription", "release-notifications": name = .releaseSubscriptionDidChange
+                default: continue
+                }
+                center.post(name: name, object: nil, userInfo: info)
+            }
+        }
+    }
+
+    /// 同 GitHub 用户换 iCloud 时只切整理范围，不走 GitHub 切库或关闭云外会话。
+    /// 调用方必须已经完成系统账号识别、用户确认，并暂停旧云任务。
+    func activateICloudBusinessScope(_ scope: ICloudSyncScope,
+                                     startingData: ICloudLocalBusinessScope.StartingData) async throws {
+        await knowledgeRAGIndexBuilder.suspendForUserDatabaseChange()
+        defer { knowledgeRAGIndexBuilder.resumeAfterUserDatabaseChange() }
+        await knowledgeBaseMetadataSnapshotCache.removeAll()
+        let userID = database.currentUserId
+        let revision = databaseScopeRevision
+        try Task.checkCancellation()
+        guard authSession.state.user?.id == userID else { throw CancellationError() }
+        try entitlementGate.requireCloudSyncPro(for: distributionGate.channel)
+        try await database.writer.write { db in
+            try ICloudLocalBusinessScope.activateAndEnable(scope, startingData: startingData, currentGitHubID: userID, in: db)
+        }
+        // 提交期间若已发生 GitHub 切库，不以该事务的旧用户刷新新会话。
+        guard database.currentUserId == userID, databaseScopeRevision == revision else { return }
+        // 模型读请求只要跨过此次数据边界，就不能把旧整理数据回填到当前页面。
+        databaseScopeRevision &+= 1
+        repositoryInsightsContextScopeState.update(userID: userID, databaseRevision: databaseScopeRevision)
+        NotificationCenter.default.post(name: .knowledgeRAGIndexDidChange, object: nil)
     }
 
     // MARK: - 本机恢复出厂

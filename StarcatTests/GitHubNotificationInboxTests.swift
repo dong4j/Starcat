@@ -744,6 +744,31 @@ struct GitHubNotificationMapperTests {
     }
 }
 
+@Suite("GitHubNotificationTimelinePresentation")
+struct GitHubNotificationTimelinePresentationTests {
+    typealias Phase = GitHubNotificationInboxView.ContentPhase
+
+    @Test("切入已缓存时间线也触发一次内容入场，后续翻页和后台同步不重播")
+    func cachedEntryRevealsOnlyOnce() {
+        let reading = Phase(hasReadLocalPage: false, hasRows: false, isLoading: true)
+        let cached = Phase(hasReadLocalPage: true, hasRows: true, isLoading: false)
+        let updating = Phase(hasReadLocalPage: true, hasRows: true, isLoading: true)
+        let phases = [reading, cached, updating, cached]
+        #expect(phases == [.readingLocalPage, .ready, .ready, .ready])
+        #expect(phases.map(\.showsPlaceholder) == [true, false, false, false])
+    }
+
+    @Test("本地空页等待时才画骨架，内容或最终空态就绪都能结束占位")
+    func coldEntryRevealsRowsOrEmptyState() {
+        let waiting = Phase(hasReadLocalPage: true, hasRows: false, isLoading: true)
+        let rows = Phase(hasReadLocalPage: true, hasRows: true, isLoading: true)
+        let empty = Phase(hasReadLocalPage: true, hasRows: false, isLoading: false)
+        #expect(waiting == .skeleton && waiting.showsPlaceholder)
+        #expect(rows == .ready && !rows.showsPlaceholder)
+        #expect(empty == .ready && !empty.showsPlaceholder)
+    }
+}
+
 @Suite("GitHubNotificationTimelinePaging")
 struct GitHubNotificationTimelinePagingTests {
 
@@ -911,6 +936,7 @@ struct GitHubNotificationTimelineLibraryStateTests {
 
         #expect(patched.map(\.id) == [selectedID, otherID])
         #expect(libraryState(of: patched[0]) == .inLibrary)
+        #expect(patched[0].repositoryAvatarURL == "https://avatars.githubusercontent.com/u/42?v=4")
         #expect(libraryState(of: patched[1]) == .outsideLibrary)
     }
 
@@ -956,6 +982,7 @@ struct GitHubNotificationTimelineLibraryStateTests {
                 record: record,
                 snippet: "desc",
                 ownerLogin: "tester",
+                ownerAvatar: "https://avatars.githubusercontent.com/u/\(repoId)?v=4",
                 language: "Swift",
                 libraryState: state
             )

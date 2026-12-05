@@ -306,6 +306,7 @@ struct GRDBRepoNoteRepository: RepoNoteRepositoryProtocol {
                 return LibraryState.parse(raw)
             } ?? .outsideLibrary
 
+            try ICloudSyncChangeJournal.setAutomaticMembership(true, in: db)
             try db.execute(
                 sql: """
                 INSERT INTO repo_notes (
@@ -329,6 +330,7 @@ struct GRDBRepoNoteRepository: RepoNoteRepositoryProtocol {
                 """,
                 arguments: [repoId, status.rawValue, insertedLibraryState, insertedLibraryUpdatedAt]
             )
+            try ICloudSyncChangeJournal.setAutomaticMembership(false, in: db)
             let entered = status == .using
                 && previousStatus != .using
                 && previousLibraryState != .inLibrary
@@ -413,6 +415,7 @@ struct GRDBRepoNoteRepository: RepoNoteRepositoryProtocol {
     /// - 首次打开 README 属于阅读行为，编辑时间只由正文变更写入。
     func markAsReadIfNeeded(repoId: Int64) async throws {
         try await database.writer.write { db in
+            try ICloudSyncChangeJournal.setAutomaticReading(true, in: db)
             try db.execute(
                 sql: """
                 INSERT INTO repo_notes (
@@ -424,6 +427,7 @@ struct GRDBRepoNoteRepository: RepoNoteRepositoryProtocol {
                 """,
                 arguments: [repoId]
             )
+            try ICloudSyncChangeJournal.setAutomaticReading(false, in: db)
         }
     }
 

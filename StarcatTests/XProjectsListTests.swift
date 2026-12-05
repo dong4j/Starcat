@@ -8,7 +8,7 @@ import Testing
 
 @MainActor @Suite
 struct XProjectsListTests {
-    @Test func largeCatalogReadsOnePageAndKeepsStableSelection() async throws {
+    @Test func largeCatalogKeepsSelectionAndRestoresTheAccountWindow() async throws {
         let fixture = try XProjectsFixtures()
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("starcat-x-list-\(UUID())/cache.sqlite")
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
@@ -45,10 +45,16 @@ struct XProjectsListTests {
         let repo = XProjectsRepository(api: api, file: file)
         let request = XProjectsListRequest(key: XProjectsCatalogKey(providerID: "fixture", revision: 1), query: XProjectsQuery())
         let model = XProjectsListModel()
-        let start = ContinuousClock.now
-        await model.update(request, openFirst: true) { offset, selectedID in
-            try await repo.page(key: request.key, query: request.query, offset: offset, repoID: selectedID)
+        let positions = RepoCardScrollPositions()
+        func show(_ requested: XProjectsListRequest) async {
+            model.query = requested.query
+            let limit = positions.visibleLimit(for: requested.presentationQuery, scope: 0)
+            await model.update(requested, visibleLimit: limit, openFirst: true) { limit, selectedID in
+                try await repo.page(key: requested.key, query: requested.query, limit: limit, repoID: selectedID)
+            }
         }
+        let start = ContinuousClock.now
+        await show(request)
         let elapsed = start.duration(to: .now)
         print("X projects first page: \(repoCount) repos, \(evidence.count) evidence rows, \(model.rows.count) repository DTOs, \(elapsed)")
         #expect(model.rows.map(\.id) == (1...20).map(Int64.init))
@@ -61,6 +67,18 @@ struct XProjectsListTests {
         await model.append(request) { try await repo.page(key: request.key, query: request.query, offset: $0) }
         #expect(model.rows.map(\.id) == (1...40).map(Int64.init))
         #expect(model.selected?.id == 20)
+        await model.append(request) { try await repo.page(key: request.key, query: request.query, offset: $0) }
+        model.select(try #require(model.rows.last))
+        positions.rememberWindow(model.rows.count, for: "0:\(request.presentationQuery)")
+        let account = XProjectsListRequest(key: request.key, query: XProjectsQuery(authorIDs: ["801"]))
+        await show(account)
+        #expect(model.rows.count == 20)
+        await show(request)
+        #expect(model.rows.map(\.id) == (1...60).map(Int64.init))
+        #expect(model.nextOffset == 60)
+        #expect(model.selected?.id == 60)
+        let refreshed = XProjectsListRequest(key: .init(providerID: "fixture", revision: 2), query: request.query)
+        #expect(refreshed.presentationQuery == request.presentationQuery)
         #expect(await api.catalogCalls == 0)
     }
 
@@ -149,17 +167,17 @@ struct XProjectsListTests {
         let model = XProjectsListModel()
         let gate = LoadingGate()
         let late = Task {
-            await model.update(all, openFirst: true) { _, _ in
+            await model.update(all, visibleLimit: 20, openFirst: true) { _, _ in
                 await gate.hold()
                 return allPage
             }
         }
         await gate.waitForStart()
         model.query = filtered.query
-        await model.update(filtered, openFirst: true) { _, _ in filteredPage }
+        await model.update(filtered, visibleLimit: 20, openFirst: true) { _, _ in filteredPage }
         #expect(model.selected?.id == 102)
         model.query = all.query
-        await model.update(all, openFirst: false) { _, _ in allPage }
+        await model.update(all, visibleLimit: 20, openFirst: false) { _, _ in allPage }
         model.select(try #require(allPage.rows.last))
         gate.release()
         await late.value
@@ -183,16 +201,16 @@ struct XProjectsListTests {
         let limitedPage = try #require(try await repo.page(key: key, query: limited.query))
         let model = XProjectsListModel()
         let gate = LoadingGate()
-        await model.update(all, openFirst: true) { _, _ in allPage }
+        await model.update(all, visibleLimit: 20, openFirst: true) { _, _ in allPage }
         let pending = Task {
-            await model.update(limited, openFirst: true) { _, _ in
+            await model.update(limited, visibleLimit: 20, openFirst: true) { _, _ in
                 await gate.hold()
                 return limitedPage
             }
         }
         await gate.waitForStart()
         // A 仍是当前可见页。恢复 A 只需使未完成的 B 失效，不应重新读页。
-        await model.update(all, openFirst: true) { _, _ in
+        await model.update(all, visibleLimit: 20, openFirst: true) { _, _ in
             Issue.record("Returning to the visible window reloaded its page")
             return allPage
         }

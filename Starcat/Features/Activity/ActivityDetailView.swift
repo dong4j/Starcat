@@ -524,7 +524,7 @@ struct ActivityDetailView: View {
     @ViewBuilder
     private func leadingIconImage(_ item: ActivityItem, size: CGFloat) -> some View {
         if let repo = item.repo {
-            RemoteAvatar(urlString: RepoAvatarURL.from(owner: repo.owner), size: size)
+            RemoteAvatar(urlString: repo.ownerAvatar ?? RepoAvatarURL.from(owner: repo.owner), size: size)
         } else {
             ZStack {
                 Circle()

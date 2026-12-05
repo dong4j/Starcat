@@ -49,10 +49,10 @@ struct AIOrganizationBanner: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: title)
-                    .font(interfaceScale.font(.rowTitle, weight: .medium))
+                    .font(interfaceScale.font(.body, weight: .medium))
                     .help(Text(verbatim: title))
                 Text(verbatim: detail)
-                    .font(interfaceScale.font(.caption))
+                    .font(interfaceScale.font(.captionSmall))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .help(Text(verbatim: detail))

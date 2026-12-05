@@ -218,11 +218,14 @@ final class RepositoryUnstarCleanupService {
                     "releases",
                     "repo_insights_snapshots",
                     "repo_star_history_points",
-                    "rag_chunks",
                     "rag_chunk_tombstones"
                 ] {
                     try db.execute(sql: "DELETE FROM \(table) WHERE repo_id = ?", arguments: [repoID])
                 }
+                // 当前组合主动清理不能带走另一组合的原分片和人工调整。
+                try db.execute(sql: """
+                    DELETE FROM rag_chunks WHERE id IN (SELECT id FROM rag_active_chunks WHERE repo_id = ?)
+                    """, arguments: [repoID])
                 // 全库刷新摘要已经不再代表当前索引，下一次打开 Inspector 时应重新计算。
                 try db.execute(sql: "DELETE FROM rag_index_refresh_summary")
             }

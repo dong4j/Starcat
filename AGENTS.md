@@ -257,7 +257,6 @@ Starcat/
 │   │   ├── appstore/                # Mac App Store 官网
 │   │   └── _local-admin/            # 本地运营控制台
 │   ├── starcat-*-api/               # 各后端 API 独立仓库
-│   ├── starcat-pro/                 # 已归档：changelog 迁至 starcat-site，支持入口迁至主仓库 issues
 │   ├── starcat-cli/                 # CLI / MCP 独立仓库
 │   ├── starcat-skill/               # AI Agent Skill 独立仓库
 │   ├── starcat-localization/        # 本地化资源独立仓库
@@ -396,11 +395,6 @@ Section {
 - 任一端更新失败，明确记录“同步待补”，不得宣称双端完成。仅在 Multica 手动切换状态不会自动同步 GitHub；执行者必须完成收尾步骤。
 - 创建、拆分、变更范围及收尾按 [`docs/4-工程进度/任务录入规范.md`](docs/4-工程进度/任务录入规范.md)；当前对应关系见 [
   `2026-10-07-GitHub与Multica任务对齐.md`](docs/4-工程进度/2026-10-07-GitHub与Multica任务对齐.md)。
-
-### AI File Wall 协作登记
-
-本仓库启动 `supports/ai-file-wall` 后，Cursor Agent 在首次编辑目标文件前必须调用 MCP 工具 `ai-file-wall.claim_files`，任务结束后调用 `ai-file-wall.release_files`
-；长任务在 3 分钟内续期一次。Codex 与 Claude Code 由项目 hook 自动登记和释放。该规则只用于显示协作冲突预警，不阻断文件写入。
 
 ### Skill 编写语言规范
 

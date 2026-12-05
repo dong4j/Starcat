@@ -22,7 +22,7 @@ enum RAGAttachmentHandling: String, Codable, Sendable {
     case unsupported
 }
 
-struct RAGComposerAttachment: Identifiable, Equatable, Sendable {
+struct RAGComposerAttachment: Identifiable, Equatable, Codable, Sendable {
     var id: UUID
     var filename: String
     var contentType: String
@@ -37,7 +37,7 @@ enum RAGGitHubLinkRelation: String, Codable, Sendable {
     case external
 }
 
-struct RAGGitHubLinkReference: Equatable, Sendable {
+struct RAGGitHubLinkReference: Equatable, Codable, Sendable {
     var url: URL
     var owner: String
     var repo: String

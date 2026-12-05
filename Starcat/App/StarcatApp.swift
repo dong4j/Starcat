@@ -22,7 +22,10 @@ extension Notification.Name {
     static let starcatListPreferencesDidReset = Notification.Name("starcat.listPreferencesDidReset")
 }
 
+// Debug 由独立入口先分流签名探针，避免构造 App 时打开真实用户库。
+#if !DEBUG
 @main
+#endif
 struct StarcatApp: App {
 
     /// macOS app 生命周期桥接。
@@ -45,6 +48,7 @@ struct StarcatApp: App {
     /// 主窗口与 Settings Scene 共用的快捷键路由。
     /// Settings 成为 key window 后仍需操作主窗口最后一个有效仓库，不能依赖 scene-local FocusedValue。
     @State private var commandRouter = StarcatCommandRouter.shared
+    @State private var mainWindowWorkspaceSession = MainWindowWorkspaceSession()
 
     // MARK: - 用户语言切换（生产可用）
     //
@@ -197,45 +201,6 @@ struct StarcatApp: App {
             #endif
         }
 
-        // 两个 AI 工作台继续由 SwiftUI Window Scene 承载，但隐藏重复标题栏，让业务 Header
-        // 直接贴到窗口顶部；交通灯由 hiddenTitleBar 保留，分栏控制统一放回内容 Header。
-        Window("workspace.rag.title", id: KnowledgeRAGWorkspaceWindowController.sceneID) {
-            KnowledgeRAGWorkspaceSceneHost(coordinator: AIWorkspaceSceneCoordinator.shared)
-        }
-        // 辅助窗口只保留业务入口（「显示」菜单），不向「窗口」菜单注入单例标题。
-        // 系统 Services / Hide / Quit 由主窗口 Scene 继续提供。
-        .commandsRemoved()
-        .defaultSize(
-            width: KnowledgeRAGWorkspaceWindowMetrics.defaultContentSize.width,
-            height: KnowledgeRAGWorkspaceWindowMetrics.defaultContentSize.height
-        )
-        .defaultLaunchBehavior(.suppressed)
-
-        // Skill 会话在明确打开时才初始化；Scene 注册与 App Store 恢复路径均不得开库或扫描。
-        Window("skills.workspace.title", id: SkillWorkspaceSceneCoordinator.sceneID) {
-            if let dependencies,
-               SkillWorkspaceSceneCoordinator.shared.isAvailable,
-               let viewModel = SkillWorkspaceSceneCoordinator.shared.viewModel {
-                SkillWorkspaceSceneRoot(viewModel: viewModel)
-                    .appHostEnvironment(dependencies)
-            } else {
-                ContentUnavailableView(
-                    "skills.workspace.unavailable.title",
-                    systemImage: "lock",
-                    description: Text("skills.workspace.unavailable.description")
-                )
-                .appLocaleEnvironment()
-            }
-        }
-        .commandsRemoved()
-        .windowStyle(.hiddenTitleBar)
-        .defaultSize(
-            width: SkillWorkspaceWindowMetrics.defaultContentSize.width,
-            height: SkillWorkspaceWindowMetrics.defaultContentSize.height
-        )
-        .defaultLaunchBehavior(.suppressed)
-        .restorationBehavior(.disabled)
-
         Window("localai.logs.title", id: LocalAILogWindowSelection.sceneID) {
             LocalAILogWindowView()
                 .environment(dependencies?.settings ?? AppSettings.shared)
@@ -259,24 +224,6 @@ struct StarcatApp: App {
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
-
-        Window("agent.workspace.window.title", id: AgentWorkspaceWindowController.sceneID) {
-            if let dependencies {
-                AgentWorkspaceSceneRoot(dependencies: dependencies)
-            } else {
-                StartupFailureView(error: startupError ?? UserFacingError.map(
-                    DatabaseError.applicationSupportNotFound,
-                    operation: String.l10n("diagnostics.operation.startup"),
-                    service: "Starcat"
-                ))
-            }
-        }
-        .commandsRemoved()
-        .defaultSize(
-            width: AgentWorkspaceWindowMetrics.defaultContentSize.width,
-            height: AgentWorkspaceWindowMetrics.defaultContentSize.height
-        )
-        .defaultLaunchBehavior(.suppressed)
 
         // 使用普通单例 Window，而不是 SwiftUI `Settings` preference window：保留标准
         // 交通灯与原生 Sidebar/Toolbar。固定尺寸由 SettingsView 内部的 AppKit 探针
@@ -313,6 +260,7 @@ struct StarcatApp: App {
                 .environment(dependencies.directLicenseManager)
                 .environment(dependencies.entitlementGate)
                 .starcatCommandRouterEnvironment(commandRouter)
+                .environment(mainWindowWorkspaceSession)
                 // HOM-PROFILE 2026-06-05：贡献草坪服务，Sidebar 直接消费 @Observable 实例。
                 .environment(dependencies.contributionService)
                 // 2026-06-06 A 方案：用户 profile 缓存服务。Sidebar / ShareCardSheet 会调
@@ -334,6 +282,7 @@ struct StarcatApp: App {
                     dependencies.subscriptionManager.applyDebugProOverride(active: DebugFlags.debugProOverride)
                     #endif
                     StatusBarController.shared.configure(dependencies: dependencies)
+                    dependencies.mainWindowWorkspaceSession = mainWindowWorkspaceSession
                     AppDelegate.configure(dependencies: dependencies)
                     AppDelegate.applyActivationPolicy(hideDockIcon: dependencies.settings.hideDockIcon)
                     applyAppearance(dependencies.settings.appearanceMode)
@@ -555,7 +504,6 @@ struct StarcatApp: App {
 /// WindowGroup 重新创建窗口。这里保持桥接很薄，只注册固定 id 的主窗口打开动作。
 private struct MainWindowOpenFallbackRegistrar: ViewModifier {
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
 
     func body(content: Content) -> some View {
         content
@@ -569,20 +517,6 @@ private struct MainWindowOpenFallbackRegistrar: ViewModifier {
                 StatusBarController.shared.openLocalAILogWindow = {
                     openWindow(id: LocalAILogWindowSelection.sceneID)
                 }
-                StatusBarController.shared.openSkillWorkspaceScene = { sceneID in
-                    openWindow(id: sceneID)
-                }
-                AIWorkspaceSceneCoordinator.shared.registerWindowActions(
-                    openAgent: {
-                        openWindow(id: AgentWorkspaceWindowController.sceneID)
-                    },
-                    openKnowledgeRAG: {
-                        openWindow(id: KnowledgeRAGWorkspaceWindowController.sceneID)
-                    },
-                    dismissKnowledgeRAG: {
-                        dismissWindow(id: KnowledgeRAGWorkspaceWindowController.sceneID)
-                    }
-                )
                 AppLog.general.info("Main window scene appeared; reopen fallback registered")
             }
     }
@@ -681,29 +615,25 @@ private struct StarcatAppCommands: Commands {
             .disabled(!commandRouter.canOpenGlobalSearch)
 
             Button("workspace.rag.title") {
-                commandRouter.openKnowledgeRAGWorkspace()
+                dependencies?.mainWindowNavigationDispatcher.navigate(to: .knowledgeRAGWorkspace)
             }
             .keyboardShortcut(
                 settings.keyboardShortcutsEnabled && settings.knowledgeRAGShortcutEnabled
                     ? settings.knowledgeRAGShortcut.swiftUIShortcut
                     : nil
             )
-            .disabled(!commandRouter.canOpenKnowledgeRAGWorkspace)
+            .disabled(dependencies == nil)
 
             if dependencies?.distributionGate.isAvailable(.externalAgentRuntime) == true {
                 Button("agent.workspace.window.title") {
-                    if let dependencies {
-                        AgentWorkspaceWindowController.show(dependencies: dependencies)
-                    }
+                    dependencies?.mainWindowNavigationDispatcher.navigate(to: .agentWorkspace)
                 }
                 .disabled(dependencies == nil)
             }
 
             if dependencies?.distributionGate.isAvailable(.skillManagement) == true {
                 Button("skills.workspace.title") {
-                    try? SkillWorkspaceSceneCoordinator.shared.openWindow { sceneID in
-                        openWindow(id: sceneID)
-                    }
+                    dependencies?.mainWindowNavigationDispatcher.navigate(to: .skillWorkspace)
                 }
             }
 

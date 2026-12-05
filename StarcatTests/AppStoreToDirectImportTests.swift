@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import GRDB
 import Testing
 @testable import Starcat
 
@@ -270,6 +271,54 @@ struct AppStoreToDirectImportTests {
             #expect(fileManager.fileExists(atPath: legacyModel.path))
             #expect(defaults.string(forKey: "settings.appearanceMode") == "dark")
             #expect(defaults.object(forKey: AppSettings.Keys.isProUser) == nil)
+        }
+    }
+
+    @Test("Direct 导入保留业务数据但不继承 Store 云同意与进度，原库不变")
+    func resetsCloudConsentOnlyInDestination() throws {
+        try withImportHome { _, layout, fileManager in
+            let stamp = "2026-12-04T00:00:00Z"
+            let relativePath = "users/42/starcat.sqlite"
+            let input = layout.storeStarcatAppSupport.appendingPathComponent(relativePath)
+            let output = layout.directStarcatAppSupport.appendingPathComponent(relativePath)
+            let scope = try #require(ICloudSyncScope(githubUserID: 42, container: "fixture", iCloudRecordName: "source"))
+            let enabled = ICloudSyncConsent(isEnabled: true, syncSearchHistory: true)
+            try fileManager.createDirectory(at: input.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                let writer = try DatabaseQueue(path: input.path)
+                try DatabaseManager.runMigrations(on: writer)
+                try writer.write { db in
+                    try db.execute(sql: "INSERT INTO tags (id, name, created_at, updated_at) VALUES ('tag', 'fixture', ?, ?)", arguments: [stamp, stamp])
+                    try ICloudLocalBusinessScope.activate(scope, startingData: .current, currentGitHubID: 42, in: db)
+                    try ICloudSyncLocalLedger.saveConsent(enabled, for: scope, in: db)
+                    try db.execute(sql: """
+                        INSERT INTO icloud_sync_zones (github_user_id, icloud_user_key, zone, change_token)
+                        VALUES (42, ?, 'user-data', ?)
+                        """, arguments: [scope.iCloudUserKey, Data([1])])
+                }
+            }
+            let service = AppStoreToDirectImportCopyService(layout: layout, fileManager: fileManager,
+                processInspector: FixedProcessInspector(isRunning: false), destinationDefaults: try isolatedDefaults())
+            try service.copyConfirmedData()
+            let source = try DatabaseQueue(path: input.path)
+            try source.read { db in
+                let consent = try ICloudSyncLocalLedger.consent(for: scope, in: db)
+                let zoneCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM icloud_sync_zones")
+                #expect(consent == enabled)
+                #expect(zoneCount == 1)
+            }
+            let destination = try DatabaseQueue(path: output.path)
+            try destination.read { db in
+                let consent = try ICloudSyncLocalLedger.consent(for: scope, in: db)
+                let zoneCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM icloud_sync_zones")
+                let activeKey = try String.fetchOne(db, sql: "SELECT icloud_user_key FROM icloud_local_business_scope")
+                let tagName = try String.fetchOne(db, sql: "SELECT name FROM tags WHERE id = 'tag'")
+                #expect(consent == .init())
+                #expect(zoneCount == 0)
+                #expect(activeKey == scope.iCloudUserKey)
+                #expect(tagName == "fixture")
+                try db.checkForeignKeys()
+            }
         }
     }
 

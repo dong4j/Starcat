@@ -335,9 +335,7 @@ struct GistDetailView: View {
         let isChangingAccount = model.service.isChangingAccount
         let hero = model.heroDocument
         let heroFileName = model.selectedFileName ?? hero?.fileNames.first ?? ""
-        let heroAccent = hero.map {
-            GistFileIcon.accent(fileName: heroFileName, language: $0.files[heroFileName]?.language, fallback: .accentColor)
-        } ?? .clear
+        let heroAccent = model.heroAccent ?? .clear
         VStack(spacing: 0) {
             if let hero {
                 header(hero, fileName: heroFileName, accent: heroAccent, isStarred: model.isStarred)

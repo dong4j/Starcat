@@ -493,7 +493,7 @@ struct HomeViewModelFilterSortTests {
         }
         await vm.reloadItems()
         await vm.refreshSidebarFacetCounts()
-        #expect(vm.items.count == HomeViewModel.pageSize)
+        #expect(vm.items.count == min(total, HomeViewModel.initialPageSize))
         #expect(vm.sidebarFacetCounts?.languageTotal == total)
 
         vm.setCategorizedLanguageFiltersFromUser(["Rust"])

@@ -558,7 +558,7 @@ private struct ExploreDiscoveryListView: View {
             } label: {
                 EmptyView()
             }
-            .keyboardShortcut("a", modifiers: .command)
+            .mainWindowSelectAllShortcut()
             .disabled(!store.isActive)
             .hidden()
         }

@@ -114,11 +114,31 @@ test-build-scripts: ## 验证 Debug 构建缓存隔离与最终产物版本
 check-package-lock: ## 只读检查当前解析版本与受控锁文件一致
 	@python3 scripts/sync-swift-package-lock.py check
 
+.PHONY: test-grdb-migration
+test-grdb-migration: ## 使用当前 build-appstore 的 GRDB 对象验证合成旧库、事务与观察
+	@bash scripts/test-dependency-component.sh grdb
+
+.PHONY: test-zip-context
+test-zip-context: ## 使用当前 build-appstore 的 ZIPFoundation 对象，无宿主验证合成仓库
+	@bash scripts/test-dependency-component.sh zip
+
 test-package-lock: ## 使用隔离目录验证锁文件恢复与版本漂移检测
 	@python3 -m unittest discover -s scripts/tests -p test_swift_package_lock.py
 
 test-codebase-fetch: ## 不联网或修改真实资源，验证归档与二进制身份检查
 	@python3 -m unittest discover -s scripts/tests -p test_codebase_fetch.py
+
+.PHONY: test-vector-fixtures
+test-vector-fixtures: ## 用独立公开的 STARCAT_EMBEDDING_FIXTURE、STARCAT_RERANK_FIXTURE 验证合成索引
+	@bash scripts/test-granite-fixture.sh vector
+
+.PHONY: test-granite-fixture
+test-granite-fixture: ## 使用 STARCAT_GRANITE_FIXTURE 固定公开模型、隔离验证生成，不入册
+	@bash scripts/test-granite-fixture.sh
+
+.PHONY: test-codex-session
+test-codex-session: ## 用 STARCAT_CODEX_FIXTURE_PACKAGE 的已核验包验证只读会话；仅连本机夹具
+	@python3 -I scripts/tests/codex_session_smoke.py
 
 .PHONY: test-runtime-downloads
 test-runtime-downloads: ## 使用 STARCAT_RUNTIME_FIXTURE_ROOT 的真实归档验证 Direct 安装器

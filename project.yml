@@ -139,6 +139,9 @@ targets:
           # AppIntent 元数据时可能误命中已安装的 App Store 版本或旧 DerivedData。
           # Debug 使用独立标识，Release 继续继承 base 中的正式标识。
           PRODUCT_BUNDLE_IDENTIFIER: com.starcat.app.store.debug
+          # Debug 专用 iCloud 测试容器仅用于 Development 签名；Release 继续使用
+          # base 中的 Starcat.entitlements，避免测试环境进入 App Store 分发包。
+          CODE_SIGN_ENTITLEMENTS: Starcat/StarcatDebug.entitlements
           # Debug/test 必须允许多实例：xcodebuild test 会另外启动一个 test host，
           # 如果本机已有 Starcat 正在运行，固定单实例会被 LaunchServices 拒绝。
           INFOPLIST_KEY_LSMultipleInstancesProhibited: NO
@@ -321,6 +324,9 @@ targets:
           # 与 Store 渠道保持相同隔离策略，避免 Direct 调试 Extension 解析到
           # 已安装正式版宿主；Release 仍使用 com.starcat.app.direct。
           PRODUCT_BUNDLE_IDENTIFIER: com.starcat.app.direct.debug
+          # Debug 专用 iCloud 测试容器仅用于 Development 签名；Release 继续使用
+          # base 中的 StarcatDirect.entitlements，避免测试环境进入 Direct 分发包。
+          CODE_SIGN_ENTITLEMENTS: Starcat/StarcatDirectDebug.entitlements
           STARCAT_LICENSE_API_ENVIRONMENT: test
         Release:
           STARCAT_LICENSE_API_ENVIRONMENT: live

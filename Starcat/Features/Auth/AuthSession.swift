@@ -59,7 +59,14 @@ final class AuthSession {
     // MARK: - 状态
 
     /// 当前登录状态。
-    var state: AuthState = .unauthenticated
+    var state: AuthState = .unauthenticated {
+        didSet {
+            if oldValue.user?.id != state.user?.id { onAccountStatePublished?() }
+        }
+    }
+
+    /// 账号状态在切库后才发布。缓存恢复也发信号，接收方自行进行联网身份校验。
+    var onAccountStatePublished: (@MainActor () -> Void)?
 
     /// 最近一次错误（用户取消、网络失败等），UI 用于展示。
     var lastError: (any LocalizedError)?

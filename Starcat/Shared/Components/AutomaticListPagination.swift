@@ -21,6 +21,51 @@ enum ListPaginationPolicy {
     /// 距当前可见窗口尾部还剩 10 行时开始预取，兼顾快速滚动与无效提前加载。
     static let prefetchDistance = 10
 
+    /// 主窗口中栏仓库卡片专用的首屏数量。48 行可以覆盖大窗口首屏和少量快滚预读，
+    /// 避免旧 20 行首屏在快速滚动时立刻进入逐页追补状态。
+    static let repoCardInitialCount = 48
+
+    /// 深分页前的小步追加数量。前三次追加到 168 行，既保证浅层跟手，
+    /// 也避免一次性预读过多行造成头像和 SwiftUI 布局压力。
+    static let repoCardEarlyAppendCount = 40
+
+    /// 前三次小步追加结束后的累计行数；达到后进入深分页大步追加。
+    static let repoCardDeepAppendThreshold = 168
+
+    /// 深分页大步追加数量。120 行把 2,000 行的追加次数从约 99 次降到约 19 次，
+    /// 同时仍保留「按需增长」的上限，不一次发布全量数据。
+    static let repoCardDeepAppendCount = 120
+
+    /// 中栏卡片视口较大且快滚速度快，尾部 35 行进入视野就开始追加；
+    /// 该值只作用于仓库卡片分页，不改变其它自动列表的 10 行规则。
+    static let repoCardPrefetchDistance = 35
+
+    /// 按当前已加载数选择下一次中栏追加数量。
+    /// 关键约束：入参必须是数据库 OFFSET 或内存切片的真实已加载行数，
+    /// 不能传入页面编号，否则阈值会随页大小变化漂移。
+    static func repoCardAppendCount(afterLoadedCount loadedCount: Int) -> Int {
+        loadedCount < repoCardDeepAppendThreshold ? repoCardEarlyAppendCount : repoCardDeepAppendCount
+    }
+
+    /// 中栏仓库卡片的尾部预取规则；与通用 `shouldPrefetch` 分开，
+    /// 防止把 35 行的大视口预读距离扩散到活动、探索等其它列表。
+    static func shouldPrefetchRepoCard(
+        appearingIndex: Int,
+        itemCount: Int,
+        hasMore: Bool
+    ) -> Bool {
+        guard hasMore, itemCount > 0, appearingIndex >= 0, appearingIndex < itemCount else {
+            return false
+        }
+        return itemCount - appearingIndex - 1 <= repoCardPrefetchDistance
+    }
+
+    /// 中栏筛选为空时的补页规则。首屏目标为 48 行，因此可见少于 35 行也主动补齐，
+    /// 避免全局筛选后列表高度不足导致没有尾部行能触发分页。
+    static func shouldFillRepoCardVisibleWindow(visibleItemCount: Int, hasMore: Bool) -> Bool {
+        hasMore && visibleItemCount < repoCardPrefetchDistance
+    }
+
     static func shouldPrefetch(
         appearingIndex: Int,
         itemCount: Int,
@@ -46,7 +91,7 @@ enum ListPaginationPolicy {
         visibleItemCount: Int
     ) -> Bool {
         offsetFromTop > 1 ||
-            (visibleItemCount >= prefetchDistance && documentHeight <= viewportHeight + 1)
+            (visibleItemCount >= repoCardPrefetchDistance && documentHeight <= viewportHeight + 1)
     }
 }
 
@@ -97,11 +142,11 @@ final class RepoCardPaginationGate {
     func claim(_ page: RepoCardPaginationPage, appearingIndex: Int?) -> Bool {
         guard self.page == page, allowsAutomaticRequest, !isLoading, !didRequestPage else { return false }
         if let appearingIndex {
-            guard ListPaginationPolicy.shouldPrefetch(
+            guard ListPaginationPolicy.shouldPrefetchRepoCard(
                 appearingIndex: appearingIndex, itemCount: page.visibleItemCount, hasMore: page.hasMore
             ) else { return false }
         } else {
-            guard ListPaginationPolicy.shouldFillVisibleWindow(
+            guard ListPaginationPolicy.shouldFillRepoCardVisibleWindow(
                 visibleItemCount: page.visibleItemCount, hasMore: page.hasMore
             ) else { return false }
         }
@@ -170,7 +215,7 @@ private struct RepoCardPaginationContainer: ViewModifier {
             .environment(\.repoCardPaginationContext, context)
             .onChange(of: Inputs(page: page, isLoading: isLoading, appendStatus: appendStatus), initial: true) { _, state in
                 gate.update(state.page, isLoading: state.isLoading, allowsAutomaticRequest: state.appendStatus != .failed)
-                if fillsFilteredWindow, allowsAutomaticRequest, ListPaginationPolicy.shouldFillVisibleWindow(
+                if fillsFilteredWindow, allowsAutomaticRequest, ListPaginationPolicy.shouldFillRepoCardVisibleWindow(
                     visibleItemCount: page.visibleItemCount, hasMore: page.hasMore
                 ) {
                     context.request(appearingIndex: nil)
@@ -213,7 +258,7 @@ private struct RepoCardPaginationRow: ViewModifier {
 
     func body(content: Content) -> some View {
         content.background {
-            if let context, !context.isLoading, ListPaginationPolicy.shouldPrefetch(
+            if let context, !context.isLoading, ListPaginationPolicy.shouldPrefetchRepoCard(
                 appearingIndex: appearingIndex,
                 itemCount: context.page.visibleItemCount,
                 hasMore: context.page.hasMore

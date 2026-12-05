@@ -168,7 +168,7 @@ struct GRDBRAGRepoCandidateRepository: RAGRepoCandidateRepositoryProtocol {
                            WHERE rt.repo_id = r.id
                        ), '') AS tag_names,
                        COALESCE((
-                           SELECT COUNT(*) FROM rag_chunks c WHERE c.repo_id = r.id
+                           SELECT COUNT(*) FROM rag_active_chunks c WHERE c.repo_id = r.id
                        ), 0) AS chunk_count,
                        EXISTS (
                            SELECT 1 FROM ai_summaries s WHERE s.repo_id = r.id

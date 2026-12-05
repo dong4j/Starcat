@@ -16,5 +16,3 @@
 |---|---|---|---|---|
 | `main` | 本地及 `origin/main` | 稳定发布主线。 | `长期保留` | 按发布流程同步已验收的变更。 |
 | `dev` | 本地及 `origin/dev` | 日常开发与功能集成主线。 | `开发中` | 集成已验收功能，按发布流程同步 `main`。 |
-| `feature/1.9.9` | 根目录 worktree `.` 及 `origin/feature/1.9.9` | 从 `dev@33248ea1` 启动 1.9.9，承载主窗口工作区、分类历史范围、官网与手册、iCloud 同步等本版任务。 | `开发中` | 按 [1.9.9 Checklist](docs/4-工程进度/版本迭代/1.9.9-迭代计划.md) 实施和验收，完成后合回 `dev`。 |
-| `dong4j/v199-07-icloud-business` | `~/orca/workspaces/Starcat/v199-07-icloud-business` | 从 `feature/1.9.9@b00f9da1` 实现 V199-07 双渠道 iCloud 业务同步。 | `已合并`至本地版本分支；业务实机与 Production 尚未验收。 | 保留 worktree 内业务测试包；完成验收、确认保留事项后再审查清理。 |

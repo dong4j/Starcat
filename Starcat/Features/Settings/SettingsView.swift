@@ -170,51 +170,41 @@ struct SettingsView: View {
             LocalizedStringKey(titleKeyString)
         }
 
-        var businessIcon: BusinessIcon.Symbol {
+        /// 设置图标使用独立的底板与字形，避免改变功能区共享的业务图标。
+        var navigationSymbol: String {
             switch self {
-            case .general:      return .general
-            case .notifications: return .notifications
-            case .shortcuts:    return .shortcuts
-            case .pro:          return .pro
-            case .privacy:      return .privacy
-            case .aiModels:     return .models
-            case .translation:  return .translation
-            case .aiAutomation: return .automation
-            case .aiIndexContext: return .aiIndex
-            case .externalSearch: return .languages
-            case .mcp:          return .mcp
-            case .services:     return .services
-            case .browserExtensions: return .browserExtensions
-            case .localTools:   return .localTools
-            case .ragInference: return RAGSettingsSection.inference.businessIcon
-            case .ragRetrieval: return RAGSettingsSection.retrieval.businessIcon
-            case .storage:      return .storage
-            case .diagnostics:  return .diagnostics
-            case .labs:         return .inference
+            case .general: return "gearshape"
+            case .notifications: return "bell.badge"
+            case .shortcuts: return "command"
+            case .pro: return "star.fill"
+            case .privacy: return "lock.shield"
+            case .aiModels: return "cpu"
+            case .translation: return "character.bubble"
+            case .aiAutomation: return "sparkles"
+            case .aiIndexContext: return "text.magnifyingglass"
+            case .externalSearch: return "globe"
+            case .mcp: return "point.3.connected.trianglepath.dotted"
+            case .services: return "network"
+            case .browserExtensions: return "puzzlepiece.extension"
+            case .localTools: return "terminal"
+            case .ragInference: return "brain.head.profile"
+            case .ragRetrieval: return "books.vertical"
+            case .storage: return "internaldrive"
+            case .diagnostics: return "waveform.path"
+            case .labs: return "flask"
             }
         }
 
-        /// 彩色底板标识设置分类，侧栏和搜索建议共用系统配色，避免自定义暗色显得浑浊。
-        var iconBackground: Color {
+        var iconPalette: SettingsIconPalette {
             switch self {
-            case .general, .shortcuts, .localTools, .storage, .diagnostics:
-                return .gray
-            case .notifications:
-                return .red
-            case .pro:
-                return .orange
-            case .privacy:
-                return .blue
-            case .aiModels, .aiAutomation, .ragInference:
-                return .purple
-            case .translation:
-                return .green
-            case .aiIndexContext, .externalSearch, .ragRetrieval:
-                return .cyan
-            case .browserExtensions, .mcp, .services:
-                return .teal
-            case .labs:
-                return .pink
+            case .general, .storage: return .warmGray
+            case .shortcuts, .localTools, .diagnostics: return .graphite
+            case .aiAutomation, .browserExtensions: return .apricot
+            case .notifications, .labs: return .coral
+            case .pro, .ragRetrieval: return .gold
+            case .privacy, .services, .aiIndexContext: return .olive
+            case .aiModels, .ragInference, .mcp: return .plum
+            case .translation, .externalSearch: return .rose
             }
         }
 
@@ -484,49 +474,11 @@ struct SettingsView: View {
         settingsTabSelection.wrappedValue = tabs[destination]
     }
 
-    /// 彩色底板用轻微明暗和贴边柔影表现系统设置式质感；选中和悬停仍由导航行表达。
     private struct SettingsNavigationIcon: View {
         let tab: SettingsTab
 
-        @Environment(\.colorScheme) private var colorScheme
-        @Environment(\.colorSchemeContrast) private var contrast
-
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
-
-            // 保持图形尺寸，用更大的底板留出四周间距，避免图形贴近圆角边缘。
-            BusinessIcon(tab.businessIcon, pointSize: tab.businessIcon.isAsset ? 17 : 14)
-                .foregroundStyle(.primary)
-                // 暖金底上的 Pro 保留深色图形，其余用浅色；局部外观不影响底板和行标题。
-                .environment(\.colorScheme, tab == .pro ? .light : .dark)
-                .frame(width: 24, height: 24)
-                .background {
-                    shape
-                        .fill(tab.iconBackground)
-                        .overlay {
-                            // 高光限制在小底板内，避免大面积渐变或强阴影抢过导航选中态。
-                            shape.fill(LinearGradient(
-                                colors: [.white.opacity(0.16), .clear, .black.opacity(0.04)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ))
-                        }
-                        .overlay {
-                            shape.strokeBorder(.white.opacity(0.24), lineWidth: 0.5)
-                        }
-                        .shadow(
-                            color: .black.opacity(colorScheme == .dark ? 0.20 : 0.14),
-                            radius: 0.8,
-                            x: 0,
-                            y: 0.7
-                        )
-                }
-                .overlay {
-                    if contrast == .increased {
-                        shape.strokeBorder(Color.primary.opacity(0.8), lineWidth: 1)
-                    }
-                }
-                .accessibilityHidden(true)
+            SettingsCategoryIcon(symbol: tab.navigationSymbol, palette: tab.iconPalette)
         }
     }
 
@@ -548,7 +500,6 @@ struct SettingsView: View {
                     Text(tab.titleKey)
                         .font(.body.weight(isSelected ? .medium : .regular))
                         .foregroundStyle(.primary)
-                        .opacity(isSelected || isHovered ? 1 : 0.85)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }

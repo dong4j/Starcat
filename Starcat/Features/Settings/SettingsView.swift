@@ -107,6 +107,7 @@ struct SettingsView: View {
     }
 
     private enum SettingsTab: String, CaseIterable, Hashable, Identifiable {
+        case account
         case general
         case appearance
         /// 2026-09-13 从通用页拆出：通知策略（总开关 + 分类订阅）独立成页。
@@ -145,6 +146,7 @@ struct SettingsView: View {
 
         var titleKeyString: String {
             switch self {
+            case .account:      return "settings.account.title"
             case .general:      return "settings.navigation.item.general"
             case .appearance:   return "settings.general.appearance"
             case .notifications: return "settings.notifications.title"
@@ -175,6 +177,7 @@ struct SettingsView: View {
         /// 设置图标使用独立的底板与字形，避免改变功能区共享的业务图标。
         var navigationSymbol: String {
             switch self {
+            case .account: return "person.crop.circle"
             case .general: return "gearshape"
             case .appearance: return "macwindow"
             case .notifications: return "bell.badge"
@@ -200,7 +203,7 @@ struct SettingsView: View {
 
         var iconPalette: SettingsIconPalette {
             switch self {
-            case .general, .storage: return .warmGray
+            case .account, .general, .storage: return .warmGray
             case .shortcuts, .localTools, .diagnostics: return .graphite
             case .appearance, .aiAutomation, .browserExtensions: return .apricot
             case .notifications, .labs: return .coral
@@ -382,6 +385,12 @@ struct SettingsView: View {
             ScrollView {
                 // 分类数量很少，完整保留导航行，选中背景在各行间共享几何身份。
                 VStack(alignment: .leading, spacing: 16) {
+                    VStack(spacing: 10) {
+                        settingsSidebarRow(.account)
+                            .focused($focusedSidebarTab, equals: .account)
+                            .id(SettingsTab.account)
+                        Divider()
+                    }
                     ForEach(Self.sidebarGroups.indices, id: \.self) { index in
                         let group = Self.sidebarGroups[index]
                         VStack(alignment: .leading, spacing: 3) {
@@ -450,7 +459,7 @@ struct SettingsView: View {
                     Label {
                         Text(LocalizedStringKey(item.titleKey))
                     } icon: {
-                        SettingsNavigationIcon(tab: item.tab)
+                        SettingsNavigationIcon(tab: item.tab, user: dependencies.authSession.state.user)
                     }
                 }
             }
@@ -460,6 +469,7 @@ struct SettingsView: View {
     private func settingsSidebarRow(_ tab: SettingsTab) -> some View {
         SettingsSidebarRow(
             tab: tab,
+            user: tab == .account ? dependencies.authSession.state.user : nil,
             isSelected: selectedTab == tab,
             selectionSpace: sidebarSelectionSpace
         ) {
@@ -469,7 +479,7 @@ struct SettingsView: View {
 
     /// 自绘导航行保留方向键浏览，始终按实际显示顺序选择且不越过首尾。
     private func moveSidebarSelection(by offset: Int) {
-        let tabs = Self.sidebarGroups.flatMap(\.tabs)
+        let tabs = [SettingsTab.account] + Self.sidebarGroups.flatMap(\.tabs)
         guard let index = tabs.firstIndex(of: focusedSidebarTab ?? selectedTab) else { return }
         let destination = index + offset
         guard tabs.indices.contains(destination) else { return }
@@ -479,15 +489,22 @@ struct SettingsView: View {
 
     private struct SettingsNavigationIcon: View {
         let tab: SettingsTab
+        let user: GitHubUserDTO?
 
-        var body: some View {
-            SettingsCategoryIcon(symbol: tab.navigationSymbol, palette: tab.iconPalette)
+        @ViewBuilder var body: some View {
+            if tab == .account {
+                RemoteAvatar(urlString: user?.avatarUrl, size: 30, cacheVersion: user?.updatedAt)
+                    .accessibilityHidden(true)
+            } else {
+                SettingsCategoryIcon(symbol: tab.navigationSymbol, palette: tab.iconPalette)
+            }
         }
     }
 
     /// 共享选中背景负责移动；悬停只改变绘制属性，不挤动相邻文字与导航行。
     private struct SettingsSidebarRow: View {
         let tab: SettingsTab
+        let user: GitHubUserDTO?
         let isSelected: Bool
         let selectionSpace: Namespace.ID
         let select: () -> Void
@@ -498,16 +515,30 @@ struct SettingsView: View {
         var body: some View {
             Button(action: select) {
                 HStack(spacing: 8) {
-                    SettingsNavigationIcon(tab: tab)
+                    SettingsNavigationIcon(tab: tab, user: user)
                         .offset(x: isHovered && !isSelected && !reduceMotion ? 1.5 : 0)
-                    Text(tab.titleKey)
-                        .font(.body.weight(isSelected ? .medium : .regular))
-                        .foregroundStyle(.primary)
+                    if tab == .account {
+                        VStack(alignment: .leading, spacing: 2) {
+                            if let user {
+                                Text(verbatim: user.name.flatMap { $0.isEmpty ? nil : $0 } ?? user.login)
+                            } else {
+                                Text(tab.titleKey)
+                            }
+                            Text(user == nil ? "settings.account.signedOut" : "settings.account.github")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                         .lineLimit(1)
+                    } else {
+                        Text(tab.titleKey)
+                            .font(.body.weight(isSelected ? .medium : .regular))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 10)
-                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: tab == .account ? 48 : 30, alignment: .leading)
                 .background {
                     ZStack {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -559,6 +590,12 @@ struct SettingsView: View {
     @ViewBuilder
     private func settingsPage(_ tab: SettingsTab) -> some View {
         switch tab {
+        case .account:
+            AccountSettingsView {
+                navigate(to: SettingsLocation(tab: .privacy))
+            } showPro: {
+                navigate(to: SettingsLocation(tab: .pro))
+            }
         case .general:
             GeneralSettingsView()
         case .appearance:
@@ -606,6 +643,8 @@ struct SettingsView: View {
 
     private var settingsSearchItems: [SettingsSearchItem] {
         [
+            SettingsSearchItem("account", titleKey: "settings.account.title", tab: .account,
+                               keywords: ["账户", "账号", "切号", "登录", "github", "account", "sign in"]),
             SettingsSearchItem("general", titleKey: SettingsTab.general.titleKeyString, tab: .general,
                                keywords: ["通用", "general", "偏好", "preferences"]),
             SettingsSearchItem("appearance", titleKey: SettingsTab.appearance.titleKeyString, tab: .appearance,
@@ -719,6 +758,8 @@ struct SettingsView: View {
 
     private func settingsLocation(for target: String) -> SettingsLocation? {
         switch target {
+        case "account":
+            return SettingsLocation(tab: .account)
         case "appearance", "general.appearance":
             return SettingsLocation(tab: .appearance)
         case "general":

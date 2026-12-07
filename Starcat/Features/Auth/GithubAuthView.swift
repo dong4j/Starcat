@@ -38,6 +38,8 @@ import SwiftUI
 import AppKit
 
 struct GithubAuthView: View {
+    var isAccountSettings = false
+
 
     @Environment(AuthSession.self) private var authSession
     @Environment(\.dismiss) private var dismiss
@@ -129,7 +131,7 @@ struct GithubAuthView: View {
     /// `.animation(.smooth, value:)` 让状态切换有平滑 fade / size 过渡。
     private var card: some View {
         VStack(spacing: 0) {
-            heroSection
+            if !isAccountSettings { heroSection }
             contentSection
         }
         .background(
@@ -165,13 +167,15 @@ struct GithubAuthView: View {
     private var contentSection: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("authV2.welcome")
+                Text(isAccountSettings ? "settings.account.github" : "authV2.welcome")
                     .font(.title2).fontWeight(.semibold)
 
-                Text("authV2.subtitle")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !isAccountSettings {
+                    Text("authV2.subtitle")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             stateSection
@@ -536,7 +540,7 @@ struct GithubAuthView: View {
         .onDisappear { stopCountdown() }
         // 兜底：state 重新进入 .awaitingUserCode（用户重新 signIn 或 cancel 后重试）→ 重置
         // hasOpenedBrowser，让 spinner 重新按"用户点 code 按钮后"才显示的语义生效。
-        .onChange(of: authSession.state) { _, newState in
+        .onChange(of: presentationState) { _, newState in
             if case .awaitingUserCode = newState {
                 hasOpenedBrowser = false
             }
@@ -685,6 +689,7 @@ struct GithubAuthView: View {
                 .fill(Color.green.opacity(0.10))
         )
         .task {
+            guard !isAccountSettings else { return }
             // 0.6s 让用户看清"登录成功"状态再 dismiss
             try? await Task.sleep(nanoseconds: 600_000_000)
             dismiss()
@@ -732,6 +737,7 @@ struct GithubAuthView: View {
             iconFont: .system(size: 20, weight: .medium),
             frameSize: 28
         )
+        .disabled(authSession.isChangingAccount)
         .keyboardShortcut(.cancelAction)
     }
 
@@ -768,8 +774,12 @@ struct GithubAuthView: View {
 
     /// 从 AuthSession.state + isAuthenticating + lastError 派生 5 个 UI 态。
     /// 把"3 个互相关联的源"映射到"1 个 UI enum"，让 stateSection 的 switch 写起来干净。
+    private var presentationState: AuthState {
+        isAccountSettings ? authSession.loginPresentationState : authSession.state
+    }
+
     private var derivedState: DerivedState {
-        switch authSession.state {
+        switch presentationState {
         case .unauthenticated:
             if showPATInput {
                 return .patInput

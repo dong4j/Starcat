@@ -559881,6 +559881,50 @@
         "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "無法開啟此帳號。請重試。" } }
       }
     },
+    "settings.account.active" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Aktiv" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "In use" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "En uso" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Actif" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Sedang digunakan" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "In uso" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "使用中" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "사용 중" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "In gebruik" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Aktywne" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Em uso" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Активен" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Kullanımda" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Активний" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Đang dùng" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "使用中" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "使用中" } }
+      }
+    },
+    "settings.account.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Konto hinzufügen …" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add account…" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Añadir cuenta…" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Ajouter un compte…" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Tambah akun…" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Aggiungi account…" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "アカウントを追加…" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "계정 추가…" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Account toevoegen…" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Dodaj konto…" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Adicionar conta…" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Добавить аккаунт…" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Hesap ekle…" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Додати обліковий запис…" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Thêm tài khoản…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "添加账号…" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "加入帳號…" } }
+      }
+    },
     "settings.account.differentAccount" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -559901,6 +559945,270 @@
         "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub đã trả về một tài khoản khác. Hãy đăng nhập vào tài khoản đã chọn." } },
         "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub 返回了另一个账号。请登录你选中的账号。" } },
         "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub 傳回了另一個帳號。請登入你選取的帳號。" } }
+      }
+    },
+    "settings.account.expired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Abgelaufen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Expired" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Caducada" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Expiré" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Kedaluwarsa" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Scaduta" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "期限切れ" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "만료됨" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Verlopen" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wygasło" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Expirada" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Истёк" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Süresi doldu" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Термін минув" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Hết hạn" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "授权过期" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "授權已過期" } }
+      }
+    },
+    "settings.account.github" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub-Konto" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "GitHub account" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Cuenta de GitHub" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Compte GitHub" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Akun GitHub" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Account GitHub" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub アカウント" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub 계정" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub-account" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Konto GitHub" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Conta do GitHub" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Аккаунт GitHub" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub hesabı" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Обліковий запис GitHub" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Tài khoản GitHub" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub 账号" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub 帳號" } }
+      }
+    },
+    "settings.account.metric.customTags" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Eigene Tags" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Custom tags" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Etiquetas propias" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Étiquettes personnelles" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Tag kustom" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Tag personalizzati" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "カスタムタグ" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "사용자 지정 태그" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Eigen tags" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Własne tagi" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Tags personalizadas" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Свои теги" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Özel etiketler" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Власні теги" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Thẻ tự tạo" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "自建标签" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "自訂標籤" } }
+      }
+    },
+    "settings.account.metric.knowledgeRepositories" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Repos in der Wissensbasis" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Knowledge base repos" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Repos de la base de conocimiento" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Dépôts en base de connaissances" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Repo di basis pengetahuan" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Repo nella base di conoscenza" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ナレッジベース内のリポジトリ" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "지식 베이스 저장소" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Repo’s in de kennisbank" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Repozytoria w bazie wiedzy" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Repos na base de conhecimento" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Репозитории в базе знаний" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bilgi tabanındaki depolar" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Репозиторії у базі знань" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Kho mã trong cơ sở tri thức" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "知识库仓库" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "知識庫儲存庫" } }
+      }
+    },
+    "settings.account.metric.notedRepositories" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Repos mit Notizen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Repos with notes" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Repos con notas" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Dépôts avec notes" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Repo dengan catatan" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Repo con note" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ノート付きリポジトリ" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "노트가 있는 저장소" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Repo’s met notities" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Repozytoria z notatkami" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Repos com notas" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Репозитории с заметками" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Not içeren depolar" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Репозиторії з нотатками" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Kho mã có ghi chú" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "带笔记的仓库" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "含筆記的儲存庫" } }
+      }
+    },
+    "settings.account.onThisMac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Konten auf diesem Mac" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Accounts on this Mac" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Cuentas en este Mac" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Comptes sur ce Mac" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Akun di Mac ini" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Account su questo Mac" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "この Mac のアカウント" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "이 Mac의 계정" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Accounts op deze Mac" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Konta na tym Macu" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Contas neste Mac" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Аккаунты на этом Mac" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bu Mac’teki hesaplar" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Облікові записи на цьому Mac" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Tài khoản trên máy Mac này" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "此 Mac 上的账号" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "此 Mac 上的帳號" } }
+      }
+    },
+    "settings.account.reauthorize" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Erneut anmelden …" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign in again…" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Volver a entrar…" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Se reconnecter…" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Masuk lagi…" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Accedi di nuovo…" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "再サインイン…" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "다시 로그인…" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Opnieuw aanmelden…" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zaloguj się ponownie…" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Entrar novamente…" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Войти снова…" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Yeniden oturum aç…" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Увійти знову…" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Đăng nhập lại…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "重新登录…" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "重新登入…" } }
+      }
+    },
+    "settings.account.related" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Weitere Einstellungen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Related settings" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Ajustes relacionados" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Réglages associés" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Pengaturan terkait" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Impostazioni correlate" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "関連設定" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "관련 설정" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Verwante instellingen" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Powiązane ustawienia" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Ajustes relacionados" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Связанные настройки" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "İlgili ayarlar" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Пов’язані налаштування" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Cài đặt liên quan" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "相关设置" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "相關設定" } }
+      }
+    },
+    "settings.account.scope" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Beim Wechsel werden die Sterne, Notizen und Gists des gewählten Kontos geöffnet." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Switching accounts opens its stars, notes and Gists." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Al cambiar de cuenta se abren sus repositorios destacados, notas y Gists." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Le changement ouvre les favoris, notes et Gists du compte sélectionné." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Saat beralih, bintang, catatan, dan Gist dari akun yang dipilih akan dibuka." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Il cambio apre le stelle, le note e i Gist dell’account selezionato." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "切り替えると、選択したアカウントのスター、メモ、Gist が表示されます。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "계정을 전환하면 해당 계정의 스타, 메모 및 Gist가 열립니다." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Na het wisselen worden de sterren, notities en Gists van het gekozen account geopend." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Po przełączeniu otworzą się gwiazdki, notatki i Gisty wybranego konta." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Ao trocar de conta, serão abertas as estrelas, notas e Gists da conta selecionada." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "При переключении открываются звёзды, заметки и Gist выбранного аккаунта." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Hesap değiştirildiğinde seçilen hesabın yıldızları, notları ve Gist’leri açılır." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Після перемикання відкриються зірки, нотатки й Gist вибраного облікового запису." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Khi chuyển tài khoản, các mục đánh dấu sao, ghi chú và Gist của tài khoản đó sẽ mở." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "切换后会载入所选账号的星标、笔记和 Gist。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "切換後會載入所選帳號的星號收藏、筆記和 Gist。" } }
+      }
+    },
+    "settings.account.signedOut" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Abgemeldet" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Signed out" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Sesión cerrada" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Déconnecté" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Belum masuk" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Disconnesso" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "未サインイン" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "로그아웃됨" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Afgemeld" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wylogowano" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Sessão encerrada" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Вход не выполнен" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Oturum kapalı" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Вхід не виконано" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Chưa đăng nhập" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "未登录" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "未登入" } }
+      }
+    },
+    "settings.account.switch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Wechseln" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Switch" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Cambiar" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Basculer" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Beralih" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Cambia" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "切り替え" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "전환" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wisselen" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Przełącz" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Trocar" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Переключить" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Geçiş yap" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Перемкнути" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Chuyển" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "切换" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "切換" } }
+      }
+    },
+    "settings.account.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Konto" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Account" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Cuenta" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Compte" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Akun" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Account" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "アカウント" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "계정" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Account" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Konto" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Conta" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Аккаунт" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Hesap" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Обліковий запис" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Tài khoản" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "账号" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "帳號" } }
       }
     },
     "settings.activity.issueEvents.description" : {

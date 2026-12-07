@@ -66,6 +66,34 @@ struct RepoRepositoryTests {
         #expect(try await access.verify(previous).accessState == .unavailable)
     }
 
+    @Test("账号概览统计非空笔记和自建标签，并随本地修改更新")
+    func accountOverviewObservesLocalCounts() async throws {
+        let (repository, database) = try makeRepo()
+        let notes = GRDBRepoNoteRepository(database: database)
+        let tags = GRDBTagRepository(database: database)
+        _ = try await repository.upsertStarred(
+            [makeDTO(id: 1, name: "saved"), makeDTO(id: 2, name: "empty-note")], userID: 1, syncedAt: Date()
+        )
+        try await notes.updateLibraryState(repoId: 1, state: .inLibrary)
+        try await repository.markUnstarred(repoId: 1, userID: 1)
+        try await notes.updateContent(repoId: 1, content: "Read the introduction", isAIGenerated: false)
+        try await notes.updateContent(repoId: 2, content: "\t\n\u{3000}", isAIGenerated: false)
+        try await tags.create(.fixture(id: "custom", name: "Custom"))
+        var preset = Tag.fixture(id: "preset", name: "Preset")
+        preset.isPreset = true
+        try await tags.create(preset)
+
+        var snapshots = AccountOverviewCounts.updates(in: database).makeAsyncIterator()
+        #expect(try await snapshots.next() == AccountOverviewCounts(
+            starred: 1, knowledgeRepositories: 1, notedRepositories: 1, customTags: 1
+        ))
+
+        try await notes.updateContent(repoId: 1, content: nil, isAIGenerated: false)
+        #expect(try await snapshots.next() == AccountOverviewCounts(
+            starred: 1, knowledgeRepositories: 1, notedRepositories: 0, customTags: 1
+        ))
+    }
+
     /// D-01：原 `RepoRepository` 改名 `GRDBRepoRepository`，测试构造具体实现仍直接 new
     /// （只在协议方法上验证，等同覆盖协议 conformance）。
     private func makeRepo() throws -> (GRDBRepoRepository, any DatabaseManaging) {

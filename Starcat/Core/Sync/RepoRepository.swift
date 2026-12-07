@@ -420,9 +420,11 @@ struct GRDBRepoRepository {
 
     /// 当前用户已 star 的 repo 总数（is_starred = 1）。
     func starredCount() async throws -> Int {
-        try await database.writer.read { db in
-            try Int.fetchOne(db, sql: "SELECT count(*) FROM repos WHERE is_starred = 1") ?? 0
-        }
+        try await database.writer.read { try Self.starredCount(in: $0) }
+    }
+
+    static func starredCount(in db: Database) throws -> Int {
+        try Int.fetchOne(db, sql: "SELECT count(*) FROM repos WHERE is_starred = 1") ?? 0
     }
 
     /// 今日角标统计当前仍 Star 的仓库，不统计历史操作次数，也不受列表分页和筛选影响。
@@ -451,14 +453,16 @@ struct GRDBRepoRepository {
 
     /// 当前用户私有知识库 repo 总数。
     func knowledgeCount() async throws -> Int {
-        try await database.writer.read { db in
-            try Int.fetchOne(db, sql: """
-                SELECT COUNT(*)
-                FROM repos r
-                JOIN repo_notes rn ON rn.repo_id = r.id
-                WHERE rn.library_state = 'in_library'
-                """) ?? 0
-        }
+        try await database.writer.read { try Self.knowledgeCount(in: $0) }
+    }
+
+    static func knowledgeCount(in db: Database) throws -> Int {
+        try Int.fetchOne(db, sql: """
+            SELECT COUNT(*)
+            FROM repos r
+            JOIN repo_notes rn ON rn.repo_id = r.id
+            WHERE rn.library_state = 'in_library'
+            """) ?? 0
     }
 
     /// 仅供测试 / 调试：取前 N 个已 star 的 repo。

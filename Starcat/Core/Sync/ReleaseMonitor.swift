@@ -136,6 +136,7 @@ actor ReleaseMonitor {
         AppLog.network.info("ReleaseMonitor: scanning \(subscriptions.count) active subscriptions")
 
         for subscription in subscriptions {
+            if Task.isCancelled { break }
             do {
                 let result = try await scanRepo(subscription)
                 if result.newCount > 0 {

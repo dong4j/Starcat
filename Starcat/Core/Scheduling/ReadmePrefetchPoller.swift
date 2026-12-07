@@ -25,6 +25,7 @@ final class ReadmePrefetchPoller {
     private var scheduler: NSBackgroundActivityScheduler?
     private var initialBatchTask: Task<Void, Never>?
     private var activeRefreshTask: Task<Int, Never>?
+    private var isChangingAccount = false
     private var refreshGeneration = 0
 
     private(set) var isRunning = false
@@ -42,7 +43,7 @@ final class ReadmePrefetchPoller {
         interval: TimeInterval = ReadmePrefetchPoller.defaultInterval,
         tolerance: TimeInterval = ReadmePrefetchPoller.defaultTolerance
     ) -> Bool {
-        guard scheduler == nil else { return false }
+        guard scheduler == nil, !isChangingAccount else { return false }
 
         service.markIdleIfDisabled()
 
@@ -53,7 +54,7 @@ final class ReadmePrefetchPoller {
         activity.qualityOfService = .utility
         activity.schedule { [weak self] completion in
             Task { @MainActor in
-                guard let self else {
+                guard let self, self.isRunning else {
                     completion(.finished)
                     return
                 }
@@ -83,7 +84,7 @@ final class ReadmePrefetchPoller {
     /// 新用户首次登录时 stars 会分页写入本地库；README 预拉必须等这条链路完成后再延迟
     /// 启动，避免候选查询只看到部分 stars。用户仍可通过设置页“立即拉取”绕过等待。
     func scheduleInitialBatch(after delay: TimeInterval = ReadmePrefetchPoller.defaultInitialBatchDelay) {
-        guard isRunning, !isDraining, !service.isRunning else { return }
+        guard isRunning, !isChangingAccount, !isDraining, !service.isRunning else { return }
         cancelScheduledInitialBatch()
 
         let fireDate = Date().addingTimeInterval(delay)
@@ -101,6 +102,17 @@ final class ReadmePrefetchPoller {
     func runNow() async -> Int {
         cancelScheduledInitialBatch()
         return await startRefreshTask(respectRetryCooldown: false)
+    }
+
+    func prepareForAccountChange() async {
+        isChangingAccount = true
+        let running = activeRefreshTask
+        stop()
+        _ = await running?.value
+    }
+
+    func finishAccountChange() {
+        isChangingAccount = false
     }
 
     /// 只终止当前这一轮预拉 / 批间 drain，不关闭 README 预拉设置和后续系统调度。
@@ -122,7 +134,7 @@ final class ReadmePrefetchPoller {
     /// - `isDraining` 是 poller 级互斥，覆盖“批间等待”窗口，避免手动按钮和系统调度重复启动。
     @discardableResult
     private func startRefreshTask(respectRetryCooldown: Bool) async -> Int {
-        guard activeRefreshTask == nil, !isDraining, !service.isRunning else {
+        guard !isChangingAccount, activeRefreshTask == nil, !isDraining, !service.isRunning else {
             AppLog.network.info("ReadmePrefetchPoller skipped because previous refresh is still running")
             return 0
         }

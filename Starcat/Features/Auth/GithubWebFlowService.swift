@@ -210,7 +210,8 @@ actor GithubWebFlowService: GithubOAuthServiceProtocol {
             // 成功：access_token 必须存在
             if let token = json["access_token"] as? String, !token.isEmpty {
                 AppLog.auth.info("Web Flow: received access token (length=\(token.count, privacy: .public))")
-                self.codeVerifier = nil  // 一次性消费 verifier
+                // 上一次换码请求可能在取消后才返回，不能清掉下一次授权新生成的 verifier。
+                if self.codeVerifier == verifier { self.codeVerifier = nil }
                 return token
             }
 

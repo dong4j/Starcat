@@ -65,7 +65,7 @@ private actor RotatingTokenProvider: GitHubTokenProviding {
 
     func currentToken() async -> String? { token }
 
-    func refreshedTokenAfterUnauthorized() async -> String? {
+    func refreshedTokenAfterUnauthorized(rejectedToken: String) async -> String? {
         refreshCallCount += 1
         token = refreshedToken
         return refreshedToken

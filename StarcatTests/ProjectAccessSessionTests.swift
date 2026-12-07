@@ -188,6 +188,8 @@ struct ProjectAccessSessionTests {
             isConfigured: true,
             appSlug: "starcat-project-access",
             installationCheck: { _, _ in .allRepositories },
+            initialUserID: 7,
+            verifyAccountID: { _ in 7 },
             now: { self.now }
         )
 
@@ -218,6 +220,8 @@ struct ProjectAccessSessionTests {
             isConfigured: true,
             appSlug: "starcat-project-access",
             installationCheck: { _, _ in .allRepositories },
+            initialUserID: 7,
+            verifyAccountID: { _ in 7 },
             now: { self.now }
         )
 
@@ -262,6 +266,7 @@ struct ProjectAccessSessionTests {
             webAuthenticationSession: webAuthenticationSession,
             connectionHistory: MockConnectionHistory(hasCompletedAuthorization: true),
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -282,6 +287,7 @@ struct ProjectAccessSessionTests {
             keychain: InMemoryKeychain(),
             connectionHistory: MockConnectionHistory(hasCompletedAuthorization: false),
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -305,6 +311,7 @@ struct ProjectAccessSessionTests {
             keychain: InMemoryKeychain(),
             webAuthenticationSession: webAuthenticationSession,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -328,6 +335,7 @@ struct ProjectAccessSessionTests {
             keychain: InMemoryKeychain(),
             webAuthenticationSession: webAuthenticationSession,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -352,6 +360,7 @@ struct ProjectAccessSessionTests {
             keychain: InMemoryKeychain(),
             webAuthenticationSession: webAuthenticationSession,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -375,6 +384,8 @@ struct ProjectAccessSessionTests {
             isConfigured: true,
             appSlug: "starcat-project-access",
             installationCheck: { _, _ in .notInstalled },
+            initialUserID: 7,
+            verifyAccountID: { _ in 7 },
             now: { self.now }
         )
 
@@ -408,6 +419,7 @@ struct ProjectAccessSessionTests {
                     ? .allRepositories
                     : .notInstalled
             },
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -429,6 +441,7 @@ struct ProjectAccessSessionTests {
             isConfigured: true,
             appSlug: "starcat-for-github",
             installationCheck: { _, _ in .selectedRepositories },
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -471,6 +484,8 @@ struct ProjectAccessSessionTests {
             installationCheck: { _, _ in
                 throw NetworkError.transport(underlying: URLError(.notConnectedToInternet))
             },
+            initialUserID: 7,
+            verifyAccountID: { _ in 7 },
             now: { self.now }
         )
 
@@ -498,6 +513,7 @@ struct ProjectAccessSessionTests {
             installationCheck: { _, _ in
                 throw NetworkError.unauthorized
             },
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -527,6 +543,7 @@ struct ProjectAccessSessionTests {
             oauthService: oauth,
             keychain: keychain,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -552,6 +569,7 @@ struct ProjectAccessSessionTests {
             oauthService: oauth,
             keychain: keychain,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -577,10 +595,11 @@ struct ProjectAccessSessionTests {
             oauthService: oauth,
             keychain: keychain,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
-        let token = try await session.refreshAccessTokenAfterUnauthorized()
+        let token = try await session.refreshAccessTokenAfterUnauthorized(rejectedToken: "old")
 
         #expect(token == "new")
         #expect(oauth.refreshInputs == ["refresh-old"])
@@ -603,6 +622,7 @@ struct ProjectAccessSessionTests {
             oauthService: MockOAuth(credential: expired),
             keychain: keychain,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -624,14 +644,55 @@ struct ProjectAccessSessionTests {
             oauthService: MockOAuth(credential: credential(token: "project", accessOffset: 100)),
             keychain: keychain,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
-        session.markRevoked()
+        session.markRevoked(userID: 7, rejectedToken: "project")
 
         #expect(session.state == .revoked)
         #expect(try keychain.loadProjectAccessCredential() == nil)
         #expect(try keychain.loadGithubToken() == "oauth-main")
+    }
+
+    @Test("旧项目授权只在 GitHub 数值身份相符时迁移，A 的 401 不能刷新或撤销 B 的授权")
+    @MainActor
+    func migratedProjectCredentialRemainsAccountScoped() async throws {
+        let keychain = InMemoryKeychain()
+        let first = credential(token: "project-one", accessOffset: 600)
+        let legacyJSON = String(decoding: try JSONEncoder().encode(first), as: UTF8.self)
+        try keychain.storeProjectAccessCredential(legacyJSON, userID: nil)
+        let oauth = MockOAuth(credential: first)
+        let session = ProjectAccessSession(
+            oauthService: oauth,
+            keychain: keychain,
+            isConfigured: true,
+            verifyAccountID: { _ in 7 },
+            now: { self.now }
+        )
+        session.finishAccountChange(userID: 8)
+        await #expect(throws: ProjectAccessSessionError.missingCredential) {
+            try await session.validAccessToken()
+        }
+        #expect(try keychain.loadProjectAccessCredential(userID: nil) == legacyJSON)
+        #expect(try keychain.loadProjectAccessCredential(userID: 8) == nil)
+
+        await session.prepareForAccountChange()
+        session.finishAccountChange(userID: 7)
+        #expect(try await session.validAccessToken() == "project-one")
+        #expect(try keychain.loadProjectAccessCredential(userID: nil) == nil)
+
+        let second = credential(token: "project-two", accessOffset: 600)
+        let secondJSON = String(decoding: try JSONEncoder().encode(second), as: UTF8.self)
+        try keychain.storeProjectAccessCredential(secondJSON, userID: 8)
+        await session.prepareForAccountChange()
+        session.finishAccountChange(userID: 8)
+        await #expect(throws: CancellationError.self) {
+            try await session.refreshAccessTokenAfterUnauthorized(rejectedToken: "project-one")
+        }
+        #expect(!session.markRevoked(userID: 7, rejectedToken: "project-one"))
+        #expect(try await session.validAccessToken() == "project-two")
+        #expect(oauth.refreshInputs.isEmpty)
     }
 
     @Test("凭据路由优先 GitHub App，断开后回退 OAuth")
@@ -645,6 +706,7 @@ struct ProjectAccessSessionTests {
             oauthService: MockOAuth(credential: appCredential),
             keychain: keychain,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
         let router = ProjectCredentialRouter(projectAccessSession: session, keychain: keychain)
@@ -672,6 +734,7 @@ struct ProjectAccessSessionTests {
             oauthService: oauth,
             keychain: keychain,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
         let router = ProjectCredentialRouter(projectAccessSession: session, keychain: keychain)
@@ -694,6 +757,7 @@ struct ProjectAccessSessionTests {
             oauthService: oauth,
             keychain: keychain,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -716,6 +780,7 @@ struct ProjectAccessSessionTests {
             oauthService: oauth,
             keychain: keychain,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -739,6 +804,7 @@ struct ProjectAccessSessionTests {
             oauthService: oauth,
             keychain: keychain,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -766,6 +832,7 @@ struct ProjectAccessSessionTests {
             oauthService: oauth,
             keychain: keychain,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -790,6 +857,7 @@ struct ProjectAccessSessionTests {
             oauthService: oauth,
             keychain: keychain,
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 
@@ -810,6 +878,7 @@ struct ProjectAccessSessionTests {
             oauthService: MockOAuth(credential: issued),
             keychain: InMemoryKeychain(),
             isConfigured: true,
+            initialUserID: 7,
             now: { self.now }
         )
 

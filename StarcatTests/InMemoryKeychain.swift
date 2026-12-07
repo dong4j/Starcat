@@ -21,8 +21,10 @@ final class InMemoryKeychain: KeychainManaging, @unchecked Sendable {
 
     private let lock = NSLock()
     private var storage: [String: String] = [:]
+    private var githubAccounts: GitHubAccountVault?
     private let rejectsAIKeyWrites: Bool
     private let rejectsServiceKeyWrites: Bool
+    var rejectsGitHubAccountWrites = false
 
     /// 保存失败的测试必须走同一凭据接口，不能用网络成功代替“已保存”。
     init(rejectsAIKeyWrites: Bool = false, rejectsServiceKeyWrites: Bool = false) {
@@ -33,29 +35,65 @@ final class InMemoryKeychain: KeychainManaging, @unchecked Sendable {
     // MARK: - GitHub Token
 
     func storeGithubToken(_ token: String) throws {
-        setValue(token, forKey: "github_access_token")
+        lock.withLock {
+            if let id = githubAccounts?.activeID {
+                githubAccounts?.entries[id]?.token = token
+            } else if githubAccounts == nil {
+                storage["github_access_token"] = token
+            }
+        }
     }
 
     func loadGithubToken() throws -> String? {
-        value(forKey: "github_access_token")
+        lock.withLock {
+            if let githubAccounts { return githubAccounts.activeToken }
+            return storage["github_access_token"]
+        }
     }
 
     func deleteGithubToken() throws {
-        setValue(nil, forKey: "github_access_token")
+        lock.withLock {
+            if let id = githubAccounts?.activeID { githubAccounts?.expire(id) }
+            storage["github_access_token"] = nil
+        }
+    }
+
+    func loadGitHubAccounts() throws -> GitHubAccountVault {
+        lock.withLock { githubAccounts ?? GitHubAccountVault() }
+    }
+
+    func saveGitHubAccounts(_ vault: GitHubAccountVault) throws {
+        try lock.withLock {
+            if rejectsGitHubAccountWrites { throw CocoaError(.fileWriteNoPermission) }
+            githubAccounts = vault
+            storage["github_access_token"] = nil
+        }
     }
 
     // MARK: - GitHub App 项目访问凭据
 
-    func storeProjectAccessCredential(_ credentialJSON: String) throws {
-        setValue(credentialJSON, forKey: "github_app_user_credential")
+    func storeProjectAccessCredential(_ credentialJSON: String, userID: Int64? = 7) throws {
+        setValue(credentialJSON, forKey: projectAccessKey(userID))
     }
 
-    func loadProjectAccessCredential() throws -> String? {
-        value(forKey: "github_app_user_credential")
+    func loadProjectAccessCredential(userID: Int64? = 7) throws -> String? {
+        value(forKey: projectAccessKey(userID))
     }
 
-    func deleteProjectAccessCredential() throws {
-        setValue(nil, forKey: "github_app_user_credential")
+    func deleteProjectAccessCredential(userID: Int64? = 7) throws {
+        setValue(nil, forKey: projectAccessKey(userID))
+    }
+
+    func migrateProjectAccessCredential(_ credentialJSON: String, userID: Int64) throws {
+        lock.withLock {
+            let key = projectAccessKey(userID)
+            if storage[key] == nil { storage[key] = credentialJSON }
+            storage[projectAccessKey(nil)] = nil
+        }
+    }
+
+    private func projectAccessKey(_ userID: Int64?) -> String {
+        "github-app:\(userID.map(String.init) ?? "legacy")"
     }
 
     func storeXProjectsCredential(_ credentialJSON: String) throws {
@@ -134,6 +172,7 @@ final class InMemoryKeychain: KeychainManaging, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         storage.removeAll()
+        githubAccounts = nil
     }
 
     /// 调试用：检查内部存储状态（不参与 KeychainManaging 协议）。

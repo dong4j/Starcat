@@ -131,7 +131,7 @@ final class MainWindowWorkspaceSession {
 
     /// 停止当前账号运行并移交草稿。Skill 是设备库，账号变更只清仓库来源的导入。
     func endAccountSession(dependencies: AppDependencies) async {
-        let ragTasks = finishRAG(dependencies: dependencies, persistsDraft: false)
+        let ragTasks = finishRAG(dependencies: dependencies, persistsDraft: true)
         let agentTermination = finishAgent()
         if selectedPane != .skills { clearPresentation() }
         if skills?.importPresentation?.repositoryRequest != nil { skills?.importPresentation = nil }

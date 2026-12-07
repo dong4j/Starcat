@@ -49,9 +49,12 @@ protocol KeychainManaging: Sendable {
     func storeGithubToken(_ token: String) throws
     func loadGithubToken() throws -> String?
     func deleteGithubToken() throws
-    func storeProjectAccessCredential(_ credentialJSON: String) throws
-    func loadProjectAccessCredential() throws -> String?
-    func deleteProjectAccessCredential() throws
+    func loadGitHubAccounts() throws -> GitHubAccountVault
+    func saveGitHubAccounts(_ vault: GitHubAccountVault) throws
+    func storeProjectAccessCredential(_ credentialJSON: String, userID: Int64?) throws
+    func loadProjectAccessCredential(userID: Int64?) throws -> String?
+    func deleteProjectAccessCredential(userID: Int64?) throws
+    func migrateProjectAccessCredential(_ credentialJSON: String, userID: Int64) throws
     func storeXProjectsCredential(_ credentialJSON: String) throws
     func loadXProjectsCredential() throws -> String?
     func deleteXProjectsCredential() throws
@@ -90,9 +93,13 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
 
     private enum Account {
         static let githubToken = "github_access_token"
+        static let githubAccounts = "github_accounts"
         /// GitHub App user token 与现有 OAuth token 必须物理分 account 保存，
         /// 避免项目授权撤销或刷新失败触发现有登录自动登出。
         static let projectAccessCredential = "github_app_user_credential"
+        static func projectAccessCredential(userID: Int64?) -> String {
+            userID.map { "\(projectAccessCredential)::\($0)" } ?? projectAccessCredential
+        }
         static let xProjectsCredential = "x_projects_user_credential"
         static let aiKey = "ai_api_key"
         static let selfCheck = "self_check_canary"
@@ -149,10 +156,12 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
         return dir.appendingPathComponent(Self.credentialsFileName)
     }
 
-    private func loadAllLocked() -> [String: String] {
-        guard let url = try? Self.credentialsFileURL(),
-              let data = try? Data(contentsOf: url),
-              !data.isEmpty else {
+    private func readAllLocked() throws -> [String: String] {
+        let url = try Self.credentialsFileURL()
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch CocoaError.fileReadNoSuchFile {
             return [:]
         }
 
@@ -180,8 +189,12 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
                 impact: .dataRisk,
                 underlying: DiagnosticEvent.summarize(error), error: error
             )
-            return [:]
+            throw KeychainError.readFailed(underlying: error)
         }
+    }
+
+    private func loadAllLocked() -> [String: String] {
+        (try? readAllLocked()) ?? [:]
     }
 
     private func saveAllLocked(_ dict: [String: String]) throws {
@@ -222,19 +235,13 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
     private func setValue(_ value: String?, forAccount account: String) throws {
         lock.lock()
         defer { lock.unlock() }
-        var dict = loadAllLocked()
+        var dict = try readAllLocked()
         if let value, !value.isEmpty {
             dict[account] = value
         } else {
             dict.removeValue(forKey: account)
         }
         try saveAllLocked(dict)
-        // 写穿 github token 缓存：换号（store 新值）与登出（delete）都经此路径，
-        // 立刻刷新缓存，下一次 loadGithubToken 直接命中新值，绝不会读回旧 token。
-        // 注意 saveAllLocked 失败会提前 throw，不会走到这里，缓存与文件保持一致。
-        if account == Account.githubToken {
-            cachedGithubToken = .some(dict[Account.githubToken])
-        }
     }
 
     private func value(forAccount account: String) -> String? {
@@ -245,7 +252,7 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
     }
 
     func storeGithubToken(_ token: String) throws {
-        try setValue(token, forAccount: Account.githubToken)
+        try updateActiveGitHubToken(token.isEmpty ? nil : token)
         AppLog.keychain.info("storeGithubToken: encrypted file write ok")
     }
 
@@ -261,7 +268,12 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
         #if DEBUG
         debugGithubTokenFileReadCount += 1
         #endif
-        let token = loadAllLocked()[Account.githubToken]
+        let values = try readAllLocked()
+        let token = if let vault = try decodeGitHubAccounts(values) {
+            vault.activeToken
+        } else {
+            values[Account.githubToken]
+        }
         // 空串与缺失等价（与 value(forAccount:) 的归一化语义一致），缓存"确认缺失"态。
         let normalized = (token?.isEmpty == false) ? token : nil
         cachedGithubToken = .some(normalized)
@@ -270,22 +282,86 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
     }
 
     func deleteGithubToken() throws {
-        try setValue(nil, forAccount: Account.githubToken)
+        try updateActiveGitHubToken(nil)
         AppLog.keychain.info("deleteGithubToken: local file removed")
     }
 
-    func storeProjectAccessCredential(_ credentialJSON: String) throws {
-        try setValue(credentialJSON, forAccount: Account.projectAccessCredential)
+    /// 新版本只在首次验证已有登录时读取旧字段。成功提交账号列表后原子删除旧字段。
+    func loadGitHubAccounts() throws -> GitHubAccountVault {
+        lock.lock()
+        defer { lock.unlock() }
+        return try decodeGitHubAccounts(readAllLocked()) ?? GitHubAccountVault()
+    }
+
+    func saveGitHubAccounts(_ vault: GitHubAccountVault) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        try saveGitHubAccountsLocked(vault, values: readAllLocked())
+    }
+
+    private func decodeGitHubAccounts(_ values: [String: String]) throws -> GitHubAccountVault? {
+        guard let encoded = values[Account.githubAccounts] else { return nil }
+        do {
+            return try JSONDecoder().decode(GitHubAccountVault.self, from: Data(encoded.utf8))
+        } catch {
+            throw KeychainError.readFailed(underlying: error)
+        }
+    }
+
+    private func saveGitHubAccountsLocked(_ vault: GitHubAccountVault, values: [String: String]) throws {
+        var values = values
+        values[Account.githubAccounts] = String(decoding: try JSONEncoder().encode(vault), as: UTF8.self)
+        values.removeValue(forKey: Account.githubToken)
+        try saveAllLocked(values)
+        cachedGithubToken = .some(vault.activeToken)
+    }
+
+    /// Gist 授权只更换当前账号令牌。原生登录前的旧字段留给一次性迁移。
+    private func updateActiveGitHubToken(_ token: String?) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        var values = try readAllLocked()
+        if var vault = try decodeGitHubAccounts(values) {
+            if let id = vault.activeID {
+                if let token {
+                    vault.entries[id]?.token = token
+                } else {
+                    vault.expire(id)
+                }
+            }
+            try saveGitHubAccountsLocked(vault, values: values)
+        } else {
+            values[Account.githubToken] = token
+            try saveAllLocked(values)
+            cachedGithubToken = .some(token)
+        }
+    }
+
+    func storeProjectAccessCredential(_ credentialJSON: String, userID: Int64?) throws {
+        try setValue(credentialJSON, forAccount: Account.projectAccessCredential(userID: userID))
         AppLog.keychain.info("Project access credential stored securely")
     }
 
-    func loadProjectAccessCredential() throws -> String? {
-        value(forAccount: Account.projectAccessCredential)
+    func loadProjectAccessCredential(userID: Int64?) throws -> String? {
+        try lock.withLock {
+            try readAllLocked()[Account.projectAccessCredential(userID: userID)]
+        }
     }
 
-    func deleteProjectAccessCredential() throws {
-        try setValue(nil, forAccount: Account.projectAccessCredential)
+    func deleteProjectAccessCredential(userID: Int64?) throws {
+        try setValue(nil, forAccount: Account.projectAccessCredential(userID: userID))
         AppLog.keychain.info("Project access credential removed")
+    }
+
+    /// 只有调用方验证过 GitHub 数值身份后才迁移；期间新完成的授权优先于旧字段。
+    func migrateProjectAccessCredential(_ credentialJSON: String, userID: Int64) throws {
+        try lock.withLock {
+            var values = try readAllLocked()
+            let account = Account.projectAccessCredential(userID: userID)
+            if values[account] == nil { values[account] = credentialJSON }
+            values.removeValue(forKey: Account.projectAccessCredential)
+            try saveAllLocked(values)
+        }
     }
 
     /// The X grant is stored independently so revocation cannot affect GitHub or custom service keys.

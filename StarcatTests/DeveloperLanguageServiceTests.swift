@@ -282,9 +282,11 @@ struct DeveloperLanguageServiceTests {
             keychain: InMemoryKeychain()
         )
         session.developerLanguageService = fixture.service
-        session.onUserSessionChanged = { [weak session] userID in
+        session.onUserSessionChanged = { [weak session] userID, persist, publish in
             #expect(userID == user.id)
             #expect(session?.state == .unauthenticated)
+            try persist()
+            publish()
         }
         withObservationTracking {
             _ = session.state

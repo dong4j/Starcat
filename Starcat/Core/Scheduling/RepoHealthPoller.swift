@@ -26,6 +26,7 @@ final class RepoHealthPoller {
     private var scheduler: NSBackgroundActivityScheduler?
     private var initialRefreshTask: Task<Void, Never>?
     private var activeRefreshTask: Task<Int, Never>?
+    private var isChangingAccount = false
     private var refreshGeneration = 0
 
     private(set) var isRunning = false
@@ -44,7 +45,7 @@ final class RepoHealthPoller {
         tolerance: TimeInterval = RepoHealthPoller.defaultTolerance,
         initialRefreshDelay: TimeInterval = RepoHealthPoller.defaultInitialRefreshDelay
     ) {
-        guard scheduler == nil else { return }
+        guard scheduler == nil, !isChangingAccount else { return }
 
         let activity = NSBackgroundActivityScheduler(identifier: "\(AppConstants.bundleIdentifier).repoHealthPoller")
         activity.repeats = true
@@ -53,7 +54,7 @@ final class RepoHealthPoller {
         activity.qualityOfService = .utility
         activity.schedule { [weak self] completion in
             Task { @MainActor in
-                guard let self else {
+                guard let self, self.isRunning else {
                     completion(.finished)
                     return
                 }
@@ -82,6 +83,18 @@ final class RepoHealthPoller {
         await startRefreshTask()
     }
 
+    func prepareForAccountChange() async {
+        isChangingAccount = true
+        let running = activeRefreshTask
+        stop()
+        cancelCurrentRefresh()
+        _ = await running?.value
+    }
+
+    func finishAccountChange() {
+        isChangingAccount = false
+    }
+
     /// 只终止当前这一轮刷新；周期调度器仍保持启动，下一轮按原计划运行。
     func cancelCurrentRefresh() {
         activeRefreshTask?.cancel()
@@ -94,7 +107,7 @@ final class RepoHealthPoller {
 
     @discardableResult
     private func startRefreshTask() async -> Int {
-        guard activeRefreshTask == nil, !isRefreshing else {
+        guard !isChangingAccount, activeRefreshTask == nil, !isRefreshing else {
             AppLog.general.info("RepoHealthPoller skipped because previous refresh is still running")
             return 0
         }

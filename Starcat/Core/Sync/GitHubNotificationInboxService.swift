@@ -65,6 +65,9 @@ final class GitHubNotificationInboxService {
     private(set) var isSyncing = false
     private(set) var missingScope = false
     private(set) var lastErrorMessage: String?
+    private var activeSync: Task<Void, Never>?
+    private var isChangingAccount = false
+    private var accountRevision: UInt64 = 0
     /// 系统通知点击时 inbox 视图可能还没挂上，先记在这里。
     var pendingOpenThreadId: String?
     /// 中栏当前组合条件。右栏上下一条使用同一查询，避免导航跳出筛选结果。
@@ -189,10 +192,53 @@ final class GitHubNotificationInboxService {
     }
 
     private func sync(forceBackfill: Bool, forceOrganizationIssues: Bool) async {
-        guard !isSyncing else { return }
+        guard !isChangingAccount, activeSync == nil else { return }
         isSyncing = true
         lastErrorMessage = nil
-        defer { isSyncing = false }
+        let task = Task { await performSync(forceBackfill: forceBackfill, forceOrganizationIssues: forceOrganizationIssues) }
+        activeSync = task
+        await task.value
+        activeSync = nil
+        isSyncing = false
+    }
+
+    /// 账号切换前让旧轮询、详情和已读操作退出，避免共用的 Repository 访问新库。
+    func prepareForAccountChange() async {
+        isChangingAccount = true
+        accountRevision &+= 1
+        let background = Array(dwellTasks.values) + Array(issueStateRefreshTasks.values)
+        let timelines = Array(issueTimelineTasks.values)
+        activeSync?.cancel()
+        for task in timelines { task.cancel() }
+        await activeSync?.value
+        for task in background { await task.value }
+        for task in timelines { _ = await task.result }
+    }
+
+    func finishAccountChange() {
+        dwellTasks.removeAll()
+        issueStateRefreshTasks.removeAll()
+        issueTimelineTasks.removeAll()
+        issueStates.removeAll()
+        issueTimelineCache.removeAll()
+        issueTimelineFetchGeneration.removeAll()
+        issueTimelineRevisions.removeAll()
+        issueTimelineDiskKeys.removeAll()
+        confirmedTimelineCommentOverrides.removeAll()
+        didStartMissingIssueStateBackfill = false
+        pendingOpenThreadId = nil
+        listFilter = .all
+        missingScope = false
+        lastErrorMessage = nil
+        isChangingAccount = false
+    }
+
+    private func requireAccountRevision(_ revision: UInt64) throws {
+        try Task.checkCancellation()
+        guard !isChangingAccount, revision == accountRevision else { throw CancellationError() }
+    }
+
+    private func performSync(forceBackfill: Bool, forceOrganizationIssues: Bool) async {
 
         do {
             if forceBackfill {
@@ -208,6 +254,8 @@ final class GitHubNotificationInboxService {
             try await retryFailedMarkRead()
             missingScope = false
             postDidChange()
+        } catch is CancellationError {
+            return
         } catch GitHubNotificationInboxError.missingScope {
             missingScope = true
             lastErrorMessage = String.l10n("activity.notification.missingScope.subtitle")
@@ -220,7 +268,7 @@ final class GitHubNotificationInboxService {
 
         // Notifications 与组织 Issue 是两个独立远端源。前者缺 scope 或暂时失败时，
         // 后者仍可刷新；同步器内部按 scope 保存错误并保留旧缓存。
-        if let userID = userIDProvider() {
+        if !Task.isCancelled, let userID = userIDProvider() {
             await organizationIssueSyncService?.sync(
                 userID: userID,
                 force: forceBackfill || forceOrganizationIssues
@@ -230,6 +278,8 @@ final class GitHubNotificationInboxService {
     }
 
     func hydrate(id: String) async {
+        guard !isChangingAccount else { return }
+        let revision = accountRevision
         guard !GitHubNotificationMapper.isDemoThread(id) else { return }
         guard let record = try? await threadRepository.fetch(id: id) else { return }
         let canReply = GitHubNotificationMapper.canReply(
@@ -248,6 +298,7 @@ final class GitHubNotificationInboxService {
                   !path.isEmpty
             else { return }
             do {
+                try requireAccountRevision(revision)
                 let client = apiClient(for: record)
                 let hydration = try await client.hydrateNotificationSubject(path: path)
                 var comments: [GitHubNotificationComment] = []
@@ -258,8 +309,10 @@ final class GitHubNotificationInboxService {
                    ) {
                     comments = (try? await client.listNotificationIssueComments(path: commentsPath)) ?? []
                 }
+                try requireAccountRevision(revision)
                 let now = ISO8601DateFormatter.shared.string(from: clock())
                 await rememberIssueState(id: id, state: hydration.state)
+                try requireAccountRevision(revision)
                 try await threadRepository.updateHydration(
                     id: id,
                     actorLogin: hydration.actorLogin,
@@ -277,7 +330,7 @@ final class GitHubNotificationInboxService {
                 AppLog.network.info("Notification hydrate skipped id=\(id, privacy: .public): \(error.localizedDescription, privacy: .public)")
             }
         }
-        if showEvents {
+        if showEvents, (try? requireAccountRevision(revision)) != nil {
             _ = try? await loadIssueTimeline(threadId: id)
         }
     }
@@ -303,7 +356,7 @@ final class GitHubNotificationInboxService {
         issueTimelineCache[threadId] = nil
         issueTimelineFetchGeneration[threadId, default: 0] += 1
         if let key = issueTimelineDiskKeys.removeValue(forKey: threadId) {
-            issueTimelineDiskCache.remove(owner: key.owner, repo: key.repo, number: key.number)
+            issueTimelineDiskCache.remove(owner: key.owner, repo: key.repo, number: key.number, accountID: userIDProvider())
         }
     }
 
@@ -312,6 +365,8 @@ final class GitHubNotificationInboxService {
         threadId: String,
         force: Bool = false
     ) async throws -> [GitHubNotificationIssueTimelineItem] {
+        let revision = accountRevision
+        try requireAccountRevision(revision)
         if force {
             invalidateIssueTimeline(threadId: threadId)
         } else if let cached = issueTimelineCache[threadId] {
@@ -329,7 +384,9 @@ final class GitHubNotificationInboxService {
                 issueTimelineTasks[threadId] = nil
             }
         }
-        return try await task.value
+        let items = try await task.value
+        try requireAccountRevision(revision)
+        return items
     }
 
     private func fetchIssueTimeline(
@@ -337,6 +394,8 @@ final class GitHubNotificationInboxService {
         generation: Int,
         force: Bool
     ) async throws -> [GitHubNotificationIssueTimelineItem] {
+        let revision = accountRevision
+        try requireAccountRevision(revision)
         guard !GitHubNotificationMapper.isDemoThread(threadId) else { return [] }
         guard let record = try await threadRepository.fetch(id: threadId),
               GitHubNotificationMapper.canReply(
@@ -345,6 +404,7 @@ final class GitHubNotificationInboxService {
               ),
               let number = record.subjectNumber
         else { return [] }
+        try requireAccountRevision(revision)
         if force {
             removePersistedIssueTimeline(record)
         } else if let cached = issueTimelineFromDiskIfFresh(record) {
@@ -356,6 +416,7 @@ final class GitHubNotificationInboxService {
             number: number
         )
         let fetchedItems = try await apiClient(for: record).listNotificationIssueTimeline(path: path)
+        try requireAccountRevision(revision)
         guard (issueTimelineFetchGeneration[threadId] ?? 0) == generation else {
             return fetchedItems
         }
@@ -377,7 +438,8 @@ final class GitHubNotificationInboxService {
               let snapshot = issueTimelineDiskCache.load(
                 owner: parts.owner,
                 repo: parts.repo,
-                number: number
+                number: number,
+                accountID: userIDProvider()
               )
         else { return nil }
         if let updatedAt = GitHubNotificationMapper.parseDate(record.updatedAt),
@@ -402,7 +464,7 @@ final class GitHubNotificationInboxService {
             fetchedAt: clock(),
             items: items
         )
-        try? issueTimelineDiskCache.save(snapshot: snapshot)
+        try? issueTimelineDiskCache.save(snapshot: snapshot, accountID: userIDProvider())
         issueTimelineDiskKeys[record.id] = (parts.owner, parts.repo, number)
     }
 
@@ -410,7 +472,7 @@ final class GitHubNotificationInboxService {
         guard let number = record.subjectNumber,
               let parts = Self.repositoryParts(record.repositoryFullName)
         else { return }
-        issueTimelineDiskCache.remove(owner: parts.owner, repo: parts.repo, number: number)
+        issueTimelineDiskCache.remove(owner: parts.owner, repo: parts.repo, number: number, accountID: userIDProvider())
         issueTimelineDiskKeys[record.id] = nil
     }
 
@@ -515,6 +577,8 @@ final class GitHubNotificationInboxService {
     /// 把评论发到 GitHub，成功后再写入本地 comments_json。
     /// 不加 `repo` scope：私有仓会 404，UI 引导去 GitHub 打开。
     func postComment(threadId: String, body: String) async throws {
+        let revision = accountRevision
+        try requireAccountRevision(revision)
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         guard !GitHubNotificationMapper.isDemoThread(threadId) else {
@@ -532,7 +596,9 @@ final class GitHubNotificationInboxService {
         else {
             throw GitHubNotificationInboxError.cannotComment
         }
+        try requireAccountRevision(revision)
         let created = try await apiClient(for: record).createNotificationIssueComment(path: path, body: trimmed)
+        try requireAccountRevision(revision)
         var comments = GitHubNotificationMapper.decodeComments(record.commentsJson)
         if !comments.contains(where: { $0.id == created.id }) {
             comments.append(created)
@@ -550,6 +616,7 @@ final class GitHubNotificationInboxService {
             hydratedAt: record.hydratedAt ?? now,
             labelsJson: record.labelsJson
         )
+        try requireAccountRevision(revision)
         if showEvents {
             await rememberConfirmedTimelineComment(created, threadId: threadId, record: record)
         } else {
@@ -560,6 +627,8 @@ final class GitHubNotificationInboxService {
 
     /// `PATCH .../issues/comments/{id}`。公开仓 `public_repo` 即可；私仓 / 非作者会 403/404。
     func updateComment(threadId: String, commentId: Int64, body: String) async throws {
+        let revision = accountRevision
+        try requireAccountRevision(revision)
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw GitHubNotificationInboxError.cannotEdit
@@ -579,11 +648,13 @@ final class GitHubNotificationInboxService {
         else {
             throw GitHubNotificationInboxError.cannotEdit
         }
+        try requireAccountRevision(revision)
         do {
             try await apiClient(for: record).updateNotificationIssueComment(path: path, body: trimmed)
         } catch let network as NetworkError {
             throw mappedEditError(network)
         }
+        try requireAccountRevision(revision)
         let showEvents = settings.githubIssueEventTimelineEnabled
         if !showEvents {
             var comments = GitHubNotificationMapper.decodeComments(record.commentsJson)
@@ -602,6 +673,7 @@ final class GitHubNotificationInboxService {
                 labelsJson: record.labelsJson
             )
         }
+        try requireAccountRevision(revision)
         patchCachedTimelineComment(threadId: threadId, commentId: commentId, body: trimmed)
         await refreshIssueTimelineAfterMutation(threadId: threadId)
         postDidChange()
@@ -609,6 +681,8 @@ final class GitHubNotificationInboxService {
 
     /// `PATCH .../issues/{n}` 只改 `body`，不动 state。开帖人才能成功。
     func updateOpeningBody(threadId: String, body: String) async throws {
+        let revision = accountRevision
+        try requireAccountRevision(revision)
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw GitHubNotificationInboxError.cannotEdit
@@ -628,11 +702,13 @@ final class GitHubNotificationInboxService {
         else {
             throw GitHubNotificationInboxError.cannotEdit
         }
+        try requireAccountRevision(revision)
         do {
             try await apiClient(for: record).updateNotificationIssueBody(path: path, body: trimmed)
         } catch let network as NetworkError {
             throw mappedEditError(network)
         }
+        try requireAccountRevision(revision)
         let now = ISO8601DateFormatter.shared.string(from: clock())
         let showEvents = settings.githubIssueEventTimelineEnabled
         try await threadRepository.updateHydration(
@@ -645,6 +721,7 @@ final class GitHubNotificationInboxService {
             hydratedAt: record.hydratedAt ?? now,
             labelsJson: record.labelsJson
         )
+        try requireAccountRevision(revision)
         await refreshIssueTimelineAfterMutation(threadId: threadId)
         postDidChange()
     }
@@ -760,7 +837,7 @@ final class GitHubNotificationInboxService {
     /// 打开详情时再 GET 一次 subject，确认当前是 open 才允许显示「关闭」。
     /// hydrate 会因 `hydratedAt` 跳过，不能靠那次缓存当真相。
     func refreshIssueState(threadId: String) async {
-        guard !GitHubNotificationMapper.isDemoThread(threadId) else { return }
+        guard !isChangingAccount, !GitHubNotificationMapper.isDemoThread(threadId) else { return }
         if let inflight = issueStateRefreshTasks[threadId] {
             await inflight.value
             return
@@ -801,6 +878,8 @@ final class GitHubNotificationInboxService {
     /// `PATCH` Issue / PR 的 `state`。演示 thread 和不能回复的类型直接拒绝。
     /// 不能 PATCH 成 `merged`：合并只能在 GitHub 上发生，这里只关 / 重开。
     func updateIssueState(threadId: String, state: String) async throws {
+        let revision = accountRevision
+        try requireAccountRevision(revision)
         let normalized = state.lowercased()
         guard normalized == "open" || normalized == "closed" else {
             throw GitHubNotificationInboxError.cannotClose
@@ -816,10 +895,13 @@ final class GitHubNotificationInboxService {
         else {
             throw GitHubNotificationInboxError.cannotClose
         }
+        try requireAccountRevision(revision)
         do {
             try await apiClient(for: record).updateNotificationIssueState(path: path, state: normalized)
+            try requireAccountRevision(revision)
             issueStates[threadId] = normalized
             try await threadRepository.updatePersistedIssueState(id: threadId, state: normalized)
+            try requireAccountRevision(revision)
             await refreshIssueTimelineAfterMutation(threadId: threadId)
             postDidChange()
         } catch let network as NetworkError {
@@ -845,6 +927,8 @@ final class GitHubNotificationInboxService {
     /// 只 Done 这一条：GitHub `DELETE /notifications/threads/{id}`，成功后删本地行。
     /// 不是关 Issue，也不是 mark-all。404 当已经 Done，仍清本地。
     func markThreadDone(id: String) async throws {
+        let revision = accountRevision
+        try requireAccountRevision(revision)
         guard !id.isEmpty else {
             throw GitHubNotificationInboxError.cannotDone
         }
@@ -868,6 +952,7 @@ final class GitHubNotificationInboxService {
         else {
             throw GitHubNotificationInboxError.cannotDone
         }
+        try requireAccountRevision(revision)
 
         do {
             try await apiClient.markNotificationThreadDone(id: remoteThreadID)
@@ -876,11 +961,14 @@ final class GitHubNotificationInboxService {
         } catch let NetworkError.clientError(code, _) where code == 404 {
             // 同上。
         } catch {
+            try requireAccountRevision(revision)
             await restoreUnreadIfPending(id: id)
             throw error
         }
 
+        try requireAccountRevision(revision)
         try await threadRepository.removeNotificationThread(id: id)
+        try requireAccountRevision(revision)
         issueStates[id] = nil
         invalidateIssueTimeline(threadId: id)
         issueTimelineRevisions[id] = nil
@@ -891,7 +979,9 @@ final class GitHubNotificationInboxService {
     /// 选中一行：蓝点先灭，再开始 400ms dwell。
     /// 已经 PATCH 成功 / 失败待重试的已读行不要再打成 pending，否则一取消 dwell 蓝点会闪回来。
     func beginDwell(id: String) async {
-        guard let record = try? await threadRepository.fetch(id: id),
+        let revision = accountRevision
+        guard !isChangingAccount, let record = try? await threadRepository.fetch(id: id),
+              (try? requireAccountRevision(revision)) != nil,
               record.remoteNotificationThreadID != nil
         else { return }
         if !record.unread {
@@ -920,6 +1010,7 @@ final class GitHubNotificationInboxService {
         }
 
         let nanoseconds = dwellNanoseconds
+        guard (try? requireAccountRevision(revision)) != nil else { return }
         dwellTasks[id] = Task { [weak self] in
             guard let self else { return }
             do {
@@ -935,6 +1026,7 @@ final class GitHubNotificationInboxService {
     }
 
     func cancelDwell(id: String) async {
+        guard !isChangingAccount else { return }
         dwellTasks[id]?.cancel()
         dwellTasks[id] = nil
         // 划走时立刻恢复蓝点，不等被取消的 Task 跑到 catch。
@@ -942,6 +1034,8 @@ final class GitHubNotificationInboxService {
     }
 
     func cancelAllDwells() {
+        guard !isChangingAccount else { return }
+        let revision = accountRevision
         let ids = Array(dwellTasks.keys)
         for id in ids {
             dwellTasks[id]?.cancel()
@@ -949,6 +1043,7 @@ final class GitHubNotificationInboxService {
         }
         Task {
             for id in ids {
+                guard (try? requireAccountRevision(revision)) != nil else { return }
                 await self.restoreUnreadIfPending(id: id)
             }
         }
@@ -963,6 +1058,7 @@ final class GitHubNotificationInboxService {
         var page = 1
 
         while collected.count < GitHubNotificationMapper.backfillLimit {
+            try Task.checkCancellation()
             let response = try await fetchPage(
                 page: page,
                 since: nil,
@@ -977,6 +1073,7 @@ final class GitHubNotificationInboxService {
         }
 
         let fetchedAt = ISO8601DateFormatter.shared.string(from: clock())
+        try Task.checkCancellation()
         let records = collected.prefix(GitHubNotificationMapper.backfillLimit).map {
             GitHubNotificationMapper.record(from: $0, fetchedAt: fetchedAt, firstSeenAt: fetchedAt)
         }
@@ -1000,6 +1097,7 @@ final class GitHubNotificationInboxService {
         var sawNotModified = false
 
         while collected.count < GitHubNotificationMapper.backfillLimit {
+            try Task.checkCancellation()
             let response = try await fetchPage(
                 page: page,
                 since: state?.watermarkUpdatedAt,
@@ -1019,6 +1117,7 @@ final class GitHubNotificationInboxService {
             page = response.nextPage ?? (page + 1)
         }
 
+        try Task.checkCancellation()
         if !sawNotModified, !collected.isEmpty {
             let fetchedAt = ISO8601DateFormatter.shared.string(from: clock())
             let records = collected.map {

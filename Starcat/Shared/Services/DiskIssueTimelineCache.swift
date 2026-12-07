@@ -77,10 +77,10 @@ final class DiskIssueTimelineCache {
         reload()
     }
 
-    func load(owner: String, repo: String, number: Int) -> IssueTimelineCacheSnapshot? {
+    func load(owner: String, repo: String, number: Int, accountID: Int64? = nil) -> IssueTimelineCacheSnapshot? {
         let url: URL
         do {
-            url = try cacheFileURL(owner: owner, repo: repo, number: number)
+            url = try cacheFileURL(owner: owner, repo: repo, number: number, accountID: accountID)
         } catch {
             AppLog.network.warning(
                 "Issue timeline cache: invalid path owner=\(owner, privacy: .public) repo=\(repo, privacy: .public)"
@@ -117,8 +117,8 @@ final class DiskIssueTimelineCache {
         }
     }
 
-    func save(snapshot: IssueTimelineCacheSnapshot) throws {
-        let url = try cacheFileURL(owner: snapshot.owner, repo: snapshot.repo, number: snapshot.number)
+    func save(snapshot: IssueTimelineCacheSnapshot, accountID: Int64? = nil) throws {
+        let url = try cacheFileURL(owner: snapshot.owner, repo: snapshot.repo, number: snapshot.number, accountID: accountID)
         try fileManager.createDirectory(
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -128,8 +128,8 @@ final class DiskIssueTimelineCache {
         reload()
     }
 
-    func remove(owner: String, repo: String, number: Int) {
-        guard let url = try? cacheFileURL(owner: owner, repo: repo, number: number),
+    func remove(owner: String, repo: String, number: Int, accountID: Int64? = nil) {
+        guard let url = try? cacheFileURL(owner: owner, repo: repo, number: number, accountID: accountID),
               fileManager.fileExists(atPath: url.path)
         else { return }
         try? fileManager.removeItem(at: url)
@@ -178,10 +178,13 @@ final class DiskIssueTimelineCache {
             .appendingPathComponent("issue-timeline-cache", isDirectory: true)
     }
 
-    private func cacheFileURL(owner: String, repo: String, number: Int) throws -> URL {
+    private func cacheFileURL(owner: String, repo: String, number: Int, accountID: Int64?) throws -> URL {
         try Self.assertSafePathComponent(owner)
         try Self.assertSafePathComponent(repo)
-        return try rootURL()
+        let root = try rootURL()
+        // 旧目录无所有者信息。已登录会话只读取自己的目录，私仓评论也不会被另一账号命中。
+        let scopedRoot = accountID.map { root.appendingPathComponent("account-\($0)", isDirectory: true) } ?? root
+        return scopedRoot
             .appendingPathComponent(owner, isDirectory: true)
             .appendingPathComponent(repo, isDirectory: true)
             .appendingPathComponent("\(number).json")

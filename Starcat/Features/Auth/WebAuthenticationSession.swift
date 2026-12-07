@@ -41,8 +41,27 @@ protocol WebAuthenticationSessionProviding: AnyObject {
         completion: @escaping @MainActor @Sendable (Result<URL, WebAuthenticationSessionError>) -> Void
     ) throws
 
+    /// 为新增或重新授权的账号独立打开会话，避免浏览器直接沿用现有 GitHub 身份。
+    func start(
+        authorizationURL: URL,
+        callbackURLScheme: String,
+        ephemeral: Bool,
+        completion: @escaping @MainActor @Sendable (Result<URL, WebAuthenticationSessionError>) -> Void
+    ) throws
+
     /// 关闭当前认证窗口。没有进行中的会话时为 no-op。
     func cancel()
+}
+
+extension WebAuthenticationSessionProviding {
+    func start(
+        authorizationURL: URL,
+        callbackURLScheme: String,
+        ephemeral: Bool,
+        completion: @escaping @MainActor @Sendable (Result<URL, WebAuthenticationSessionError>) -> Void
+    ) throws {
+        try start(authorizationURL: authorizationURL, callbackURLScheme: callbackURLScheme, completion: completion)
+    }
 }
 
 /// 使用 `ASWebAuthenticationSession` 展示 OAuth 服务方的登录页。
@@ -65,6 +84,18 @@ final class SystemWebAuthenticationSession: NSObject, WebAuthenticationSessionPr
     func start(
         authorizationURL: URL,
         callbackURLScheme: String,
+        completion: @escaping Completion
+    ) throws {
+        try start(
+            authorizationURL: authorizationURL, callbackURLScheme: callbackURLScheme,
+            ephemeral: false, completion: completion
+        )
+    }
+
+    func start(
+        authorizationURL: URL,
+        callbackURLScheme: String,
+        ephemeral: Bool,
         completion: @escaping Completion
     ) throws {
         guard session == nil else {
@@ -98,8 +129,7 @@ final class SystemWebAuthenticationSession: NSObject, WebAuthenticationSessionPr
             }
         )
         session.presentationContextProvider = self
-        // 允许服务方在系统认证窗口中复用用户的浏览器会话。
-        session.prefersEphemeralWebBrowserSession = false
+        session.prefersEphemeralWebBrowserSession = ephemeral
 
         self.session = session
         guard session.start() else {

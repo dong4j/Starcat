@@ -59,6 +59,7 @@ final class DiskNotificationCommentDraftCache {
     private(set) var totalBytes: Int64 = 0
 
     private var memory: [String: NotificationCommentDraftSnapshot] = [:]
+    private var activeAccountID: Int64?
 
     private let fileManager: FileManager
     private let rootOverride: URL?
@@ -183,11 +184,29 @@ final class DiskNotificationCommentDraftCache {
 
     func deleteEverything() throws {
         memory.removeAll(keepingCapacity: false)
-        let root = try rootURL()
+        let root = try storageRootURL()
         if fileManager.fileExists(atPath: root.path) {
             try fileManager.removeItem(at: root)
         }
         reload()
+    }
+
+    /// 草稿是用户数据。历史目录只在匹配已验证的旧登录时整体归入原账号。
+    func selectAccount(_ accountID: Int64?, adoptLegacy: Bool = false) throws {
+        defer {
+            activeAccountID = accountID
+            reload()
+        }
+        guard adoptLegacy, let accountID else { return }
+        let root = try storageRootURL()
+        let directory = root.appendingPathComponent("account-\(accountID)", isDirectory: true)
+        for file in collectJSONFiles(under: root) {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            let destination = directory.appendingPathComponent(file.lastPathComponent)
+            if !fileManager.fileExists(atPath: destination.path) {
+                try fileManager.moveItem(at: file, to: destination)
+            }
+        }
     }
 
     func reload() {
@@ -265,6 +284,11 @@ final class DiskNotificationCommentDraftCache {
     }
 
     private func rootURL() throws -> URL {
+        let root = try storageRootURL()
+        return activeAccountID.map { root.appendingPathComponent("account-\($0)", isDirectory: true) } ?? root
+    }
+
+    private func storageRootURL() throws -> URL {
         if let rootOverride { return rootOverride }
         guard let appSupport = fileManager.urls(
             for: .applicationSupportDirectory,

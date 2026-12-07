@@ -189,7 +189,7 @@ private final class ReadOnlyRAGBenchmarkDatabase: DatabaseManaging, @unchecked S
     }
 
     @MainActor
-    func reopen(userId: Int64?) async throws {
+    func activateUserDatabase(userId: Int64?, beforeActivation: () throws -> Void) throws {
         preconditionFailure("只读性能基线不支持切换数据库")
     }
 }

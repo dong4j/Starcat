@@ -21,10 +21,7 @@
 //    访问 → 切账号时只换 `currentPool`，所有 Repository / Service 实例
 //    完全不动（保留它们的 timer / observer / in-flight Task）。
 //
-//  - **场景定义**：dong4j 拍板的"先退出再登录另一个账号"语义。
-//    不存在"登录态下硬切账号"的并发噩梦，因此 reopen 实现可以简单地
-//    "释放旧 pool 强引用 → 建新 pool"，不需要 quiesce / cancel in-flight。
-//    （但实施者仍需在 signOut 流程里确认所有后台任务已被停止；详见 plan §9 R1。）
+//  - **账号切换**：上层先排空旧任务，目标库迁移与凭据写入都成功后再发布新连接。
 //
 //  - **持有 `any DatabaseWriter`，不锁死 DatabasePool 或 DatabaseQueue**：
 //    生产环境：DatabasePool（文件 + WAL，多读单写）
@@ -81,11 +78,20 @@ protocol DatabaseManaging: Sendable {
 
     /// 切换到指定 GitHub User ID 对应的数据库。`nil` 表示切到未登录占位库。
     ///
-    /// 调用方（AppDependencies.switchUserDatabase → AuthSession 4 个钩子点）
-    /// 在登录成功 / 登出 / 401 失效时触发。生产实现：关老 pool → 开新 pool → migrate。
-    /// 内存实现：建新空 queue + migrate（模拟"切到新账号 = 空库"语义）。
+    /// 不需要同时提交凭据的调用点使用此入口，例如临时数据库和恢复出厂。
     @MainActor
     func reopen(userId: Int64?) async throws
+
+    /// 目标库就绪后、发布新连接前同步提交账号凭据。提交失败时维持原库。
+    @MainActor
+    func activateUserDatabase(userId: Int64?, beforeActivation: () throws -> Void) throws
+}
+
+extension DatabaseManaging {
+    @MainActor
+    func reopen(userId: Int64?) async throws {
+        try activateUserDatabase(userId: userId, beforeActivation: {})
+    }
 }
 
 /// 生产环境数据库管理器。
@@ -162,15 +168,12 @@ final class DatabaseManager: DatabaseManaging, @unchecked Sendable {
     /// **实现策略**：先建好新 pool 再赋值，失败时仍保持旧 pool 可用。
     /// 旧 pool 的强引用被替换后，GRDB 在 in-flight 操作完成后自动 deinit。
     ///
-    /// **场景约束**：仅在"先退出再登录"场景下被调用——signOut 应保证所有后台
-    /// 任务已停（SyncManager / AutoTidyScheduler / Release poller 等），
-    /// 因此切换瞬间通常无 in-flight 操作。即便有少量 in-flight，旧 pool
-    /// 会在它们完成后自然清理，新查询全部走新 pool，互不干扰。
-    ///
-    /// **@MainActor**：保证 reopen 串行，避免并发 reopen 撕裂状态。
+    /// 账号生命周期的调用方负责先排空会写入用户库的任务。
+    /// 迁移成功后才存新凭据，随后在同一个主线程执行段发布新库。
     @MainActor
-    func reopen(userId: Int64?) async throws {
+    func activateUserDatabase(userId: Int64?, beforeActivation: () throws -> Void) throws {
         if userId == currentUserId {
+            try beforeActivation()
             AppLog.database.debug("reopen: same userId (\(userId.map(String.init) ?? "anonymous", privacy: .public)), skip")
             return
         }
@@ -199,6 +202,7 @@ final class DatabaseManager: DatabaseManaging, @unchecked Sendable {
         }
 
         try Self.runMigrations(on: newPool)
+        try beforeActivation()
 
         let oldUserId = self.currentUserId
         let oldPath = self.databasePath
@@ -617,8 +621,11 @@ final class InMemoryDatabaseManager: DatabaseManaging, @unchecked Sendable {
     }
 
     @MainActor
-    func reopen(userId: Int64?) async throws {
-        if userId == currentUserId { return }
+    func activateUserDatabase(userId: Int64?, beforeActivation: () throws -> Void) throws {
+        if userId == currentUserId {
+            try beforeActivation()
+            return
+        }
 
         var config = Configuration()
         config.prepareDatabase { db in
@@ -634,6 +641,7 @@ final class InMemoryDatabaseManager: DatabaseManaging, @unchecked Sendable {
 
         try DatabaseManager.runMigrations(on: newQueue)
 
+        try beforeActivation()
         self.currentQueue = newQueue
         self.currentUserId = userId
     }

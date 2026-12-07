@@ -36,6 +36,23 @@ struct DiskNotificationCommentDraftCacheTests {
         #expect(cache.totalBytes > 0)
     }
 
+    @Test("已验证的旧草稿归入原账号，切换账号后同一 thread 各自保留")
+    func accountSwitchPreservesIndependentDrafts() throws {
+        let (cache, root) = makeIsolatedCache()
+        defer { try? FileManager.default.removeItem(at: root) }
+        cache.upsert(threadId: "12345", draft: "legacy for A")
+        try cache.selectAccount(2)
+        #expect(cache.load(threadId: "12345") == nil)
+        cache.upsert(threadId: "12345", draft: "B")
+        try cache.selectAccount(1, adoptLegacy: true)
+        #expect(cache.load(threadId: "12345")?.draft == "legacy for A")
+        try cache.selectAccount(2)
+        #expect(cache.load(threadId: "12345")?.draft == "B")
+        try cache.deleteEverything()
+        try cache.selectAccount(1)
+        #expect(cache.load(threadId: "12345") == nil)
+    }
+
     @Test("空正文删除该帖缓存")
     func emptyDraftRemoves() {
         let (cache, root) = makeIsolatedCache()

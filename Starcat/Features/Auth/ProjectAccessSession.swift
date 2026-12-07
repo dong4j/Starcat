@@ -179,11 +179,17 @@ final class ProjectAccessSession {
     private let isConfigured: Bool
     private let appSlug: String
     private let installationCheck: InstallationCheck
+    private let verifyAccountID: @Sendable (String) async throws -> Int64
     private let now: @Sendable () -> Date
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
     private var authorizationTask: Task<Void, Never>?
     private var isWebAuthenticationActive = false
+    private(set) var activeUserID: Int64?
+    private var scopeRevision: UInt64 = 0
+    private var isChangingAccount = false
+    private var legacyMigration: Task<Void, Never>?
+    private var lastRotatedAccessToken: String?
     /// GitHub refresh token 是一次性轮换凭据。MainActor 在网络 await 期间仍可重入，
     /// 因此必须让同时到达的 README、Contents 与项目同步请求共享同一次刷新。
     private var credentialRefreshOperation: CredentialRefreshOperation?
@@ -210,6 +216,15 @@ final class ProjectAccessSession {
             )
             return try await client.githubAppInstallationAccess(appSlug: appSlug)
         },
+        initialUserID: Int64? = nil,
+        verifyAccountID: @escaping @Sendable (String) async throws -> Int64 = { token in
+            let client = GitHubAPIClient(tokenProvider: ProjectSyncTokenProvider(token: token))
+            let response: APIResponse<GitHubUserDTO> = try await client.get(
+                path: AppEndpoints.GitHubREST.Paths.currentUser,
+                cachePolicy: .reloadIgnoringLocalCacheData, requiresAuthentication: true
+            )
+            return response.value.id
+        },
         now: @escaping @Sendable () -> Date = Date.init
     ) {
         self.oauthService = oauthService
@@ -220,19 +235,44 @@ final class ProjectAccessSession {
         self.isConfigured = isConfigured
         self.appSlug = appSlug.trimmingCharacters(in: .whitespacesAndNewlines)
         self.installationCheck = installationCheck
+        self.verifyAccountID = verifyAccountID
         self.now = now
+        self.activeUserID = initialUserID
         state = isConfigured ? .disconnected : .unavailable
     }
 
+    /// 等待已发出的令牌轮换写完原账号。已撤走的授权窗口与旧请求不能更新新账号的界面。
+    func prepareForAccountChange() async {
+        isChangingAccount = true
+        scopeRevision &+= 1
+        let authorization = authorizationTask
+        await cancelConnection()
+        await authorization?.value
+        _ = await credentialRefreshOperation?.task.result
+        await legacyMigration?.value
+        legacyMigration = nil
+        credentialRefreshOperation = nil
+        lastRotatedAccessToken = nil
+    }
+
+    func finishAccountChange(userID: Int64?) {
+        activeUserID = userID
+        isChangingAccount = false
+        if let userID {
+            restore(userID: userID)
+        }
+    }
+
     func restore(userID: Int64) {
-        cancelCredentialRefresh()
+        guard !isChangingAccount, activeUserID == userID else { return }
         guard isConfigured else {
             state = .unavailable
             return
         }
         do {
-            guard let credential = try loadCredential() else {
+            guard let credential = try loadCredential(userID: userID) else {
                 state = .disconnected
+                migrateLegacyCredentialIfNeeded(userID: userID)
                 return
             }
             connectionHistory.markAuthorizationCompleted(for: userID)
@@ -256,6 +296,7 @@ final class ProjectAccessSession {
             state = .unavailable
             throw ProjectAccessSessionError.unavailable
         }
+        let revision = try currentScope(userID: userID)
         state = .connecting
         do {
             let mode: ProjectAccessAuthorizationMode = modeOverride
@@ -263,9 +304,11 @@ final class ProjectAccessSession {
                     ? .reauthorization
                     : .installation)
             let info = try await oauthService.beginAuthorization(mode: mode)
+            try requireScope(revision)
             state = .awaitingAuthorization
             return info
         } catch {
+            try requireScope(revision)
             state = .failed(Self.failureCode(error))
             throw error
         }
@@ -282,6 +325,8 @@ final class ProjectAccessSession {
         modeOverride: ProjectAccessAuthorizationMode? = nil,
         completion: @escaping @MainActor @Sendable (ProjectAccessConnectionResult) -> Void
     ) {
+        guard !isChangingAccount, activeUserID == userID else { return }
+        let revision = scopeRevision
         authorizationTask?.cancel()
         if isWebAuthenticationActive {
             webAuthenticationSession.cancel()
@@ -299,9 +344,11 @@ final class ProjectAccessSession {
                 do {
                     try webAuthenticationSession.start(
                         authorizationURL: info.authorizationURL,
-                        callbackURLScheme: AppConstants.oauthCallbackScheme
+                        callbackURLScheme: AppConstants.oauthCallbackScheme,
+                        ephemeral: true
                     ) { [weak self] result in
-                        self?.handleWebAuthenticationResult(
+                        guard let self, (try? self.requireScope(revision)) != nil else { return }
+                        self.handleWebAuthenticationResult(
                             result,
                             userID: userID,
                             completion: completion
@@ -311,6 +358,7 @@ final class ProjectAccessSession {
                     // OAuth state 已经进入 awaiting；系统窗口若无法启动，必须同步清理，
                     // 否则后续重试会携带一份用户从未看到过的旧 state。
                     await oauthService.reset()
+                    try requireScope(revision)
                     state = .failed(.unknown)
                     throw error
                 }
@@ -319,6 +367,7 @@ final class ProjectAccessSession {
             } catch is CancellationError {
                 // cancelConnection 负责重置 OAuth state 和可见状态。
             } catch {
+                guard (try? requireScope(revision)) != nil else { return }
                 authorizationTask = nil
                 completion(.failed)
             }
@@ -335,22 +384,30 @@ final class ProjectAccessSession {
             state = .unavailable
             throw ProjectAccessSessionError.unavailable
         }
+        let revision = try currentScope(userID: userID)
         let credential: ProjectAccessCredential
         do {
             credential = try await oauthService.exchangeCallback(callbackURL)
+            try requireScope(revision)
+            let ownerID = try await verifyAccountID(credential.accessToken)
+            try requireScope(revision)
+            guard ownerID == userID else { throw AccountSessionError.differentAccount }
             cancelCredentialRefresh()
-            try saveCredential(credential)
+            try saveCredential(credential, userID: userID)
             connectionHistory.markAuthorizationCompleted(for: userID)
         } catch {
+            try requireScope(revision)
             state = .failed(Self.failureCode(error))
             throw error
         }
         do {
-            return try await updateInstallationState(using: credential)
+            return try await updateInstallationState(using: credential, revision: revision)
         } catch NetworkError.unauthorized {
-            markRevoked()
+            try requireScope(revision)
+            markRevoked(userID: userID, rejectedToken: credential.accessToken)
             throw NetworkError.unauthorized
         } catch {
+            try requireScope(revision)
             // 凭据已经安全保存，安装校验失败不应让用户重复授权。
             state = .installationCheckFailed(Self.failureCode(error))
             throw error
@@ -367,17 +424,22 @@ final class ProjectAccessSession {
             state = .unavailable
             throw ProjectAccessSessionError.unavailable
         }
-        guard let credential = try loadCredential() else {
+        let (userID, revision) = try currentScope()
+        await legacyMigration?.value
+        try requireScope(revision)
+        guard let credential = try loadCredential(userID: userID) else {
             state = .disconnected
             throw ProjectAccessSessionError.missingCredential
         }
-        let usableCredential = try await refreshedCredentialIfNeeded(credential)
+        let usableCredential = try await refreshedCredentialIfNeeded(credential, userID: userID, revision: revision)
         do {
-            return try await updateInstallationState(using: usableCredential)
+            return try await updateInstallationState(using: usableCredential, revision: revision)
         } catch NetworkError.unauthorized {
-            markRevoked()
+            try requireScope(revision)
+            markRevoked(userID: userID, rejectedToken: usableCredential.accessToken)
             throw NetworkError.unauthorized
         } catch {
+            try requireScope(revision)
             state = .installationCheckFailed(Self.failureCode(error))
             throw error
         }
@@ -405,31 +467,37 @@ final class ProjectAccessSession {
     /// UserProjectSyncService 会在此后删除项目关系，再调用 `finishDisconnect` 清理 Keychain。
     /// 如果中间步骤失败，下一次调用会命中恢复点并跳过重复的远端撤销。
     func prepareDisconnect(userID: Int64) async throws {
+        let revision = try currentScope(userID: userID)
+        await legacyMigration?.value
+        try requireScope(revision)
         if disconnectProgress.isGrantRevoked(for: userID) {
             return
         }
-        guard let credential = try loadCredential() else {
+        guard let credential = try loadCredential(userID: userID) else {
             state = isConfigured ? .disconnected : .unavailable
             return
         }
         connectionHistory.markAuthorizationCompleted(for: userID)
-        let usableCredential = try await credentialForDisconnect(credential)
+        let usableCredential = try await credentialForDisconnect(credential, userID: userID, revision: revision)
         do {
             try await oauthService.revokeAuthorization(
                 accessToken: usableCredential.accessToken
             )
         } catch {
+            try requireScope(revision)
             state = .disconnectionFailed(Self.failureCode(error))
             throw error
         }
         disconnectProgress.markGrantRevoked(for: userID)
+        try requireScope(revision)
     }
 
     /// 仅在项目关系已经清理后删除本机凭据并结束断开恢复点。
     func finishDisconnect(userID: Int64) throws {
+        _ = try currentScope(userID: userID)
         do {
             cancelCredentialRefresh()
-            try keychain.deleteProjectAccessCredential()
+            try keychain.deleteProjectAccessCredential(userID: userID)
             disconnectProgress.clearGrantRevoked(for: userID)
             state = isConfigured ? .disconnected : .unavailable
         } catch {
@@ -456,7 +524,10 @@ final class ProjectAccessSession {
             state = .unavailable
             throw ProjectAccessSessionError.unavailable
         }
-        guard let credential = try loadCredential() else {
+        let (userID, revision) = try currentScope()
+        await legacyMigration?.value
+        try requireScope(revision)
+        guard let credential = try loadCredential(userID: userID) else {
             state = .disconnected
             throw ProjectAccessSessionError.missingCredential
         }
@@ -468,14 +539,17 @@ final class ProjectAccessSession {
                 throw ProjectAccessSessionError.expired
             }
             do {
-                let refreshed = try await rotateCredential(using: refreshToken)
+                let refreshed = try await rotateCredential(using: refreshToken, userID: userID)
+                try requireScope(revision)
                 publishCredentialState(expiresAt: refreshed.accessExpiresAt)
                 return refreshed.accessToken
             } catch ProjectAccessOAuthError.badRefreshToken {
-                try? keychain.deleteProjectAccessCredential()
+                try requireScope(revision)
+                try? keychain.deleteProjectAccessCredential(userID: userID)
                 state = .expired
                 throw ProjectAccessSessionError.expired
             } catch {
+                try requireScope(revision)
                 state = .failed(Self.failureCode(error))
                 throw error
             }
@@ -488,14 +562,19 @@ final class ProjectAccessSession {
     ///
     /// 这仍是无感自动恢复：轮换成功后原请求只重试一次；并发 401 与正常到期刷新共享
     /// `credentialRefreshOperation`，避免重复消费同一个一次性 refresh token。
-    func refreshAccessTokenAfterUnauthorized() async throws -> String {
+    func refreshAccessTokenAfterUnauthorized(rejectedToken: String) async throws -> String {
         guard isConfigured else {
             state = .unavailable
             throw ProjectAccessSessionError.unavailable
         }
-        guard let credential = try loadCredential() else {
+        let (userID, revision) = try currentScope()
+        guard let credential = try loadCredential(userID: userID) else {
             state = .disconnected
             throw ProjectAccessSessionError.missingCredential
+        }
+        if credential.accessToken != rejectedToken {
+            guard lastRotatedAccessToken == rejectedToken else { throw CancellationError() }
+            return credential.accessToken
         }
         guard let refreshToken = credential.refreshToken,
               !isRefreshExpired(credential) else {
@@ -503,24 +582,33 @@ final class ProjectAccessSession {
             throw ProjectAccessSessionError.expired
         }
         do {
-            let refreshed = try await rotateCredential(using: refreshToken)
+            let refreshed = try await rotateCredential(using: refreshToken, userID: userID)
+            try requireScope(revision)
             publishCredentialState(expiresAt: refreshed.accessExpiresAt)
             return refreshed.accessToken
         } catch ProjectAccessOAuthError.badRefreshToken {
-            try? keychain.deleteProjectAccessCredential()
+            try requireScope(revision)
+            try? keychain.deleteProjectAccessCredential(userID: userID)
             state = .expired
             throw ProjectAccessSessionError.expired
         } catch {
+            try requireScope(revision)
             state = .failed(Self.failureCode(error))
             throw error
         }
     }
 
     /// 项目 API 返回 401 时只撤销 GitHub App 项目授权，不触碰主 OAuth 登录。
-    func markRevoked() {
+    @discardableResult
+    func markRevoked(userID: Int64, rejectedToken: String) -> Bool {
+        guard !isChangingAccount, activeUserID == userID,
+              let stored = try? loadCredential(userID: userID),
+              stored.accessToken == rejectedToken else { return false }
         cancelCredentialRefresh()
-        try? keychain.deleteProjectAccessCredential()
+        lastRotatedAccessToken = nil
+        try? keychain.deleteProjectAccessCredential(userID: userID)
         state = .revoked
+        return true
     }
 
     func markPartialAuthorization() {
@@ -535,9 +623,11 @@ final class ProjectAccessSession {
     /// selected repositories 必须保持独立状态，不能伪装成完整授权。
     @discardableResult
     private func updateInstallationState(
-        using credential: ProjectAccessCredential
+        using credential: ProjectAccessCredential,
+        revision: UInt64
     ) async throws -> GitHubAppInstallationAccess {
         let access = try await installationCheck(credential.accessToken, appSlug)
+        try requireScope(revision)
         state = switch access {
         case .notInstalled:
             .installationRequired
@@ -554,7 +644,9 @@ final class ProjectAccessSession {
     /// 删除 grant 的 GitHub API 要求有效 access token。refresh 已失效时必须保留当前凭据，
     /// 让 UI 先完成一次显式重新授权，再使用新 token 继续原来的断开操作。
     private func credentialForDisconnect(
-        _ credential: ProjectAccessCredential
+        _ credential: ProjectAccessCredential,
+        userID: Int64,
+        revision: UInt64
     ) async throws -> ProjectAccessCredential {
         guard let accessExpiry = credential.accessExpiresAt,
               accessExpiry <= now().addingTimeInterval(60)
@@ -568,12 +660,15 @@ final class ProjectAccessSession {
             throw ProjectAccessSessionError.expired
         }
         do {
-            let refreshed = try await rotateCredential(using: refreshToken)
+            let refreshed = try await rotateCredential(using: refreshToken, userID: userID)
+            try requireScope(revision)
             return refreshed
         } catch ProjectAccessOAuthError.badRefreshToken {
+            try requireScope(revision)
             state = .disconnectionFailed(.reauthorizationRequired)
             throw ProjectAccessSessionError.expired
         } catch {
+            try requireScope(revision)
             state = .disconnectionFailed(Self.failureCode(error))
             throw error
         }
@@ -581,7 +676,9 @@ final class ProjectAccessSession {
 
     /// 复查安装前只处理 token 轮换，不提前把界面改成 connected。
     private func refreshedCredentialIfNeeded(
-        _ credential: ProjectAccessCredential
+        _ credential: ProjectAccessCredential,
+        userID: Int64,
+        revision: UInt64
     ) async throws -> ProjectAccessCredential {
         guard let accessExpiry = credential.accessExpiresAt,
               accessExpiry <= now().addingTimeInterval(60)
@@ -595,10 +692,12 @@ final class ProjectAccessSession {
             throw ProjectAccessSessionError.expired
         }
         do {
-            let refreshed = try await rotateCredential(using: refreshToken)
+            let refreshed = try await rotateCredential(using: refreshToken, userID: userID)
+            try requireScope(revision)
             return refreshed
         } catch ProjectAccessOAuthError.badRefreshToken {
-            try? keychain.deleteProjectAccessCredential()
+            try requireScope(revision)
+            try? keychain.deleteProjectAccessCredential(userID: userID)
             state = .expired
             throw ProjectAccessSessionError.expired
         }
@@ -609,7 +708,7 @@ final class ProjectAccessSession {
     /// 不能只依赖 `@MainActor`：调用 `oauthService` 时会发生 suspension，其他请求会重入。
     /// Task 必须覆盖“远端轮换 + 本地保存”整个事务窗口，否则第二个调用可能在新凭据落盘前
     /// 再次使用旧 refresh token。operation id 防止旧 waiter 清掉后续重试的新任务。
-    private func rotateCredential(using refreshToken: String) async throws -> ProjectAccessCredential {
+    private func rotateCredential(using refreshToken: String, userID: Int64) async throws -> ProjectAccessCredential {
         let operation: CredentialRefreshOperation
         if let existing = credentialRefreshOperation {
             operation = existing
@@ -617,9 +716,11 @@ final class ProjectAccessSession {
             let id = UUID()
             let task = Task { @MainActor [weak self] () throws -> ProjectAccessCredential in
                 guard let self else { throw CancellationError() }
+                let previous = try self.loadCredential(userID: userID)?.accessToken
                 let refreshed = try await self.oauthService.refreshCredential(using: refreshToken)
                 try Task.checkCancellation()
-                try self.saveCredential(refreshed)
+                try self.saveCredential(refreshed, userID: userID)
+                self.lastRotatedAccessToken = previous
                 return refreshed
             }
             operation = CredentialRefreshOperation(id: id, task: task)
@@ -658,25 +759,66 @@ final class ProjectAccessSession {
         }
     }
 
-    private func loadCredential() throws -> ProjectAccessCredential? {
-        guard let json = try keychain.loadProjectAccessCredential() else { return nil }
-        guard let data = json.data(using: .utf8) else {
-            throw ProjectAccessSessionError.storage
+    private func currentScope() throws -> (Int64, UInt64) {
+        guard !isChangingAccount else { throw CancellationError() }
+        guard let activeUserID else { throw ProjectAccessSessionError.missingCredential }
+        return (activeUserID, scopeRevision)
+    }
+
+    private func currentScope(userID: Int64) throws -> UInt64 {
+        let (activeID, revision) = try currentScope()
+        guard activeID == userID else { throw CancellationError() }
+        return revision
+    }
+
+    private func requireScope(_ revision: UInt64) throws {
+        try Task.checkCancellation()
+        guard !isChangingAccount, scopeRevision == revision else { throw CancellationError() }
+    }
+
+    /// 旧字段在验证身份前只用于查 `/user`。若令牌已到期，先轮换并保留在原字段，
+    /// 以便校验失败或登录了另一个账号时，原持有人依然可以恢复授权。
+    private func migrateLegacyCredentialIfNeeded(userID: Int64) {
+        guard legacyMigration == nil,
+              let legacy = try? loadCredential(userID: nil) else { return }
+        let revision = scopeRevision
+        legacyMigration = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.legacyMigration = nil }
+            do {
+                var candidate = legacy
+                if let expiresAt = legacy.accessExpiresAt, expiresAt <= now().addingTimeInterval(60) {
+                    guard let refreshToken = legacy.refreshToken, !isRefreshExpired(legacy) else { return }
+                    candidate = try await oauthService.refreshCredential(using: refreshToken)
+                    try saveCredential(candidate, userID: nil)
+                }
+                let ownerID = try await verifyAccountID(candidate.accessToken)
+                try requireScope(revision)
+                guard ownerID == userID else { return }
+                let json = String(decoding: try encoder.encode(candidate), as: UTF8.self)
+                try keychain.migrateProjectAccessCredential(json, userID: userID)
+                restore(userID: userID)
+            } catch is CancellationError {
+                return
+            } catch {
+                AppLog.auth.warning("Could not migrate the GitHub App grant: \(error.localizedDescription, privacy: .public)")
+            }
         }
+    }
+
+    private func loadCredential(userID: Int64?) throws -> ProjectAccessCredential? {
+        guard let json = try keychain.loadProjectAccessCredential(userID: userID) else { return nil }
         do {
-            return try decoder.decode(ProjectAccessCredential.self, from: data)
+            return try decoder.decode(ProjectAccessCredential.self, from: Data(json.utf8))
         } catch {
             throw ProjectAccessSessionError.storage
         }
     }
 
-    private func saveCredential(_ credential: ProjectAccessCredential) throws {
+    private func saveCredential(_ credential: ProjectAccessCredential, userID: Int64?) throws {
         do {
             let data = try encoder.encode(credential)
-            guard let json = String(data: data, encoding: .utf8) else {
-                throw ProjectAccessSessionError.storage
-            }
-            try keychain.storeProjectAccessCredential(json)
+            try keychain.storeProjectAccessCredential(String(decoding: data, as: UTF8.self), userID: userID)
         } catch {
             throw ProjectAccessSessionError.storage
         }
@@ -690,24 +832,31 @@ final class ProjectAccessSession {
     ) {
         authorizationTask = nil
         isWebAuthenticationActive = false
+        let revision = scopeRevision
         switch result {
         case .success(let callbackURL):
-            Task { @MainActor [weak self] in
+            authorizationTask = Task { @MainActor [weak self] in
                 guard let self else { return }
+                defer { if self.scopeRevision == revision { self.authorizationTask = nil } }
                 do {
                     let access = try await completeConnection(
                         callbackURL: callbackURL,
                         userID: userID
                     )
                     completion(.connected(access))
+                } catch is CancellationError {
+                    return
                 } catch {
                     completion(.failed)
                 }
             }
         case .failure(.cancelled):
-            Task { @MainActor [weak self] in
+            authorizationTask = Task { @MainActor [weak self] in
                 guard let self else { return }
-                await cancelConnection()
+                await oauthService.reset()
+                guard (try? requireScope(revision)) != nil else { return }
+                authorizationTask = nil
+                restore(userID: userID)
                 completion(.cancelled)
             }
         case .failure:
@@ -826,9 +975,9 @@ struct ProjectAccessTokenProvider: GitHubTokenProviding {
         }
     }
 
-    func refreshedTokenAfterUnauthorized() async -> String? {
+    func refreshedTokenAfterUnauthorized(rejectedToken: String) async -> String? {
         do {
-            return try await session.refreshAccessTokenAfterUnauthorized()
+            return try await session.refreshAccessTokenAfterUnauthorized(rejectedToken: rejectedToken)
         } catch {
             AppLog.network.error(
                 "GitHub App token refresh after 401 failed: \(error.localizedDescription, privacy: .public)"

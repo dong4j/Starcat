@@ -216,6 +216,7 @@ final class AppDependencies {
     /// 避免把一个账号的本地附件路径或仓库上下文带到另一个账号。
     @ObservationIgnored var ragComposerDraftStore = RAGComposerDraftStore()
     @ObservationIgnored private var workspaceRAGDraftFile: URL?
+    @ObservationIgnored private var legacyCommentDraftOwner: Int64?
 
     /// 冻结账号和会话身份；盘上 JSON 的读取、解码不能挡住工作区外壳的首帧。
     func loadWorkspaceRAGDrafts(while isCurrent: () -> Bool) async -> Bool {
@@ -1027,7 +1028,11 @@ final class AppDependencies {
             oauthService: oauth,
             apiClient: api,
             keychain: KeychainManager.shared,
-            distributionGate: distributionGate
+            distributionGate: distributionGate,
+            verifyCredential: { token in
+                let candidate = GitHubAPIClient(tokenProvider: ProjectSyncTokenProvider(token: token))
+                return try await candidate.getCurrentUser(forceRefresh: true)
+            }
         )
         self.authSession = session
         let gistAPI = GistAPI()
@@ -1038,14 +1043,11 @@ final class AppDependencies {
         self.gistAuthorization = GistAuthorization(session: session, api: gistAPI)
         self.gistWorkspace = GistWorkspace(service: gistService)
 
-        // 集中式 401 处理：任何 GitHub API 调用映射出 401 → 失效会话 → 自动回登录页。
-        // api 是 actor，回调通过 Task 异步注入；首个真实网络请求发生在启动恢复（.task）之后，
-        // 注入早已完成，不会漏。弱引用 session 避免 api ↔ authSession 之间的循环强引用。
+        // 只处理主 API 当前凭据的 401；候选账号和迟到请求不能注销现有会话。
         Task { [weak session] in
-            await api.setUnauthorizedHandler {
+            await api.setCredentialUnauthorizedHandler { token in
                 Task { @MainActor in
-                    // invalidateSession 2026-06-12 起改 async（要 await DB 切到 _anonymous）
-                    await session?.invalidateSession()
+                    await session?.invalidateSession(requestToken: token)
                 }
             }
         }
@@ -2083,24 +2085,38 @@ final class AppDependencies {
             bootstrapper.clearOnSignOut()
         }
 
-        // 2026-06-12 多账号 DB 隔离：登录态变化 → 切 SQLite 到对应 user 目录。
-        //
-        // weak self：closure 长期挂在 session 上，session 被 self 强持，避免循环引用。
-        // closure 为 @MainActor + async：AuthSession 也在 @MainActor 上，直接 await
-        // 不需要 hop；switchUserDatabase 内部 await database.reopen(userId:) 串行执行。
-        //
-        // 错误处理：reopen 失败仅记日志不向上抛——AuthSession 不关心 DB 细节,
-        // 而且失败状态下 currentPool 仍指向旧 pool（reopen 实现保证），用户至少
-        // 还能看到自己的数据，不会进入"无 DB 可用"的死状态。
-        // 只捕获 DatabaseManager 实例而非 self：闭包挂在 session 上，
-        // session 又被 self 强持，捕获 self 会成环。换号走 reopen 复用同一实例，捕获安全。
+        // 账号、数据库与接入层共享切换屏障；失败时所有后台服务重新绑定实际账号。
         session.activeDatabaseUserID = { [db] in db.currentUserId }
+        session.onLegacyCredentialVerified = { [weak self] userID in self?.legacyCommentDraftOwner = userID }
         session.onAccountStatePublished = { [weak self] in self?.iCloudSync.authenticatedSessionChanged() }
-        session.onUserSessionChanged = { [weak self] userId in
-            guard let self else { return }
+        session.onUserSessionChanged = { [weak self] userId, persist, publish in
+            guard let self else { throw AccountSessionError.activationFailed }
             self.isChangingWorkspaceAccount = true
+            let previousUserID = self.database.currentUserId
+            self.autoTidyScheduler.prepareForAccountChange()
+            self.githubNotificationPoller.stop()
+            self.externalStarInbox.stop()
+            async let releaseWork: Void = self.releasePoller.prepareForAccountChange()
+            async let scoreWork: Void = self.openSSFScorePoller.prepareForAccountChange()
+            async let healthWork: Void = self.repoHealthPoller.prepareForAccountChange()
+            async let prefetchWork: Void = self.readmePrefetchPoller.prepareForAccountChange()
+            async let warmupWork: Void = self.initialWarmupCoordinator.prepareForAccountChange()
+            async let indexWork: Void = self.semanticIndexBuilder.prepareForAccountChange()
+            async let inboxWork: Void = self.githubNotificationInboxService.prepareForAccountChange()
             await self.iCloudSync.beginAccountChange()
             defer {
+                // 失败也保留了原库和身份，两者一致即可解开屏障。
+                let accountIsConsistent = self.database.currentUserId == self.authSession.state.user?.id
+                mcpFacade.publicCapabilities?.finishAccountChange(succeeded: accountIsConsistent)
+                self.skillEvaluation.finishAccountChange(succeeded: accountIsConsistent)
+                self.releasePoller.finishAccountChange()
+                self.openSSFScorePoller.finishAccountChange()
+                self.repoHealthPoller.finishAccountChange()
+                self.readmePrefetchPoller.finishAccountChange()
+                self.initialWarmupCoordinator.finishAccountChange()
+                self.semanticIndexBuilder.finishAccountChange()
+                self.githubNotificationInboxService.finishAccountChange()
+                self.autoTidyScheduler.finishAccountChange()
                 self.isChangingWorkspaceAccount = false
                 self.iCloudSync.finishAccountChange()
             }
@@ -2114,8 +2130,7 @@ final class AppDependencies {
             self.gistWorkspace.reset()
             await self.gistService.prepareForAccountChange()
             await mcpFacade.publicCapabilities?.prepareForAccountChange()
-            // 启动校验 401 不经过 onSignOut；在共用会话出口清理，覆盖退出和凭据失效。
-            if userId == nil { self.profileExtrasService.reset() }
+            await self.userProjectSyncService.prepareForAccountChange()
             self.externalStarInbox.resetForAccountChange()
             // 自定义索引跨账号共用同一名称。真实登出/切号必须先清空；冷启动从
             // anonymous 占位库恢复同一账号时可保留到切库后的内容指纹核验。
@@ -2132,12 +2147,6 @@ final class AppDependencies {
             await self.mainWindowWorkspaceSession?.endAccountSession(dependencies: self)
             self.ragComposerDraftStore.removeAll()
             self.workspaceRAGDraftFile = nil
-            do { try DiskNotificationCommentDraftCache.shared.deleteEverything() }
-            catch {
-                AppLog.general.warning(
-                    "Sign-out: issue comment draft cleanup failed: \(error.localizedDescription, privacy: .public)"
-                )
-            }
             // 摘要 session 是进程内、按当前用户数据库构建的状态。先取消并清空，
             // 避免旧用户尚未完成的生成在切库后继续写入或显示给新用户。
             await self.repoAIInsightSessionStore.removeAll()
@@ -2145,11 +2154,12 @@ final class AppDependencies {
             await self.knowledgeRAGIndexBuilder.suspendForUserDatabaseChange()
             await self.knowledgeBaseMetadataSnapshotCache.removeAll()
             await self.dataContributionCoordinator.suspendForAccountChange()
-            var didSwitchDatabase = false
+            _ = await (releaseWork, scoreWork, healthWork, prefetchWork, warmupWork, indexWork, inboxWork)
+            var switchError: Error?
             do {
-                try await self.switchUserDatabase(to: userId)
-                didSwitchDatabase = true
+                try await self.switchUserDatabase(to: userId, persist: persist, publish: publish)
             } catch {
+                switchError = error
                 AppLog.database.error(
                     "switchUserDatabase failed for userId=\(userId.map(String.init) ?? "anonymous", privacy: .public): \(error.localizedDescription, privacy: .public)"
                 )
@@ -2168,6 +2178,7 @@ final class AppDependencies {
             }
             self.knowledgeRAGIndexBuilder.resumeAfterUserDatabaseChange()
             self.wikiKnowledgeBackfillCoordinator.resumeAfterUserDatabaseChange()
+            self.userProjectSyncService.finishAccountChange(userID: self.database.currentUserId)
             // 即使 reopen 失败也绑定 database 的真实 currentUserId，不能假设目标账号已生效。
             await self.dataContributionCoordinator.activate(accountID: self.database.currentUserId)
             await self.dataContributionSettings.reload(accountID: self.database.currentUserId)
@@ -2186,18 +2197,22 @@ final class AppDependencies {
             // 走 reload 会从 anonymous DB 读到空集，等价 `clearOnSignOut()`，不冲突。
             // 失败容忍：reload 内部已 try/catch + 日志，不会向外抛错破坏 closure 语义。
             await self.starredRegistryBootstrapper.reload()
-            if didSwitchDatabase, userId != nil {
+            if self.database.currentUserId != nil {
                 self.repositorySpotlightService.scheduleRebuild()
                 await self.widgetRefreshCoordinator.publishReady()
                 await self.screensaverRefreshCoordinator.publishReady()
             }
-            mcpFacade.publicCapabilities?.finishAccountChange(succeeded: didSwitchDatabase)
-            self.skillEvaluation.finishAccountChange(succeeded: didSwitchDatabase)
-            self.gistService.finishAccountChange(succeeded: didSwitchDatabase)
-            // Gist 本地读取要等切号屏障结束。activate 里那次可能仍被挡下，这里再读当前账号库。
-            if didSwitchDatabase {
-                await self.activityCategoryCountService.refreshGistCount()
+            self.gistService.finishAccountChange(
+                succeeded: self.database.currentUserId == self.authSession.state.user?.id
+            )
+            if let switchError {
+                if let previousUserID, !TestEnvironment.isRunning {
+                    self.userProjectSyncService.startBackgroundRefresh(userID: previousUserID)
+                }
+                throw switchError
             }
+            // Gist 本地读取要等切号屏障结束。activate 里那次可能仍被挡下，这里再读当前账号库。
+            await self.activityCategoryCountService.refreshGistCount()
         }
 
         // 启动期 reload：异步 Task，不阻塞 init。测试 host 跳过避免触发 DB 启动期成本。
@@ -2236,15 +2251,12 @@ final class AppDependencies {
 
     // MARK: - 多账号 DB 切换（2026-06-12 多账号 DB 隔离）
 
-    /// 切换 SQLite 到指定 GitHub User ID 对应的目录。`nil` 切到 `_anonymous` 占位 DB。
-    ///
-    /// 调用方：AuthSession 通过 `onUserSessionChanged` closure 触发。**不要从外部直接调**，
-    /// 否则可能跟 AuthSession 的内部状态变化竞态（场景：UI 直接调本方法切到 X，但
-    /// AuthSession 没同步更新 state，Repository 在新 DB 里查不到对应 user 的数据）。
-    ///
-    /// 关键约束：本方法内部 `await database.reopen(userId:)`——后者标 `@MainActor`，
-    /// 在 MainActor 队列内串行执行，多次并发调用会顺序排队不并发。
-    func switchUserDatabase(to userId: Int64?) async throws {
+    /// 保留已通过迁移的库，先存凭据，再同步交接数据库和身份，随后恢复账号级缓存。
+    private func switchUserDatabase(
+        to userId: Int64?,
+        persist: @MainActor () throws -> Void,
+        publish: @MainActor () -> Void
+    ) async throws {
         let previousUserId = database.currentUserId
         if previousUserId != userId {
             await annualReports.resetForAccountChange()
@@ -2267,7 +2279,19 @@ final class AppDependencies {
             await repositoryInsightsCache.clearTransientState()
         }
         do {
-            try await database.reopen(userId: userId)
+            try database.activateUserDatabase(userId: userId, beforeActivation: persist)
+            profileExtrasService.reset()
+            if !TestEnvironment.isRunning {
+                do {
+                    try DiskNotificationCommentDraftCache.shared.selectAccount(
+                        userId, adoptLegacy: userId != nil && legacyCommentDraftOwner == userId
+                    )
+                } catch {
+                    AppLog.general.warning("Issue comment draft migration failed: \(error.localizedDescription, privacy: .public)")
+                }
+                legacyCommentDraftOwner = nil
+            }
+            publish()
         } catch {
             repoSkillStore.finishAccountChange()
             if previousUserId != userId {
@@ -2404,6 +2428,12 @@ final class AppDependencies {
     ///
     /// 全流程只动本机，不调用 GitHub / CloudKit / 自建后端删除远端数据。
     func resetLocalAppData(for target: AppDataResetTarget) async throws {
+        try await authSession.withLocalDataReset(userID: target.userID) {
+            try await performLocalDataReset(for: target)
+        }
+    }
+
+    private func performLocalDataReset(for target: AppDataResetTarget) async throws {
         mcpService.stop()
         defer { dailyRecommendationPreparation.resume() }
 
@@ -2421,13 +2451,12 @@ final class AppDependencies {
                 self.xProjectsStore.prepareForLocalReset()
             },
             releaseCurrentSession: { [authSession] in
-                await authSession.signOut()
+                try await authSession.releaseSessionForLocalDataReset()
             },
             clearGeneratedCaches: { [weak self] in
                 await self?.clearGeneratedLocalCachesForFactoryReset()
             }
         )
-
         mcpService.stop()
     }
 

@@ -68,6 +68,9 @@ final class UserProjectSyncService {
     private var scheduler: NSBackgroundActivityScheduler?
     private var backgroundUserID: Int64?
     private var inFlightTask: Task<SyncResult, Error>?
+    private var disconnectTask: Task<Void, Error>?
+    private var isChangingAccount = false
+    private var refreshGeneration: UInt64 = 0
 
     private(set) var state: UserProjectSyncServiceState = .idle
     private(set) var isBackgroundRefreshEnabled = false
@@ -93,13 +96,6 @@ final class UserProjectSyncService {
             let client = GitHubAPIClient(
                 tokenProvider: ProjectSyncTokenProvider(token: credential.accessToken)
             )
-            if credential.authorizationSource == .githubApp {
-                await client.setUnauthorizedHandler {
-                    Task { @MainActor in
-                        projectAccessSession?.markRevoked()
-                    }
-                }
-            }
             let coordinator = UserProjectSyncCoordinator(
                 api: client,
                 repository: repository
@@ -111,13 +107,13 @@ final class UserProjectSyncService {
                     force: force
                 )
             } catch NetworkError.unauthorized where credential.authorizationSource == .githubApp {
-                await MainActor.run {
-                    projectAccessSession?.markRevoked()
-                }
-                try? await repository.deleteRelations(
-                    userID: userID,
-                    authorizationSource: .githubApp
+                try Task.checkCancellation()
+                let revoked = await projectAccessSession?.markRevoked(
+                    userID: userID, rejectedToken: credential.accessToken
                 )
+                if revoked == true {
+                    try? await repository.deleteRelations(userID: userID, authorizationSource: .githubApp)
+                }
                 throw NetworkError.unauthorized
             }
         }
@@ -151,6 +147,7 @@ final class UserProjectSyncService {
         interval: TimeInterval = UserProjectSyncService.defaultInterval,
         tolerance: TimeInterval = UserProjectSyncService.defaultTolerance
     ) {
+        guard !isChangingAccount, projectAccessSession.activeUserID == userID else { return }
         if scheduler != nil, backgroundUserID == userID {
             return
         }
@@ -186,9 +183,26 @@ final class UserProjectSyncService {
         isBackgroundRefreshEnabled = false
         inFlightTask?.cancel()
         inFlightTask = nil
+        refreshGeneration &+= 1
         if case .syncing = state {
             state = .idle
         }
+    }
+
+    /// 等待旧账号的同步与撤销结束，撤销完成后仍需在原库提交本地关系清理。
+    func prepareForAccountChange() async {
+        isChangingAccount = true
+        let sync = inFlightTask
+        stopBackgroundRefresh()
+        _ = await sync?.result
+        _ = await disconnectTask?.result
+        await projectAccessSession.prepareForAccountChange()
+        state = .idle
+    }
+
+    func finishAccountChange(userID: Int64?) {
+        projectAccessSession.finishAccountChange(userID: userID)
+        isChangingAccount = false
     }
 
     /// 用户主动断开 GitHub App：远端撤销、项目关系清理和 Keychain 删除分阶段完成。
@@ -196,31 +210,42 @@ final class UserProjectSyncService {
     /// 远端成功后由 ProjectAccessSession 保存恢复点；数据库或 Keychain 失败时保留
     /// `disconnectionFailed`，用户重试只继续本地清理，不会重复依赖已失效的 token。
     func disconnectProjectAccess(userID: Int64) async throws {
-        try await projectAccessSession.prepareDisconnect(userID: userID)
-        do {
-            try await deleteRelations(userID, .githubApp)
-            try projectAccessSession.finishDisconnect(userID: userID)
-            state = .idle
-        } catch {
-            projectAccessSession.markDisconnectCleanupFailed()
-            throw error
+        guard !isChangingAccount, projectAccessSession.activeUserID == userID else { throw CancellationError() }
+        if let disconnectTask { return try await disconnectTask.value }
+        let task = Task {
+            try await projectAccessSession.prepareDisconnect(userID: userID)
+            do {
+                try await deleteRelations(userID, .githubApp)
+                try projectAccessSession.finishDisconnect(userID: userID)
+                state = .idle
+            } catch {
+                projectAccessSession.markDisconnectCleanupFailed()
+                throw error
+            }
         }
+        disconnectTask = task
+        defer { disconnectTask = nil }
+        try await task.value
     }
 
     /// 所有触发入口共享同一个 in-flight Task，避免启动刷新与手动刷新叠加生成两代数据。
     @discardableResult
     func refresh(userID: Int64, force: Bool = false) async throws -> UserProjectSyncSummary {
+        guard !isChangingAccount, projectAccessSession.activeUserID == userID else { throw CancellationError() }
         if let inFlightTask {
             return try await inFlightTask.value.summary
         }
 
+        let generation = refreshGeneration
         state = .syncing
         let task = Task { @MainActor in
             let initialCredential = try await resolveCredential()
+            try Task.checkCancellation()
             let prepared = try await prepareCredentialForSync(
                 userID: userID,
                 initialCredential: initialCredential
             )
+            try Task.checkCancellation()
             return SyncResult(
                 summary: try await performSync(userID, prepared.credential, force),
                 authorizationSource: prepared.credential.authorizationSource,
@@ -231,6 +256,7 @@ final class UserProjectSyncService {
 
         do {
             let result = try await task.value
+            guard refreshGeneration == generation else { throw CancellationError() }
             inFlightTask = nil
             if result.authorizationSource == .githubApp {
                 let summary = result.summary
@@ -249,6 +275,7 @@ final class UserProjectSyncService {
             state = .completed(at: now(), receivedCount: summary.receivedCount)
             return summary
         } catch {
+            guard refreshGeneration == generation else { throw CancellationError() }
             inFlightTask = nil
             state = .failed(Self.failureCode(error))
             throw error

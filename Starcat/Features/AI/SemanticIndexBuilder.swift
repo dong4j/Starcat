@@ -194,6 +194,7 @@ final class SemanticIndexBuilder {
     private let embeddingChunkSize = 32
 
     private var runningTask: Task<Void, Never>?
+    private var isChangingAccount = false
 
     /// 用户主动按了暂停。和 `runningTask?.isCancelled` 联用，让"暂停 → 恢复"能从断点继续，
     /// 而不是 Task cancel 后状态完全重置。
@@ -270,6 +271,18 @@ final class SemanticIndexBuilder {
         status = .idle
     }
 
+    func prepareForAccountChange() async {
+        isChangingAccount = true
+        let running = runningTask
+        cancel()
+        await running?.value
+        runningTask = nil
+    }
+
+    func finishAccountChange() {
+        isChangingAccount = false
+    }
+
     // MARK: - Private
 
     /// 启动一次后台任务。
@@ -298,6 +311,7 @@ final class SemanticIndexBuilder {
     /// `start()` 调用就能正确走 `if case .running = status { return }` 早退分支，永远
     /// 不会出现双 Task 抢 `processed`。
     private func run(force: Bool) {
+        guard !isChangingAccount else { return }
         status = .running
         runningTask = Task { @MainActor [weak self] in
             guard let self else { return }

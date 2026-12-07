@@ -559859,6 +559859,50 @@
         }
       }
     },
+    "settings.account.activationFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Dieses Konto konnte nicht geöffnet werden. Versuche es erneut." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Could not open this account. Try again." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "No se pudo abrir esta cuenta. Inténtalo de nuevo." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Impossible d’ouvrir ce compte. Réessayez." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Akun ini tidak dapat dibuka. Coba lagi." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Impossibile aprire questo account. Riprova." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "このアカウントを開けませんでした。再試行してください。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "이 계정을 열 수 없습니다. 다시 시도하세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Dit account kon niet worden geopend. Probeer het opnieuw." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Nie udało się otworzyć tego konta. Spróbuj ponownie." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Não foi possível abrir esta conta. Tente novamente." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Не удалось открыть этот аккаунт. Повторите попытку." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bu hesap açılamadı. Tekrar deneyin." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Не вдалося відкрити цей обліковий запис. Спробуйте ще раз." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Không thể mở tài khoản này. Hãy thử lại." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "无法打开此账号。请重试。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "無法開啟此帳號。請重試。" } }
+      }
+    },
+    "settings.account.differentAccount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub hat ein anderes Konto zurückgegeben. Melde dich mit dem gewählten Konto an." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "GitHub returned a different account. Sign in to the account you selected." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub devolvió otra cuenta. Inicia sesión en la cuenta seleccionada." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub a renvoyé un autre compte. Connectez-vous au compte sélectionné." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub mengembalikan akun lain. Masuk ke akun yang Anda pilih." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub ha restituito un altro account. Accedi all’account selezionato." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub から別のアカウントが返されました。選択したアカウントでサインインしてください。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub에서 다른 계정을 반환했습니다. 선택한 계정으로 로그인하세요." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub heeft een ander account teruggegeven. Meld je aan bij het gekozen account." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub zwrócił inne konto. Zaloguj się na wybrane konto." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "O GitHub retornou outra conta. Entre na conta selecionada." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub вернул другой аккаунт. Войдите в выбранный аккаунт." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub başka bir hesap döndürdü. Seçtiğiniz hesapta oturum açın." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub повернув інший обліковий запис. Увійдіть у вибраний обліковий запис." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub đã trả về một tài khoản khác. Hãy đăng nhập vào tài khoản đã chọn." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub 返回了另一个账号。请登录你选中的账号。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub 傳回了另一個帳號。請登入你選取的帳號。" } }
+      }
+    },
     "settings.activity.issueEvents.description" : {
       "extractionState" : "manual",
       "localizations" : {

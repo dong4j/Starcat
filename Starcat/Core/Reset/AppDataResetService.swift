@@ -74,7 +74,7 @@ final class AppDataResetService {
     func resetLocalData(
         for target: AppDataResetTarget,
         prepareAccountReset: @MainActor () async throws -> Void = {},
-        releaseCurrentSession: @MainActor () async -> Void,
+        releaseCurrentSession: @MainActor () async throws -> Void,
         clearGeneratedCaches: @MainActor () async -> Void = {}
     ) async throws {
         guard target.userID > 0,
@@ -83,7 +83,7 @@ final class AppDataResetService {
         }
 
         try await prepareAccountReset()
-        await releaseCurrentSession()
+        try await releaseCurrentSession()
         try await database.reopen(userId: nil)
         await clearGeneratedCaches()
         try await followGraphCache.remove(account: String(target.userID))

@@ -35,7 +35,10 @@ struct ContentView: View {
     /// 用户需要先浏览 trending，点击详情遇到 403 后才主动登录。
     private var showAuthViewBinding: Binding<Bool> {
         Binding(
-            get: { authSession.isAuthenticating || authSession.shouldShowLoginSheet },
+            get: {
+                !authSession.isPresentingAccountLogin
+                    && (authSession.isAuthenticating || authSession.shouldShowLoginSheet)
+            },
             set: { _ in }
         )
     }
@@ -99,6 +102,7 @@ struct ContentView: View {
             for: .windowToolbar
         )
         .animation(reduceMotion ? nil : .smooth, value: authSession.state)
+        .disabled(dependencies.isChangingWorkspaceAccount)
         // 2026-06-29：.onOpenURL 已移到 StarcatApp 顶层（更早注册 NSAppleEventManager，
         // 避免 view 还没 mount 时 URL event 丢失）。这里不再重复挂。
         .sheet(isPresented: showAuthViewBinding) {

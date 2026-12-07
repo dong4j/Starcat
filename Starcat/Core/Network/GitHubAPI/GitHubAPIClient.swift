@@ -34,12 +34,12 @@ protocol GitHubTokenProviding: Sendable {
     var requiresAuthentication: Bool { get }
     func currentToken() async -> String?
     /// 服务端在本地到期时间之前返回 401 时，尝试轮换 token 供原请求重试一次。
-    func refreshedTokenAfterUnauthorized() async -> String?
+    func refreshedTokenAfterUnauthorized(rejectedToken: String) async -> String?
 }
 
 extension GitHubTokenProviding {
     var requiresAuthentication: Bool { false }
-    func refreshedTokenAfterUnauthorized() async -> String? { nil }
+    func refreshedTokenAfterUnauthorized(rejectedToken: String) async -> String? { nil }
 }
 
 /// 默认实现：从 KeychainManager 同步读。
@@ -108,7 +108,7 @@ actor GitHubAPIClient {
     /// 任何请求被映射成 401（含 403 鉴权失败）时触发一次，由 `AppDependencies` 接线到
     /// `AuthSession.invalidateSession()`，实现"使用中 token 失效 → 自动回登录页"。
     /// actor 隔离，通过 `setUnauthorizedHandler` 在依赖装配阶段异步设置。
-    private var onUnauthorized: (@Sendable () -> Void)?
+    private var onUnauthorized: (@Sendable (String?) -> Void)?
 
     // MARK: - 初始化
 
@@ -146,14 +146,20 @@ actor GitHubAPIClient {
 
     /// 设置 401 回调（依赖装配阶段调用一次）。
     func setUnauthorizedHandler(_ handler: @escaping @Sendable () -> Void) {
+        self.onUnauthorized = { _ in handler() }
+    }
+
+    /// 迟到的 401 只能使发出请求时所用的凭据失效。
+    func setCredentialUnauthorizedHandler(_ handler: @escaping @Sendable (String?) -> Void) {
         self.onUnauthorized = handler
     }
 
     /// 统一的"抛 401"出口：先触发集中式回调，再返回 `.unauthorized`。
     ///
     /// 所有 `perform*` 方法里映射出 401 的分支都走这里，保证回调只有一个出口、不会漏触发也不会重复实现。
-    private func unauthorized() -> NetworkError {
-        onUnauthorized?()
+    private func unauthorized(for request: URLRequest) -> NetworkError {
+        let token = request.value(forHTTPHeaderField: "Authorization").map { String($0.dropFirst("Bearer ".count)) }
+        onUnauthorized?(token)
         return .unauthorized
     }
 
@@ -456,7 +462,8 @@ actor GitHubAPIClient {
         )
         guard let http = response as? HTTPURLResponse,
               http.statusCode == 401,
-              let refreshedToken = await tokenProvider.refreshedTokenAfterUnauthorized()?
+              let currentToken,
+              let refreshedToken = await tokenProvider.refreshedTokenAfterUnauthorized(rejectedToken: currentToken)?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
               !refreshedToken.isEmpty
         else {
@@ -567,7 +574,7 @@ actor GitHubAPIClient {
             throw NetworkError.notModified(etag: etag)
 
         case 401:
-            throw unauthorized()
+            throw unauthorized(for: req)
 
         case 429:
             let delay = http.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
@@ -591,7 +598,7 @@ actor GitHubAPIClient {
             if rateLimit.remaining != 0 {
                 throw NetworkError.clientError(statusCode: 403, message: errorMessage.isEmpty ? nil : errorMessage)
             }
-            throw unauthorized()
+            throw unauthorized(for: req)
 
         case 404 where requiresAuthentication && http.value(forHTTPHeaderField: "X-GitHub-SSO") != nil:
             throw NetworkError.clientError(statusCode: 403, message: extractErrorMessage(data))
@@ -658,7 +665,7 @@ actor GitHubAPIClient {
             )
 
         case 401:
-            throw unauthorized()
+            throw unauthorized(for: req)
 
         case 403:
             // 双重校验：只有当 rate limit 确实耗尽 AND 响应消息确实是 rate limit 相关，才按 rate limit 处理。
@@ -673,7 +680,7 @@ actor GitHubAPIClient {
             if rateLimit.remaining != 0 {
                 throw NetworkError.clientError(statusCode: 403, message: errorMessage.isEmpty ? nil : errorMessage)
             }
-            throw unauthorized()
+            throw unauthorized(for: req)
 
         case 404:
             throw NetworkError.notFound
@@ -715,7 +722,7 @@ actor GitHubAPIClient {
             return // 无 body，成功即返回
 
         case 401:
-            throw unauthorized()
+            throw unauthorized(for: req)
 
         case 403:
             // 双重校验：只有当 rate limit 确实耗尽 AND 响应消息确实是 rate limit 相关，才按 rate limit 处理。
@@ -730,7 +737,7 @@ actor GitHubAPIClient {
             if rateLimit.remaining != 0 {
                 throw NetworkError.clientError(statusCode: 403, message: errorMessage.isEmpty ? nil : errorMessage)
             }
-            throw unauthorized()
+            throw unauthorized(for: req)
 
         case 404:
             throw NetworkError.notFound

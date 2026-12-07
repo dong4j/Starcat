@@ -1990,6 +1990,7 @@ private struct GitHubNotificationCommentComposer: View {
     @State private var uploadingImageCount = 0
     /// 当前框绑定的帖。切帖时先按这个 id 落盘，再清 `@State`，避免把 A 的稿写到 B。
     @State private var boundDraftThreadId: String?
+    @State private var boundDraftAccountID: Int64?
     @State private var persistDraftTask: Task<Void, Never>?
     /// `adoptThread` 清草稿时会触发 `onChange(of: draft)`，不能把刚写入的旧帖缓存立刻删掉。
     @State private var isAdoptingThread = false
@@ -2245,6 +2246,7 @@ private struct GitHubNotificationCommentComposer: View {
         guard boundDraftThreadId != newId else { return }
         isAdoptingThread = true
         resetComposerForThreadChange()
+        boundDraftAccountID = authSession.state.user?.id
         restoreDraft(for: newId)
         boundDraftThreadId = newId
         isAdoptingThread = false
@@ -2262,7 +2264,7 @@ private struct GitHubNotificationCommentComposer: View {
         persistDraftTask?.cancel()
         guard !isAdoptingThread else { return }
         guard !id.isEmpty, !GitHubNotificationMapper.isDemoThread(id) else { return }
-        guard authSession.state.user != nil else { return }
+        guard let boundDraftAccountID, authSession.state.user?.id == boundDraftAccountID else { return }
         draftCache.upsert(threadId: id, draft: persistableDraftText())
     }
 
@@ -2277,7 +2279,7 @@ private struct GitHubNotificationCommentComposer: View {
     }
 
     private func restoreDraft(for id: String) {
-        guard !GitHubNotificationMapper.isDemoThread(id),
+        guard boundDraftAccountID != nil, !GitHubNotificationMapper.isDemoThread(id),
               let snapshot = draftCache.load(threadId: id),
               !snapshot.draft.isEmpty
         else { return }
@@ -2286,6 +2288,7 @@ private struct GitHubNotificationCommentComposer: View {
     }
 
     private func discardPersistedDraft(for id: String) {
+        guard let boundDraftAccountID, authSession.state.user?.id == boundDraftAccountID else { return }
         persistDraftTask?.cancel()
         draftCache.remove(threadId: id)
     }

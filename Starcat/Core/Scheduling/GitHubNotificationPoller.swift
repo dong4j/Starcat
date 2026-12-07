@@ -43,7 +43,7 @@ final class GitHubNotificationPoller {
         activity.qualityOfService = .utility
         activity.schedule { [weak self] completion in
             Task { @MainActor in
-                guard let self else {
+                guard let self, self.isRunning else {
                     completion(.finished)
                     return
                 }

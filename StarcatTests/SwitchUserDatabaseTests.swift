@@ -225,9 +225,11 @@ struct SwitchUserDatabaseTests {
         let user = Self.makeMockUser(id: 12345)
         var stateSeenWhileSwitching: AuthState?
 
-        session.onUserSessionChanged = { userID in
+        session.onUserSessionChanged = { userID, persist, publish in
             #expect(userID == user.id)
             stateSeenWhileSwitching = session.state
+            try persist()
+            publish()
         }
 
         await session.activateCachedSession(user)
@@ -242,11 +244,15 @@ struct SwitchUserDatabaseTests {
         let session = Self.makeAuthSession()
         let user = Self.makeMockUser(id: 12345)
         var captured: [Int64?] = []
-        session.onUserSessionChanged = { captured.append($0) }
+        session.onUserSessionChanged = { userID, persist, publish in
+            captured.append(userID)
+            try persist()
+            publish()
+        }
 
         // 模拟缓存激活后 DB 已在该账号上（AppDependencies 注入 currentUserId）
         session.activeDatabaseUserID = { user.id }
-        await session.syncDatabaseAfterVerification(for: user.id)
+        await session.activateCachedSession(user)
 
         #expect(captured.isEmpty)
         #expect(session.activeDatabaseUserID?() == user.id)
@@ -258,22 +264,26 @@ struct SwitchUserDatabaseTests {
         let session = Self.makeAuthSession()
         let user = Self.makeMockUser(id: 12345)
         var captured: [Int64?] = []
-        session.onUserSessionChanged = { captured.append($0) }
+        session.onUserSessionChanged = { userID, persist, publish in
+            captured.append(userID)
+            try persist()
+            publish()
+        }
 
         // 未注入（测试夹具/旧装配方）→ 保持原有无条件切换
-        await session.syncDatabaseAfterVerification(for: user.id)
+        await session.activateCachedSession(user)
         #expect(captured == [user.id])
 
         // 首次切库失败：currentUserId 仍停留在匿名(nil) → 照常重试完整回调
         session.activeDatabaseUserID = { nil }
         captured.removeAll()
-        await session.syncDatabaseAfterVerification(for: user.id)
+        await session.activateCachedSession(user)
         #expect(captured == [user.id])
 
         // 验证返回不同账号（换号边界）→ 必须切换
         session.activeDatabaseUserID = { 999 }
         captured.removeAll()
-        await session.syncDatabaseAfterVerification(for: user.id)
+        await session.activateCachedSession(user)
         #expect(captured == [user.id])
     }
 
@@ -285,8 +295,10 @@ struct SwitchUserDatabaseTests {
         session.state = .authenticated(user: Self.makeMockUser(id: 12345))
 
         var captured: [Int64?] = []
-        session.onUserSessionChanged = { userId in
+        session.onUserSessionChanged = { userId, persist, publish in
             captured.append(userId)
+            try persist()
+            publish()
         }
 
         await session.signOut()
@@ -301,8 +313,10 @@ struct SwitchUserDatabaseTests {
         session.state = .authenticated(user: Self.makeMockUser(id: 12345))
 
         var captured: [Int64?] = []
-        session.onUserSessionChanged = { userId in
+        session.onUserSessionChanged = { userId, persist, publish in
             captured.append(userId)
+            try persist()
+            publish()
         }
 
         await session.invalidateSession()
@@ -310,13 +324,137 @@ struct SwitchUserDatabaseTests {
         #expect(session.state == .unauthenticated)
     }
 
-    // 注：原 plan §7 列出的 `restoreSessionFiresWithUserId` / `restoreSession401FiresWithNil`
-    // 两个测试已删除——`AuthSession.restoreSessionIfAvailable()` 在测试 host 内
-    // （`TestEnvironment.isRunning == true`）直接 early return，走不到 keychain 读取
-    // 也就触发不到 onUserSessionChanged closure。这是项目级 Keychain 弹窗防护，
-    // 详见 docs/4-工程进度/踩坑与故障记录/2026-05-30-Keychain-临时绕过方案.md。
-    // restore 路径的 hook 通过 code review 验证：见 AuthSession.swift 内 4 处
-    // `await onUserSessionChanged?(...)` 调用点。
+    @Test("旧令牌迁移后可 A → B → A，A 的 Gist 补权和本地数据随账号保留")
+    @MainActor
+    func switchesSavedAccountsAndIgnoresPreviousUnauthorizedResponse() async throws {
+        let root = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let database = try DatabaseManager(userId: nil, basePathOverride: root)
+        let keychain = InMemoryKeychain()
+        try keychain.storeGithubToken("account-one")
+        let session = Self.makeAccountSession(database: database, keychain: keychain) { token in
+            Self.makeMockUser(id: token == "account-two" ? 2 : 1)
+        }
+        await session.restoreStoredSession()
+        #expect(try keychain.loadGitHubAccounts().activeID == 1)
+        let repo = Self.makeRepoRecord(id: 100, name: "first-account")
+        try await database.writer.write { connection in
+            var record = repo
+            try record.save(connection)
+        }
+        let firstOverview = try await database.writer.read { try AccountOverviewCounts.fetch(in: $0) }
+        #expect(firstOverview.starred == 1)
+        let original = try #require(session.currentGistCredential())
+        try session.replaceGistCredential(
+            "account-one-updated", expected: original, identity: GistIdentity(id: 1, scopes: ["gist"])
+        )
+
+        session.requestAccountLogin()
+        await session.signInWithPAT("account-two")
+        #expect(database.currentUserId == 2)
+        #expect(session.state.user?.id == 2)
+        #expect(try await database.writer.read { try Repo.fetchCount($0) } == 0)
+        #expect(try await database.writer.read { try AccountOverviewCounts.fetch(in: $0) } == AccountOverviewCounts(
+            starred: 0, knowledgeRepositories: 0, notedRepositories: 0, customTags: 0
+        ))
+        await session.invalidateSession(requestToken: "account-one-updated")
+        #expect(session.state.user?.id == 2)
+        #expect(try keychain.loadGithubToken() == "account-two")
+
+        await session.switchAccount(to: 1)
+        #expect(database.currentUserId == 1)
+        #expect(session.savedAccounts.map(\.id) == [1, 2])
+        #expect(try keychain.loadGithubToken() == "account-one-updated")
+        #expect(try await database.writer.read { try Repo.fetchCount($0) } == 1)
+        #expect(try await database.writer.read { try AccountOverviewCounts.fetch(in: $0) } == firstOverview)
+    }
+
+    @Test("切库或加密持久化失败时，原账号和旧库仍然可用")
+    @MainActor
+    func failedAccountActivationPreservesPreviousSession() async throws {
+        let root = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let database = try DatabaseManager(userId: nil, basePathOverride: root)
+        let keychain = InMemoryKeychain()
+        let session = Self.makeAccountSession(database: database, keychain: keychain) { token in
+            Self.makeMockUser(id: token == "account-two" ? 2 : 1)
+        }
+        await session.signInWithPAT("account-one")
+
+        let secondFile = try DatabaseManager.databaseFileURL(userId: 2, basePathOverride: root)
+        try FileManager.default.createDirectory(at: secondFile, withIntermediateDirectories: true)
+        session.requestAccountLogin()
+        await session.signInWithPAT("account-two")
+        #expect(session.lastError != nil)
+        #expect(database.currentUserId == 1)
+        #expect(session.state.user?.id == 1)
+        #expect(try keychain.loadGithubToken() == "account-one")
+
+        try FileManager.default.removeItem(at: secondFile)
+        keychain.rejectsGitHubAccountWrites = true
+        await session.signInWithPAT("account-two")
+        #expect(session.lastError != nil)
+        #expect(database.currentUserId == 1)
+        #expect(session.state.user?.id == 1)
+        #expect(try keychain.loadGithubToken() == "account-one")
+        #expect(session.savedAccounts.map(\.id) == [1])
+    }
+
+    @Test("候选令牌过期仅标记目标账号，续期只能绑定预期 GitHub 身份")
+    @MainActor
+    func expiredCredentialDoesNotChangeActiveAccount() async throws {
+        let database = try InMemoryDatabaseManager()
+        let keychain = InMemoryKeychain()
+        var vault = GitHubAccountVault()
+        vault.activate(Self.makeMockUser(id: 2), token: "expired")
+        vault.activate(Self.makeMockUser(id: 1), token: "account-one")
+        try keychain.saveGitHubAccounts(vault)
+        let session = Self.makeAccountSession(database: database, keychain: keychain) { token in
+            if token == "expired" { throw NetworkError.unauthorized }
+            return Self.makeMockUser(id: token == "second-renewed" ? 2 : 1)
+        }
+        await session.restoreStoredSession()
+        await session.switchAccount(to: 2)
+        let expiredAccount = try #require(session.savedAccounts.first { $0.id == 2 })
+        #expect(session.needsReauthorization(expiredAccount))
+        #expect(session.state.user?.id == 1)
+
+        session.requestAccountLogin(expectedID: 2)
+        await session.signInWithPAT("wrong-account")
+        #expect(session.lastError as? AccountSessionError == .differentAccount)
+        #expect(try keychain.loadGithubToken() == "account-one")
+        await session.signInWithPAT("second-renewed")
+        #expect(session.state.user?.id == 2)
+        #expect(!session.needsReauthorization(expiredAccount))
+    }
+
+    @Test("取消候选登录后丢弃迟到的身份校验结果")
+    @MainActor
+    func cancelledCandidateLeavesCurrentSessionUntouched() async throws {
+        let database = try InMemoryDatabaseManager()
+        let keychain = InMemoryKeychain()
+        let started = AsyncStream<Void>.makeStream()
+        let verification = AsyncStream<GitHubUserDTO>.makeStream()
+        let session = Self.makeAccountSession(database: database, keychain: keychain) { token in
+            if token == "account-one" { return Self.makeMockUser(id: 1) }
+            started.continuation.yield()
+            var iterator = verification.stream.makeAsyncIterator()
+            guard let candidate = await iterator.next() else { throw CancellationError() }
+            return candidate
+        }
+        await session.signInWithPAT("account-one")
+        session.requestAccountLogin()
+        let login = Task { await session.signInWithPAT("account-two") }
+        var iterator = started.stream.makeAsyncIterator()
+        await iterator.next()
+        session.cancelSignIn()
+        verification.continuation.yield(Self.makeMockUser(id: 2))
+        verification.continuation.finish()
+        await login.value
+        #expect(database.currentUserId == 1)
+        #expect(session.state.user?.id == 1)
+        #expect(try keychain.loadGithubToken() == "account-one")
+    }
 
     // MARK: - Helpers
 
@@ -327,6 +465,27 @@ struct SwitchUserDatabaseTests {
             apiClient: MockGitHubAPIClient(),
             keychain: InMemoryKeychain()
         )
+    }
+
+    @MainActor
+    private static func makeAccountSession(
+        database: any DatabaseManaging,
+        keychain: InMemoryKeychain,
+        verify: @escaping @MainActor (String) async throws -> GitHubUserDTO
+    ) -> AuthSession {
+        let session = AuthSession(
+            oauthService: MockGithubOAuthService(simulatedDelay: 0),
+            apiClient: MockGitHubAPIClient(),
+            keychain: keychain,
+            distributionGate: DistributionGate(channel: .direct),
+            verifyCredential: verify
+        )
+        session.activeDatabaseUserID = { database.currentUserId }
+        session.onUserSessionChanged = { userID, persist, publish in
+            try database.activateUserDatabase(userId: userID, beforeActivation: persist)
+            publish()
+        }
+        return session
     }
 
     private static func makeMockUser(id: Int64) -> GitHubUserDTO {

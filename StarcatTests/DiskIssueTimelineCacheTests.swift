@@ -57,6 +57,17 @@ struct DiskIssueTimelineCacheTests {
         #expect(cache.totalBytes > 0)
     }
 
+    @Test("事件流缓存按账号隔离，不读取没有账号标识的旧文件")
+    func accountCacheDoesNotReuseUnscopedOrOtherAccounts() throws {
+        let (cache, root) = makeIsolatedCache()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let snapshot = makeSnapshot()
+        try cache.save(snapshot: snapshot)
+        try cache.save(snapshot: snapshot, accountID: 1)
+        #expect(cache.load(owner: "octo", repo: "hello", number: 3, accountID: 2) == nil)
+        #expect(cache.load(owner: "octo", repo: "hello", number: 3, accountID: 1) == snapshot)
+    }
+
     @Test("损坏 JSON 会删文件并 miss")
     func corruptFileIsRemoved() throws {
         let (cache, root) = makeIsolatedCache()

@@ -33,6 +33,8 @@ final class InitialRepoWarmupCoordinator {
 
     private var activeTask: Task<Void, Never>?
     private var scheduledTask: Task<Void, Never>?
+    private var isChangingAccount = false
+    private var readmeRun: Task<Void, Never>?
 
     private(set) var job: InitialWarmupJobRecord?
     private(set) var isRunning = false
@@ -68,6 +70,7 @@ final class InitialRepoWarmupCoordinator {
 
     /// stars 全量同步完成后的入口。调用方负责保证已登录与测试 host 门控。
     func startAfterStarsSyncIfNeeded(userID: Int64, isEnabled: Bool) async {
+        guard !isChangingAccount else { return }
         guard isEnabled else {
             await disable(userID: userID)
             return
@@ -110,10 +113,16 @@ final class InitialRepoWarmupCoordinator {
 
     /// 设置页“立即补齐 README”入口：只跑 README，不触发 Repo Health。
     func runReadmeNow(userID: Int64) async {
-        guard !isRunning else { return }
+        guard !isChangingAccount, !isRunning else { return }
         isRunning = true
-        defer { isRunning = false }
+        let task = Task { await performReadmeWarmup(userID: userID) }
+        readmeRun = task
+        await task.value
+        readmeRun = nil
+        isRunning = false
+    }
 
+    private func performReadmeWarmup(userID: Int64) async {
         while !Task.isCancelled {
             let processed = await readmePrefetchService.runBatch(respectRetryCooldown: true)
             await refreshReadmeCoverageIfJobExists(userID: userID)
@@ -149,8 +158,25 @@ final class InitialRepoWarmupCoordinator {
         isRunning = false
     }
 
+    /// 等当前批次退出，避免旧账号作业覆盖新库的预热进度。
+    func prepareForAccountChange() async {
+        isChangingAccount = true
+        let scheduled = scheduledTask
+        let running = activeTask
+        cancel()
+        readmeRun?.cancel()
+        await scheduled?.value
+        await running?.value
+        await readmeRun?.value
+    }
+
+    func finishAccountChange() {
+        job = nil
+        isChangingAccount = false
+    }
+
     private func scheduleOrRun(userID: Int64) {
-        guard !isRunning else { return }
+        guard !isChangingAccount, !isRunning else { return }
         scheduledTask?.cancel()
         scheduledTask = nil
 

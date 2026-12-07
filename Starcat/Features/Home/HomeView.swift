@@ -879,8 +879,8 @@ struct HomeView: View {
         // - 登出 / 失效 → `cancel()` 重置 builder 状态，避免给下一个用户带进度残值。
         // - 测试 host 跳过（避免 `xcodebuild test` 触发后台任务 hang testmanagerd）。
         // - `start()` 内部对 `.running` 状态幂等，多次触发不会重启已在跑的任务。
-        .onChange(of: authSession.state) { _, newState in
-            handleBackgroundPollersAuthChange(newState)
+        .onChange(of: dependencies.isChangingWorkspaceAccount) { _, isChanging in
+            if !isChanging { handleSettledAccountChange() }
         }
         // README 预拉是独立于 AI 向量索引的后台任务：默认开启，但用户可以在设置页关闭。
         // 开关只影响后台调度；详情页手动打开 repo 时仍走正常 SWR 加载链路。
@@ -891,7 +891,8 @@ struct HomeView: View {
         // 已登录态下勾选 Toggle → 立刻启动 Builder；取消勾选 → 立刻暂停。
         // 未登录态不动（避免误烧未来登录 user 的配额预期）。
         .onChange(of: settings.aiIndexAutoPrefetchEnabled) { _, newValue in
-            guard !TestEnvironment.isRunning, authSession.state.isAuthenticated else { return }
+            guard !TestEnvironment.isRunning, authSession.state.isAuthenticated,
+                  !dependencies.isChangingWorkspaceAccount else { return }
             if newValue {
                 dependencies.semanticIndexBuilder.start()
             } else {
@@ -1055,21 +1056,12 @@ struct HomeView: View {
 
     private var navigationWithRoutingLifecycle: AnyView {
         AnyView(navigationWithReadmeLifecycle
-        // 监听完整登录态变化：任何登录都立刻切 Manage、登出时回 Trending。
-        //
-        // 为什么监听整个 state 而非 isAuthenticated（Bool）：
-        // - 同时覆盖"启动期从 Keychain 异步恢复登录"与"用户手动 Device Flow 登录"两条路径,
-        //   两者都把页面切到 Manage 并恢复上次分类（不存在则回落 allStars）。
-        // - 用 oldUserID / newUserID 对比 user.id（而非 isAuthenticated Bool）来判定
-        //   "真正的账号变化"。原因（D-30 follow-up, 2026-06-13）：
-        //     ① 多账号下「退出 A → 登录 B」是核心场景，必须感知 user.id 从 A → B 的变化,
-        //        而 isAuthenticated 在 A→B 之间会经历 false 中间态，用 Bool 无法表达;
-        //     ② 同时天然滤掉 .unauthenticated → .awaitingUserCode 等中间态（user.id 都是 nil）。
-        .onChange(of: authSession.state) { oldState, newState in
-            if newState.isAuthenticated {
+        // 数值身份可以直接从 A 变成 B。登录流程的中间态与头像刷新不触发路由。
+        .onChange(of: authSession.state.user?.id) { _, newID in
+            if newID != nil {
                 gettingStartedStore.markCompleted(.signIn)
             }
-            handleAuthRoutingChange(oldState: oldState, newState: newState)
+            handleSettledAccountChange()
         }
         .onAppear {
             syncGettingStartedProgressFromCurrentState()
@@ -1954,8 +1946,12 @@ struct HomeView: View {
         }
     }
 
-    private func handleAuthRoutingChange(oldState: AuthState, newState: AuthState) {
-        let oldUserID = oldState.user?.id
+    /// 登录身份与数据库同时发布，首页等星标快照和切号屏障就绪后再装载账号内容。
+    private func handleSettledAccountChange() {
+        guard !dependencies.isChangingWorkspaceAccount else { return }
+        let newState = authSession.state
+        handleBackgroundPollersAuthChange(newState)
+        let oldUserID = lastActivatedUserID
         let newUserID = newState.user?.id
 
         // user id 没变（如 unauthenticated ↔ awaitingUserCode 中间态、authenticated(A) 内部刷新）
@@ -1964,6 +1960,7 @@ struct HomeView: View {
         showsTagGraph = false
         showsFollowGraph = false
         showsStarHistory = false
+        selectedActivityItem = nil
         followGraphModel.clearAccount()
 
         if let newUser = newState.user {
@@ -2358,7 +2355,7 @@ struct HomeView: View {
         // `start()` 对 `.running` 幂等，与 onChange 路径不会双启。
         // 首次 README / Health 预热不在这里直接安排：新用户首次登录后 stars 仍可能在分页同步，
         // 必须等 SyncManager 完整完成后交给 InitialRepoWarmupCoordinator 恢复/启动。
-        if authSession.state.isAuthenticated {
+        if authSession.state.isAuthenticated, !dependencies.isChangingWorkspaceAccount {
             dependencies.releasePoller.start()
             dependencies.openSSFScorePoller.start()
             dependencies.repoHealthPoller.start()
@@ -2369,6 +2366,7 @@ struct HomeView: View {
         startInitialWarmupIfNeeded()
 
         if !TestEnvironment.isRunning,
+           !dependencies.isChangingWorkspaceAccount,
            authSession.state.isAuthenticated,
            settings.aiIndexAutoPrefetchEnabled {
             dependencies.semanticIndexBuilder.start()
@@ -2387,7 +2385,7 @@ struct HomeView: View {
         // 注意：启动期 Keychain 恢复登录是异步的（见 AuthSession.restoreSessionIfAvailable），
         // 多数情况下这里跑到时 state 还是 .unauthenticated（恢复未完成）→ 先进 Trending，
         // 待恢复完成由下方 onChange(of: authSession.state) 纠正到 Manage。
-        if case .authenticated(let user) = authSession.state {
+        if !dependencies.isChangingWorkspaceAccount, case .authenticated(let user) = authSession.state {
             handleAuthenticatedEntry(oldUserID: nil, user: user)
         } else {
             selectedSidebarPage = .trending
@@ -2420,6 +2418,7 @@ struct HomeView: View {
     /// `startInitialWarmupIfNeeded()` 在 stars 同步完成后触发。
     private func startReadmePrefetchIfNeeded() {
         guard !TestEnvironment.isRunning,
+              !dependencies.isChangingWorkspaceAccount,
               authSession.state.isAuthenticated,
               settings.readmePrefetchEnabled else { return }
         dependencies.readmePrefetchPoller.start()
@@ -2435,6 +2434,7 @@ struct HomeView: View {
     /// 等登录态恢复后再由 `startReadmePrefetchIfNeeded()` 统一判断。
     private func applyReadmePrefetchSetting(_ enabled: Bool) {
         guard !TestEnvironment.isRunning,
+              !dependencies.isChangingWorkspaceAccount,
               authSession.state.isAuthenticated else { return }
 
         if enabled {
@@ -2457,11 +2457,14 @@ struct HomeView: View {
     /// 因此首次作业统一挂在 `.completed` 之后，并由 coordinator 持久化恢复点。
     private func startInitialWarmupIfNeeded() {
         guard !TestEnvironment.isRunning,
+              !dependencies.isChangingWorkspaceAccount,
               let userID = authSession.state.user?.id,
               settings.readmePrefetchEnabled,
               case .completed = syncManager.state else { return }
 
         Task { @MainActor in
+            guard !dependencies.isChangingWorkspaceAccount,
+                  authSession.state.user?.id == userID else { return }
             await dependencies.initialWarmupCoordinator.startAfterStarsSyncIfNeeded(
                 userID: userID,
                 isEnabled: settings.readmePrefetchEnabled
@@ -3066,6 +3069,7 @@ struct HomeView: View {
             // 先显示本地数据并启动 Stars；分组网络快照不能挡住首页和主同步的启动。
             await viewModel.refreshSidebar()
             guard authSession.state.user?.id == user.id,
+                  !dependencies.isChangingWorkspaceAccount,
                   dependencies.database.currentUserId == user.id else { return }
 
             if !isManageSelectionValid(viewModel.selection) {
@@ -3079,6 +3083,7 @@ struct HomeView: View {
 
             // 本地读取期间用户仍可能切号；旧入口不得给新账号启动 Stars 或分组网络任务。
             guard authSession.state.user?.id == user.id,
+                  !dependencies.isChangingWorkspaceAccount,
                   dependencies.database.currentUserId == user.id else { return }
             if isAccountSwitch {
                 syncManager.performFullSync(userID: user.id)
@@ -3093,6 +3098,8 @@ struct HomeView: View {
         if !TestEnvironment.isRunning {
             Task { @MainActor in
                 _ = try? await dependencies.userProjectSyncService.refresh(userID: user.id)
+                guard !dependencies.isChangingWorkspaceAccount,
+                      authSession.state.user?.id == user.id else { return }
                 viewModel.invalidateDatabaseSnapshotsForMyProjectsChange()
                 await viewModel.refreshSidebar()
                 if viewModel.selection == .myProjects {

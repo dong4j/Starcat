@@ -48,8 +48,10 @@ struct AuthSessionPATSignInTests {
         api.getCurrentUserHandler = { expectedUser }
 
         var captured: [Int64?] = []
-        sessionWithKC.onUserSessionChanged = { userId in
+        sessionWithKC.onUserSessionChanged = { userId, persist, publish in
             captured.append(userId)
+            try persist()
+            publish()
         }
 
         #expect(sessionWithKC.hasAlternativeSignInMethods)
@@ -111,8 +113,10 @@ struct AuthSessionPATSignInTests {
         )
 
         var captured: [Int64?] = []
-        session.onUserSessionChanged = { userId in
+        session.onUserSessionChanged = { userId, persist, publish in
             captured.append(userId)
+            try persist()
+            publish()
         }
 
         await session.signInWithPAT("ghp_invalid_token")

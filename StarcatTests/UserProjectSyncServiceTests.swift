@@ -18,7 +18,8 @@ struct UserProjectSyncServiceTests {
         let accessSession = ProjectAccessSession(
             oauthService: ProjectAccessOAuthServiceStub(),
             keychain: keychain,
-            isConfigured: false
+            isConfigured: false,
+            initialUserID: 7
         )
         let counter = SyncInvocationCounter()
         let completedAt = Date(timeIntervalSince1970: 1_000)
@@ -49,7 +50,8 @@ struct UserProjectSyncServiceTests {
         let accessSession = ProjectAccessSession(
             oauthService: ProjectAccessOAuthServiceStub(),
             keychain: InMemoryKeychain(),
-            isConfigured: false
+            isConfigured: false,
+            initialUserID: 8
         )
         let service = UserProjectSyncService(
             projectAccessSession: accessSession,
@@ -81,13 +83,15 @@ struct UserProjectSyncServiceTests {
                     )
                 ),
                 encoding: .utf8
-            )!
+            )!,
+            userID: 10
         )
         let accessSession = ProjectAccessSession(
             oauthService: ProjectAccessOAuthServiceStub(),
             keychain: keychain,
             isConfigured: true,
-            installationCheck: { _, _ in .allRepositories }
+            installationCheck: { _, _ in .allRepositories },
+            initialUserID: 10
         )
         let service = UserProjectSyncService(
             projectAccessSession: accessSession,
@@ -125,13 +129,15 @@ struct UserProjectSyncServiceTests {
                     )
                 ),
                 encoding: .utf8
-            )!
+            )!,
+            userID: 11
         )
         let accessSession = ProjectAccessSession(
             oauthService: ProjectAccessOAuthServiceStub(),
             keychain: keychain,
             isConfigured: true,
-            installationCheck: { _, _ in .allRepositories }
+            installationCheck: { _, _ in .allRepositories },
+            initialUserID: 11
         )
         let service = UserProjectSyncService(
             projectAccessSession: accessSession,
@@ -170,14 +176,16 @@ struct UserProjectSyncServiceTests {
                     )
                 ),
                 encoding: .utf8
-            )!
+            )!,
+            userID: 12
         )
         let accessSession = ProjectAccessSession(
             oauthService: ProjectAccessOAuthServiceStub(),
             keychain: keychain,
             isConfigured: true,
             appSlug: "starcat-for-github",
-            installationCheck: { _, _ in .notInstalled }
+            installationCheck: { _, _ in .notInstalled },
+            initialUserID: 12
         )
         let router = ProjectCredentialRouter(
             projectAccessSession: accessSession,
@@ -204,7 +212,7 @@ struct UserProjectSyncServiceTests {
                 authorizationSource: .oauth
             )
         ])
-        #expect(try keychain.loadProjectAccessCredential() != nil)
+        #expect(try keychain.loadProjectAccessCredential(userID: 12) != nil)
     }
 
     @Test("指定仓库安装范围在完整同步后仍保持部分授权")
@@ -221,14 +229,16 @@ struct UserProjectSyncServiceTests {
                     )
                 ),
                 encoding: .utf8
-            )!
+            )!,
+            userID: 13
         )
         let accessSession = ProjectAccessSession(
             oauthService: ProjectAccessOAuthServiceStub(),
             keychain: keychain,
             isConfigured: true,
             appSlug: "starcat-for-github",
-            installationCheck: { _, _ in .selectedRepositories }
+            installationCheck: { _, _ in .selectedRepositories },
+            initialUserID: 13
         )
         let router = ProjectCredentialRouter(
             projectAccessSession: accessSession,
@@ -254,7 +264,8 @@ struct UserProjectSyncServiceTests {
         let accessSession = ProjectAccessSession(
             oauthService: ProjectAccessOAuthServiceStub(),
             keychain: InMemoryKeychain(),
-            isConfigured: false
+            isConfigured: false,
+            initialUserID: 9
         )
         let service = UserProjectSyncService(
             projectAccessSession: accessSession,
@@ -286,7 +297,7 @@ struct UserProjectSyncServiceTests {
             refreshExpiresAt: nil
         )
         let data = try JSONEncoder().encode(credential)
-        try keychain.storeProjectAccessCredential(String(decoding: data, as: UTF8.self))
+        try keychain.storeProjectAccessCredential(String(decoding: data, as: UTF8.self), userID: 42)
 
         let oauth = DisconnectOAuthRecorder()
         let progress = MockDisconnectProgress()
@@ -294,7 +305,8 @@ struct UserProjectSyncServiceTests {
             oauthService: oauth,
             keychain: keychain,
             disconnectProgress: progress,
-            isConfigured: true
+            isConfigured: true,
+            initialUserID: 42
         )
         let relations = DisconnectRelationsRecorder()
         let service = UserProjectSyncService(
@@ -317,14 +329,14 @@ struct UserProjectSyncServiceTests {
             try await service.disconnectProjectAccess(userID: 42)
         }
         #expect(await oauth.revokeCallCount == 1)
-        #expect(try keychain.loadProjectAccessCredential() != nil)
+        #expect(try keychain.loadProjectAccessCredential(userID: 42) != nil)
         #expect(accessSession.state == .disconnectionFailed(.storage))
 
         relations.shouldFail = false
         try await service.disconnectProjectAccess(userID: 42)
 
         #expect(await oauth.revokeCallCount == 1)
-        #expect(try keychain.loadProjectAccessCredential() == nil)
+        #expect(try keychain.loadProjectAccessCredential(userID: 42) == nil)
         #expect(accessSession.state == .disconnected)
         #expect(relations.calls == 2)
     }

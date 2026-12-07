@@ -85,6 +85,8 @@ final class AutoTidyScheduler {
 
     /// 调度器是否已 `start()` 过。重复调用 start 安全（幂等）。
     private var didStart: Bool = false
+    private var accountRevision: UInt64 = 0
+    private var isChangingAccount = false
 
     // MARK: - 初始化
 
@@ -295,6 +297,7 @@ final class AutoTidyScheduler {
         reason: String,
         actions requestedActions: AutoTidyRequestedActions
     ) {
+        guard !isChangingAccount else { return }
         var actions = enabledActions(from: requestedActions)
         guard !actions.isEmpty else {
             AppLog.ai.debug("[autoTidy] runOnce(\(reason, privacy: .public)) skipped: no action enabled")
@@ -321,10 +324,23 @@ final class AutoTidyScheduler {
         }
         recordTriggerTime(for: actions)
 
+        let revision = accountRevision
         Task { [weak self] in
             guard let self else { return }
-            await self.executeRound(reason: reason, actions: actions)
+            await self.executeRound(reason: reason, actions: actions, revision: revision)
         }
+    }
+
+    func prepareForAccountChange() {
+        isChangingAccount = true
+        accountRevision &+= 1
+    }
+
+    func finishAccountChange() {
+        isChangingAccount = false
+        lastObservedSyncState = nil
+        lastStandardTriggerAt = nil
+        lastGroupingTriggerAt = nil
     }
 
     /// 真正执行一轮：拉未分类 → 截取 → 派给 batchService。
@@ -333,7 +349,8 @@ final class AutoTidyScheduler {
     /// 与 HOM-52 手动模式启动的中间态（用户在自动整理刚拉完未分类但还没 start
     /// 时点击手动 banner，可能造成同 repo 出现在两个批次）。
     @MainActor
-    private func executeRound(reason: String, actions: AutoTidyRequestedActions) async {
+    private func executeRound(reason: String, actions: AutoTidyRequestedActions, revision: UInt64) async {
+        guard revision == accountRevision, !isChangingAccount else { return }
         let snapshot = settings.autoTidySettings  // 快照防 setter 在 sleep 期间改值
         let groupingSnapshot = settings.githubStarListAutoGroupingSettings
         let needsStandardActions = actions.contains(.standard)
@@ -362,6 +379,7 @@ final class AutoTidyScheduler {
             AppLog.ai.error("[autoTidy] load candidate repos failed: \(error.localizedDescription, privacy: .public)")
             return
         }
+        guard revision == accountRevision, !isChangingAccount else { return }
 
         // 两类动作拥有各自范围和执行服务：标签/摘要只处理未打标签仓库；Lists 只处理
         // 未分组仓库。v34 自动忽略和本规则已尝试项由 grouping session 在截取批量前排除。
@@ -406,6 +424,7 @@ final class AutoTidyScheduler {
                     attemptedRepositoryIDs: activeAttemptedIDs,
                     previousConfigurationFingerprint: groupingSnapshot.attemptConfigurationFingerprint
                 )
+                guard revision == accountRevision, !isChangingAccount else { return }
                 switch result {
                 case .unavailable:
                     break

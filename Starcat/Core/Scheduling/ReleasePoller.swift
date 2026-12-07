@@ -57,6 +57,8 @@ final class ReleasePoller {
 
     /// 上次巡检报告（含通知列表，UI 可订阅）。
     private(set) var lastReport: ReleaseMonitorReport?
+    private var activeScan: Task<ReleaseMonitorReport, Never>?
+    private var isChangingAccount = false
 
     init(monitor: ReleaseMonitor, notificationService: ReleaseNotificationService) {
         self.monitor = monitor
@@ -70,7 +72,7 @@ final class ReleasePoller {
         interval: TimeInterval = ReleasePoller.defaultInterval,
         tolerance: TimeInterval = ReleasePoller.defaultTolerance
     ) {
-        guard scheduler == nil else { return }
+        guard scheduler == nil, !isChangingAccount else { return }
 
         let activity = NSBackgroundActivityScheduler(identifier: "\(AppConstants.bundleIdentifier).releasePoller")
         activity.repeats = true
@@ -81,11 +83,11 @@ final class ReleasePoller {
         // closure 在系统选定的后台线程上跑；hop 回 main actor 后再用 monitor / state。
         activity.schedule { [weak self] completion in
             Task { @MainActor in
-                guard let self else {
+                guard let self, self.isRunning else {
                     completion(.finished)
                     return
                 }
-                await self.performScan()
+                _ = await self.runNow()
                 completion(.finished)
             }
         }
@@ -105,20 +107,39 @@ final class ReleasePoller {
 
     // MARK: - 立即触发
 
+    func prepareForAccountChange() async {
+        isChangingAccount = true
+        stop()
+        activeScan?.cancel()
+        _ = await activeScan?.value
+    }
+
+    func finishAccountChange() {
+        lastRunAt = nil
+        lastReport = nil
+        isChangingAccount = false
+    }
+
     /// 手动触发一次巡检（UI / 单测调用）。
     /// 与调度器触发走同一路径。
     @discardableResult
     func runNow() async -> ReleaseMonitorReport {
-        await performScan()
-        // performScan 内部已经赋值 lastReport
-        return lastReport ?? ReleaseMonitorReport(newReleasesByRepo: [:], notifications: [], perRepoErrors: [:])
+        guard !isChangingAccount else {
+            return ReleaseMonitorReport(newReleasesByRepo: [:], notifications: [], perRepoErrors: [:])
+        }
+        if let activeScan { return await activeScan.value }
+        let task = Task { await performScan() }
+        activeScan = task
+        defer { activeScan = nil }
+        return await task.value
     }
 
     // MARK: - 私有
 
     /// 实际跑一次巡检 + 通知派发；维护 lastRunAt / lastReport 状态。
-    private func performScan() async {
+    private func performScan() async -> ReleaseMonitorReport {
         let report = await monitor.runOnce()
+        guard !Task.isCancelled else { return report }
         lastRunAt = Date()
         lastReport = report
 
@@ -126,5 +147,6 @@ final class ReleasePoller {
         if !report.notifications.isEmpty {
             await notificationService.dispatch(report.notifications)
         }
+        return report
     }
 }

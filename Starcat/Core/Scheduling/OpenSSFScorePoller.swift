@@ -20,6 +20,7 @@ final class OpenSSFScorePoller {
     private let service: OpenSSFScoreService
     private var scheduler: NSBackgroundActivityScheduler?
     private var activeRefreshTask: Task<Int, Never>?
+    private var isChangingAccount = false
     private var refreshGeneration = 0
 
     private(set) var isRunning = false
@@ -37,7 +38,7 @@ final class OpenSSFScorePoller {
         interval: TimeInterval = OpenSSFScorePoller.defaultInterval,
         tolerance: TimeInterval = OpenSSFScorePoller.defaultTolerance
     ) {
-        guard scheduler == nil else { return }
+        guard scheduler == nil, !isChangingAccount else { return }
 
         let activity = NSBackgroundActivityScheduler(identifier: "\(AppConstants.bundleIdentifier).openSSFScorePoller")
         activity.repeats = true
@@ -46,7 +47,7 @@ final class OpenSSFScorePoller {
         activity.qualityOfService = .utility
         activity.schedule { [weak self] completion in
             Task { @MainActor in
-                guard let self else {
+                guard let self, self.isRunning else {
                     completion(.finished)
                     return
                 }
@@ -72,6 +73,18 @@ final class OpenSSFScorePoller {
         await startRefreshTask()
     }
 
+    func prepareForAccountChange() async {
+        isChangingAccount = true
+        let running = activeRefreshTask
+        stop()
+        cancelCurrentRefresh()
+        _ = await running?.value
+    }
+
+    func finishAccountChange() {
+        isChangingAccount = false
+    }
+
     /// 只终止当前这一轮刷新，不影响 NSBackgroundActivityScheduler 后续周期调度。
     func cancelCurrentRefresh() {
         activeRefreshTask?.cancel()
@@ -84,7 +97,7 @@ final class OpenSSFScorePoller {
 
     @discardableResult
     private func startRefreshTask() async -> Int {
-        guard activeRefreshTask == nil, !isRefreshing else {
+        guard !isChangingAccount, activeRefreshTask == nil, !isRefreshing else {
             AppLog.general.info("OpenSSFScorePoller skipped because previous refresh is still running")
             return 0
         }

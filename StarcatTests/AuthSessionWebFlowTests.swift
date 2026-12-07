@@ -119,7 +119,11 @@ struct AuthSessionWebFlowTests {
         try await Self.waitForState(session) { $0.isAwaitingWebCallback }
 
         var captured: [Int64?] = []
-        session.onUserSessionChanged = { userId in captured.append(userId) }
+        session.onUserSessionChanged = { userId, persist, publish in
+            captured.append(userId)
+            try persist()
+            publish()
+        }
 
         // 构造 callback URL（用 runtime 生成的 state，不再硬编码）
         let actualState = Self.extractStateFromSession(session)

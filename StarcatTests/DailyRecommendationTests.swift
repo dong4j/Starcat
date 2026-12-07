@@ -1366,9 +1366,9 @@ struct DailyRecommendationTests {
             accounts = [42: initial]
         }
         @MainActor
-        func reopen(userId: Int64?) async throws {
-            if let existing = accounts[userId] { current = existing; return }
-            let next = try InMemoryDatabaseManager(userId: userId)
+        func activateUserDatabase(userId: Int64?, beforeActivation: () throws -> Void) throws {
+            let next = try accounts[userId] ?? InMemoryDatabaseManager(userId: userId)
+            try beforeActivation()
             accounts[userId] = next
             current = next
         }

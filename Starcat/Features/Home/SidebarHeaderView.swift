@@ -74,7 +74,9 @@ struct SidebarHeaderView: View {
 
     /// 每次打开资料浮层时更新基准时间，避免刷新提示停留在旧值。
     @State private var accountMenuReferenceDate = Date()
-    @State private var showAccountPopover = false
+    @State private var accountPopoverUserID: Int64?
+    @State private var switchingAccountID: Int64?
+    @State private var accountSwitchError: String?
 
     var body: some View {
         VStack(spacing: 6) {
@@ -134,13 +136,16 @@ struct SidebarHeaderView: View {
             showShareCardSheet = true
             NotificationCenter.default.post(name: .gettingStartedDidShareProfile, object: nil)
         }
-        .onChange(of: authSession.state) { _, newState in
+        .onChange(of: authSession.state) { oldState, newState in
+            if oldState.user?.id != newState.user?.id {
+                accountPopoverUserID = nil
+                accountSwitchError = nil
+            }
             if newState.isAuthenticated {
                 showLoginSheet = false
             } else {
                 // 登出时强制关闭分享卡（防止后台 sheet 残留显示旧用户信息）
                 showShareCardSheet = false
-                showAccountPopover = false
             }
         }
     }
@@ -295,10 +300,10 @@ struct SidebarHeaderView: View {
             HStack {
                 shareCardButton()
                 Spacer()
-                accountMenu()
+                accountMenu(userID: user.id)
             }
             .background {
-                if showAccountPopover {
+                if accountPopoverUserID == user.id {
                     accountPopover(user: user)
                 }
             }
@@ -328,10 +333,15 @@ struct SidebarHeaderView: View {
         .accessibilityLabel(Text("sharecard.button.help"))
     }
 
-    private func accountMenu() -> some View {
+    private func accountMenu(userID: Int64) -> some View {
         Button {
             accountMenuReferenceDate = Date()
-            showAccountPopover.toggle()
+            if accountPopoverUserID == userID {
+                accountPopoverUserID = nil
+            } else {
+                accountSwitchError = nil
+                accountPopoverUserID = userID
+            }
         } label: {
             Image(systemName: "ellipsis.circle.fill")
                 .font(.system(size: 16))
@@ -351,8 +361,12 @@ struct SidebarHeaderView: View {
         ProfileAccountPopoverHost(
             content: ProfileAccountPopover(
                 user: user,
+                authSession: authSession,
                 service: dependencies.profileExtrasService,
                 lastRefreshed: userProfileService.lastFetchedAt.map(lastRefreshedText),
+                switchingAccountID: switchingAccountID,
+                accountSwitchError: accountSwitchError,
+                onSelectAccount: selectSavedAccount,
                 onRefresh: {
                     dependencies.profileExtrasService.load(user: user, force: true)
                     userProfileService.load(login: user.login, force: true)
@@ -360,15 +374,46 @@ struct SidebarHeaderView: View {
                     developerLanguageService.load(login: user.login, force: true)
                     Task { await refreshGitHubStarLists(login: user.login) }
                 },
+                onManageAccounts: openAccountSettings,
                 onSignOut: {
-                    showAccountPopover = false
+                    accountPopoverUserID = nil
                     Task { await authSession.signOut() }
                 }
             ),
             sidebarInset: Self.horizontalInset,
             triggerWidth: Self.accountMenuHitSize,
-            onDismiss: { showAccountPopover = false }
+            onDismiss: { accountPopoverUserID = nil }
         )
+        // 浮层由 AppKit 宿主管理退场，主窗口切号动画不应延迟拆除探针。
+        .transition(.identity)
+    }
+
+    private func selectSavedAccount(_ account: SavedGitHubAccount) {
+        guard let sourceID = authSession.state.user?.id, sourceID != account.id,
+              switchingAccountID == nil, !authSession.isAccountOperationInProgress,
+              !authSession.isPresentingAccountLogin else { return }
+
+        accountSwitchError = nil
+        if authSession.needsReauthorization(account) {
+            authSession.requestAccountLogin(expectedID: account.id)
+            openAccountSettings()
+            return
+        }
+
+        // 切号跨过浮层生命周期。关掉再打开时，仍能显示同一目标的真实进度。
+        switchingAccountID = account.id
+        Task {
+            await authSession.switchAccount(to: account.id)
+            if authSession.state.user?.id == sourceID {
+                accountSwitchError = authSession.lastError?.errorDescription
+            }
+            switchingAccountID = nil
+        }
+    }
+
+    private func openAccountSettings() {
+        accountPopoverUserID = nil
+        AppDelegate.openSettingsWindow(target: "account")
     }
 
     // MARK: - 显示名 + login

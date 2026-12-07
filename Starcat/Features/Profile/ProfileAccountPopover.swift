@@ -2,25 +2,35 @@
 //  ProfileAccountPopover.swift
 //  Starcat
 //
-//  复用头像右上角的账户入口展示勋章、组织和 GitHub Sponsors，同时保留刷新与退出登录。
+//  在侧栏头像旁展示账号切换、勋章、组织和 GitHub Sponsors。
 //
 
 import AppKit
 import Kingfisher
 import SwiftUI
 
-/// 浮层只消费专属服务；首次加载显示分区骨架，刷新保留已有内容，空 Sponsors 不占空间。
+/// 切号反馈由侧栏持有。资料首次加载显示分区骨架，刷新保留已有内容。
 struct ProfileAccountPopover: View {
     let user: GitHubUserDTO
+    let authSession: AuthSession
     let service: ProfileExtrasService
     let lastRefreshed: String?
+    let switchingAccountID: Int64?
+    let accountSwitchError: String?
+    let onSelectAccount: (SavedGitHubAccount) -> Void
     let onRefresh: () -> Void
+    let onManageAccounts: () -> Void
     let onSignOut: () -> Void
 
     @Environment(\.starcatReduceMotion) private var reduceMotion
     @Environment(\.starcatInterfaceScale) private var interfaceScale
+    @FocusState private var focusedAccount: Int64?
     @FocusState private var focusedAchievement: String?
     @State private var contentHeight: CGFloat?
+
+    private var isSwitchingAccount: Bool {
+        switchingAccountID != nil || authSession.isChangingAccount
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -46,8 +56,13 @@ struct ProfileAccountPopover: View {
 
     private var profileContent: some View {
         let maximumHeight = interfaceScale.scaled(420)
+        let accounts = authSession.savedAccounts
         return ScrollView {
             VStack(alignment: .leading, spacing: interfaceScale.scaled(12)) {
+                if accounts.count > 1 {
+                    accountSwitcher(accounts)
+                    Divider()
+                }
                 achievementsSection
                 Divider()
                 organizationsSection
@@ -64,6 +79,125 @@ struct ProfileAccountPopover: View {
         // 用实测内容封顶，同时允许窗口把剩余高度分配给资料区。
         .frame(maxHeight: min(contentHeight ?? maximumHeight, maximumHeight))
         .disclosureScrolling()
+    }
+
+    private func accountSwitcher(_ accounts: [SavedGitHubAccount]) -> some View {
+        VStack(alignment: .leading, spacing: interfaceScale.scaled(6)) {
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: interfaceScale.scaled(4)) {
+                    ForEach(accounts) { account in
+                        accountButton(account)
+                    }
+                }
+            }
+            .contentMargins(.bottom, interfaceScale.scaled(8), for: .scrollContent)
+            .accessibilityLabel(Text("settings.account.onThisMac"))
+
+            if let accountSwitchError {
+                Label {
+                    Text(verbatim: accountSwitchError)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.circle")
+                        .foregroundStyle(.secondary)
+                }
+                .font(interfaceScale.font(size: 11))
+                .accessibilityAddTraits(.updatesFrequently)
+                .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: accountSwitchError)
+    }
+
+    private func accountButton(_ account: SavedGitHubAccount) -> some View {
+        let isActive = account.id == user.id
+        let isSwitching = account.id == switchingAccountID
+        // 只给可切换的头像挂按钮，避免禁用样式同时压暗头像和角标。
+        let canSelect = !isActive && switchingAccountID == nil
+            && !authSession.isAccountOperationInProgress && !authSession.isPresentingAccountLogin
+        let needsSignIn = authSession.needsReauthorization(account)
+        let handle = "@\(account.login)"
+        let actionKey = if isActive {
+            "settings.account.active"
+        } else if needsSignIn {
+            "settings.account.reauthorize"
+        } else {
+            "settings.account.switch"
+        }
+        let cornerRadius = interfaceScale.scaled(8)
+
+        let label = VStack(spacing: interfaceScale.scaled(4)) {
+            accountAvatar(account, isActive: isActive, isSwitching: isSwitching)
+            Text(verbatim: handle)
+                .font(interfaceScale.font(size: 11, weight: isActive ? .semibold : .regular))
+                .lineLimit(1)
+            if needsSignIn {
+                Text("settings.account.reauthorize")
+                    .font(interfaceScale.font(size: 10))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+        }
+        .foregroundStyle(isActive || isSwitching ? .primary : .secondary)
+        .padding(interfaceScale.scaled(5))
+        .frame(width: interfaceScale.scaled(72))
+
+        return Group {
+            if canSelect {
+                Button { onSelectAccount(account) } label: {
+                    label
+                        .overlay {
+                            if focusedAccount == account.id {
+                                RoundedRectangle(cornerRadius: cornerRadius)
+                                    .strokeBorder(Color.accentColor, lineWidth: 1)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .focused($focusedAccount, equals: account.id)
+                .inlineActionHover(cornerRadius: cornerRadius)
+                .accessibilityLabel(Text(verbatim: handle))
+                .accessibilityValue(Text(LocalizedStringKey(actionKey)))
+            } else {
+                label
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(Text(verbatim: handle))
+                    .accessibilityValue(Text(LocalizedStringKey(isSwitching ? "toolbar.status.brand.busy" : actionKey)))
+                    .accessibilityAddTraits(isActive ? .isSelected : [])
+            }
+        }
+        .help(Text(verbatim: "\(handle) · \(String.l10n(actionKey))"))
+    }
+
+    private func accountAvatar(_ account: SavedGitHubAccount, isActive: Bool, isSwitching: Bool) -> some View {
+        let size = interfaceScale.scaled(36)
+        let badgeSize = max(19, interfaceScale.scaled(19))
+        return ZStack(alignment: .bottomTrailing) {
+            RemoteAvatar(urlString: account.avatarURL, size: size, cacheVersion: account.avatarVersion)
+                .accessibilityHidden(true)
+            if isActive || isSwitching {
+                Group {
+                    if isSwitching {
+                        if reduceMotion {
+                            Image(systemName: "hourglass")
+                                .font(interfaceScale.font(size: 9, weight: .semibold))
+                        } else {
+                            ProgressView().controlSize(.mini)
+                        }
+                    } else {
+                        Image(systemName: "checkmark")
+                            .font(interfaceScale.font(size: 9, weight: .bold))
+                    }
+                }
+                .foregroundStyle(.primary)
+                .frame(width: badgeSize, height: badgeSize)
+                .background(.background, in: Circle())
+                .accessibilityHidden(true)
+            }
+        }
     }
 
     private var achievementColumns: [GridItem] {
@@ -251,12 +385,21 @@ struct ProfileAccountPopover: View {
                         .help(lastRefreshed)
                 }
             }
+            .disabled(isSwitchingAccount)
+            Button(action: onManageAccounts) {
+                Label("settings.account.manage", systemImage: "person.crop.circle")
+                    .foregroundStyle(.primary)
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .disabled(isSwitchingAccount)
             Button(role: .destructive, action: onSignOut) {
                 Label("auth.signOut", systemImage: "rectangle.portrait.and.arrow.right")
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()
+            .disabled(isSwitchingAccount)
         }
         .font(.system(size: interfaceScale.scaled(12)))
         .padding(16)
@@ -449,6 +592,9 @@ struct ProfileAccountPopoverHost: NSViewRepresentable {
             if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
             if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
             if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+            let shouldFade = configuration.map { configuration in
+                configuration.content.authSession.state.user?.id == configuration.content.user.id
+            } ?? false
             configuration = nil
             guard let host else { return }
             self.host = nil
@@ -458,7 +604,12 @@ struct ProfileAccountPopoverHost: NSViewRepresentable {
                focused === host || focused.isDescendant(of: host) {
                 window.makeFirstResponder(previousResponder)
             }
-            animate(host, opacity: 0)
+            // 身份已变更时同步移除旧内容，避免与新账号工作区同时绘制。
+            if shouldFade {
+                animate(host, opacity: 0)
+            } else {
+                host.removeFromSuperview()
+            }
         }
 
         /// 退出时立刻让出事件和焦点，只留短暂的淡出绘制。
@@ -491,12 +642,19 @@ struct ProfileAccountPopoverHost: NSViewRepresentable {
                 .id(content.user.id)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, Outline.arrowDepth)
-                .starcatGlassSurface(.regularMaterial, in: outline)
+                .background(StarcatSurface.panel(colorScheme: environment.colorScheme), in: outline)
                 .overlay { outline.stroke(Color.primary.opacity(0.12), lineWidth: 0.5).allowsHitTesting(false) }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeightChange($0) }
                 .frame(maxHeight: .infinity, alignment: .top)
-                .environment(\.self, environment)
+                .environment(\.self, panelEnvironment)
                 .appLocaleEnvironment()
+        }
+
+        private var panelEnvironment: EnvironmentValues {
+            var panelEnvironment = environment
+            // 切库时只锁住该浮层的账号操作，资料区仍可浏览和滚动。
+            if content.authSession.isChangingAccount { panelEnvironment.isEnabled = true }
+            return panelEnvironment
         }
     }
 
@@ -521,7 +679,7 @@ struct ProfileAccountPopoverHost: NSViewRepresentable {
         }
     }
 
-    /// 箭头与圆角卡片共用轮廓，让玻璃材质、描边和点击区域始终一致。
+    /// 箭头与圆角卡片共用轮廓，让背景、描边和点击区域始终一致。
     private struct Outline: Shape {
         static let arrowDepth: CGFloat = 11
         let arrowY: CGFloat

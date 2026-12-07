@@ -559991,6 +559991,28 @@
         "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub 帳號" } }
       }
     },
+    "settings.account.manage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Konten verwalten" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Manage accounts" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Gestionar cuentas" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Gérer les comptes" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Kelola akun" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Gestisci account" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "アカウントを管理" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "계정 관리" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Accounts beheren" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zarządzaj kontami" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Gerenciar contas" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Управление аккаунтами" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Hesapları yönet" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Керування обліковими записами" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Quản lý tài khoản" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "管理账号" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "管理帳號" } }
+      }
+    },
     "settings.account.metric.customTags" : {
       "extractionState" : "manual",
       "localizations" : {

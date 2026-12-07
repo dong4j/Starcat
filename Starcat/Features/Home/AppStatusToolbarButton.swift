@@ -572,7 +572,7 @@ private struct AppStatusPanel: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
-            Image(nsImage: NSApp.applicationIconImage)
+            Image(nsImage: DockIconStyle.originalImage)
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()

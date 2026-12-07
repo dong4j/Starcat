@@ -31,6 +31,7 @@
 import AppKit
 import AppIntents
 import CoreSpotlight
+import Observation
 import UserNotifications
 
 /// 三件事：
@@ -72,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
-        Self.applyActivationPolicy(hideDockIcon: AppSettings.shared.hideDockIcon)
+        Self.observeAppearancePreferences(AppSettings.shared)
         Self.dependencies?.iCloudSync.startObservingSystem()
     }
 
@@ -219,7 +220,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `.accessory` 会隐藏 Dock 和 Cmd+Tab 入口，因此菜单栏 `NSStatusItem` 必须常驻，
     /// 否则用户关闭主窗口后缺少可发现的恢复路径。
     static func applyActivationPolicy(hideDockIcon: Bool) {
-        NSApp.setActivationPolicy(hideDockIcon ? .accessory : .regular)
+        let policy: NSApplication.ActivationPolicy = hideDockIcon ? .accessory : .regular
+        if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+    }
+
+    /// 设置窗口独立存活。由进程监听偏好，即使主窗口已关闭也能即时更新 AppKit。
+    private static func observeAppearancePreferences(_ settings: AppSettings) {
+        let (mode, hideDockIcon, icon) = withObservationTracking {
+            (settings.appearanceMode, settings.hideDockIcon, settings.dockIconStyle)
+        } onChange: { [weak settings] in
+            Task { @MainActor in
+                guard let settings else { return }
+                observeAppearancePreferences(settings)
+            }
+        }
+        switch mode {
+        case .system: NSApp.appearance = nil
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
+        applyActivationPolicy(hideDockIcon: hideDockIcon)
+        icon.apply()
     }
 
     /// 恢复并激活主窗口。Dock reopen 和菜单栏「打开 Starcat」共用这条路径，避免出现两套

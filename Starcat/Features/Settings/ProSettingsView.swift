@@ -1068,7 +1068,7 @@ private struct DirectLicenseSheet: View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
                 HStack(spacing: 10) {
-                    Image(nsImage: NSApp.applicationIconImage)
+                    Image(nsImage: DockIconStyle.originalImage)
                         .resizable()
                         .scaledToFit()
                     .frame(width: 42, height: 42)

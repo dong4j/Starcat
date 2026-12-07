@@ -284,18 +284,10 @@ struct StarcatApp: App {
                     StatusBarController.shared.configure(dependencies: dependencies)
                     dependencies.mainWindowWorkspaceSession = mainWindowWorkspaceSession
                     AppDelegate.configure(dependencies: dependencies)
-                    AppDelegate.applyActivationPolicy(hideDockIcon: dependencies.settings.hideDockIcon)
-                    applyAppearance(dependencies.settings.appearanceMode)
                     MetricKitReporter.shared.start()
                     // Undo Star 历史记录后台清理调度器
                     dependencies.undoStarCleanupScheduler.start()
                     dependencies.telemetryManager.track(.appLaunched)
-                }
-                .onChange(of: dependencies.settings.appearanceMode) { _, newMode in
-                    applyAppearance(newMode)
-                }
-                .onChange(of: dependencies.settings.hideDockIcon) { _, hideDockIcon in
-                    AppDelegate.applyActivationPolicy(hideDockIcon: hideDockIcon)
                 }
                 .animation(dependencies.settings.disableAnimations ? nil : .easeInOut(duration: 0.3), value: dependencies.settings.appearanceMode)
         } else {
@@ -413,33 +405,6 @@ struct StarcatApp: App {
             .id(localeStore.selection.rawValue)
     }
 
-    // MARK: - 主题应用
-
-    /// 把 `AppearanceMode` 写到 `NSApp.appearance`。
-    ///
-    /// 设计：
-    /// - `.system` → `nil`：AppKit 标准的"清除强制外观"，所有 NSWindow 回退跟随系统
-    /// - `.light` → `NSAppearance(named: .aqua)`：强制浅色
-    /// - `.dark` → `NSAppearance(named: .darkAqua)`：强制深色
-    ///
-    /// 为什么放在 @MainActor func 而不是 AppearanceMode 的 computed property：
-    /// - `AppearanceMode` 在 `AppSettings.swift` 中只 import SwiftUI，
-    ///   保持平台无关；NSAppearance 是 AppKit 类型，放在使用点（StarcatApp）
-    ///   更符合分层
-    /// - 集中在一个 helper，未来如果切到不同主题机制（如自定义 NSAppearance bundle）
-    ///   只改这一处
-    @MainActor
-    private func applyAppearance(_ mode: AppearanceMode) {
-        switch mode {
-        case .system:
-            NSApp.appearance = nil
-        case .light:
-            NSApp.appearance = NSAppearance(named: .aqua)
-        case .dark:
-            NSApp.appearance = NSAppearance(named: .darkAqua)
-        }
-    }
-
     // MARK: - Bootstrap
 
     private static func bootstrap() {
@@ -541,7 +506,7 @@ private struct SettingsWindowCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
             Button("menubar.openSettings") {
-                AppDelegate.openSettingsWindow()
+                AppDelegate.openSettingsWindow(target: "general")
             }
             .keyboardShortcut(",", modifiers: .command)
 

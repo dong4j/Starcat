@@ -84,7 +84,7 @@ struct ReleaseNotesView: View {
 private struct ReleaseNotesHero: View {
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            Image(nsImage: NSApp.applicationIconImage)
+            Image(nsImage: DockIconStyle.originalImage)
                 .resizable()
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)

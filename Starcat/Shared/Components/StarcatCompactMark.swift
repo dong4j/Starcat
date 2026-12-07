@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 小按钮 / 工具条里的 Starcat 标识。
 ///
-/// `NSApp.applicationIconImage` 自带玻璃外框 + 星空底；原尺寸塞进 14~16pt 时，
+/// 渠道图标自带玻璃外框 + 星空底；原尺寸塞进 14~16pt 时，
 /// 黑猫与金星几乎被边框吃掉，看起来像「被压扁」。这里放大并裁掉外围，让主体占满可见区域。
 struct StarcatCompactMark: View {
     var size: CGFloat = 16
@@ -11,7 +11,7 @@ struct StarcatCompactMark: View {
     var contentZoom: CGFloat = 1.6
 
     var body: some View {
-        Image(nsImage: NSApp.applicationIconImage)
+        Image(nsImage: DockIconStyle.originalImage)
             .resizable()
             .interpolation(.high)
             .scaledToFill()

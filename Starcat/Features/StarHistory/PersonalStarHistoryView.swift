@@ -101,7 +101,7 @@ struct PersonalStarHistoryView: View {
             Label {
                 Text("starHistory.window.title")
             } icon: {
-                Image(nsImage: NSApp.applicationIconImage)
+                Image(nsImage: DockIconStyle.originalImage)
                     .resizable()
                     .scaledToFit()
                     .frame(width: 28, height: 28)

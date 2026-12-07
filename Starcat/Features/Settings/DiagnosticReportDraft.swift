@@ -23,7 +23,7 @@ struct DiagnosticReportDraft: Equatable {
         var titleKey: String {
             switch self {
             case .unspecified: "diagnostics.report.modulePlaceholder"
-            case .general: "settings.general.title"
+            case .general: "settings.navigation.item.general"
             case .search: "settings.navigation.item.searchIndex"
             case .ai: "settings.models.title"
             case .translation: "settings.navigation.item.translation"

@@ -108,6 +108,7 @@ struct SettingsView: View {
 
     private enum SettingsTab: String, CaseIterable, Hashable, Identifiable {
         case general
+        case appearance
         /// 2026-09-13 从通用页拆出：通知策略（总开关 + 分类订阅）独立成页。
         case notifications
         /// 2026-09-13 从通用页拆出：键盘交互（AI 发送键 + 应用命令键位）独立成页。
@@ -144,7 +145,8 @@ struct SettingsView: View {
 
         var titleKeyString: String {
             switch self {
-            case .general:      return "settings.general.title"
+            case .general:      return "settings.navigation.item.general"
+            case .appearance:   return "settings.general.appearance"
             case .notifications: return "settings.notifications.title"
             case .shortcuts:    return "settings.general.shortcuts"
             case .pro:          return "settings.navigation.item.proLicense"
@@ -174,6 +176,7 @@ struct SettingsView: View {
         var navigationSymbol: String {
             switch self {
             case .general: return "gearshape"
+            case .appearance: return "macwindow"
             case .notifications: return "bell.badge"
             case .shortcuts: return "command"
             case .pro: return "star.fill"
@@ -199,7 +202,7 @@ struct SettingsView: View {
             switch self {
             case .general, .storage: return .warmGray
             case .shortcuts, .localTools, .diagnostics: return .graphite
-            case .aiAutomation, .browserExtensions: return .apricot
+            case .appearance, .aiAutomation, .browserExtensions: return .apricot
             case .notifications, .labs: return .coral
             case .pro, .ragRetrieval: return .gold
             case .privacy, .services, .aiIndexContext: return .olive
@@ -266,7 +269,7 @@ struct SettingsView: View {
 
     /// 导航行和方向键共用显示顺序，保留既有分类、搜索标识与深链身份。
     private static let sidebarGroups: [(title: LocalizedStringKey, tabs: [SettingsTab])] = [
-        ("settings.sidebar.group.application", [.general, .notifications, .shortcuts]),
+        ("settings.sidebar.group.application", [.general, .appearance, .notifications, .shortcuts]),
         ("settings.sidebar.group.account", [.pro, .privacy]),
         ("settings.navigation.group.ai", [.aiModels, .translation, .aiAutomation]),
         ("settings.navigation.group.retrieval", [.aiIndexContext, .externalSearch]),
@@ -558,6 +561,8 @@ struct SettingsView: View {
         switch tab {
         case .general:
             GeneralSettingsView()
+        case .appearance:
+            AppearanceSettingsView()
         case .notifications:
             notificationsTab
         case .shortcuts:
@@ -601,10 +606,14 @@ struct SettingsView: View {
 
     private var settingsSearchItems: [SettingsSearchItem] {
         [
-            SettingsSearchItem("general", titleKey: "settings.general.title", tab: .general,
+            SettingsSearchItem("general", titleKey: SettingsTab.general.titleKeyString, tab: .general,
                                keywords: ["通用", "general", "偏好", "preferences"]),
-            SettingsSearchItem("general.appearance", titleKey: "settings.general.appearance", tab: .general,
-                               keywords: ["主题", "浅色", "深色", "theme", "appearance", "font", "字号"]),
+            SettingsSearchItem("appearance", titleKey: SettingsTab.appearance.titleKeyString, tab: .appearance,
+                               keywords: ["主题", "浅色", "深色", "theme", "appearance", "图标", "icon", "Dock"]),
+            SettingsSearchItem("appearance.placement", titleKey: "settings.appearance.dock.placement", tab: .appearance,
+                               keywords: ["程序坞", "菜单栏", "dock", "menu bar"]),
+            SettingsSearchItem("appearance.interfaceScale", titleKey: "settings.general.interfaceScale", tab: .appearance,
+                               keywords: ["font", "size", "字号", "字体"]),
             SettingsSearchItem("general.language", titleKey: "settings.general.language", tab: .general,
                                keywords: ["语言", "locale", "language"]),
             SettingsSearchItem("general.explore", titleKey: "settings.explore.content.title", tab: .general,
@@ -613,7 +622,7 @@ struct SettingsView: View {
                                keywords: ["通知", "notification", "提醒"]),
             SettingsSearchItem("shortcuts", titleKey: "settings.general.shortcuts", tab: .shortcuts,
                                keywords: ["快捷键", "keyboard", "shortcut", "键位"]),
-            SettingsSearchItem("general.accessibility", titleKey: "settings.general.accessibility", tab: .general,
+            SettingsSearchItem("appearance.accessibility", titleKey: "settings.general.accessibility", tab: .appearance,
                                keywords: ["动画", "无障碍", "accessibility", "motion"]),
             SettingsSearchItem("pro", titleKey: "settings.navigation.item.proLicense", tab: .pro,
                                keywords: ["订阅", "授权", "激活", "license", "subscription", "purchase"]),
@@ -710,6 +719,8 @@ struct SettingsView: View {
 
     private func settingsLocation(for target: String) -> SettingsLocation? {
         switch target {
+        case "appearance", "general.appearance":
+            return SettingsLocation(tab: .appearance)
         case "general":
             return SettingsLocation(tab: .general)
         case "notifications":

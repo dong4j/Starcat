@@ -52,7 +52,7 @@ struct RAGAssistantMessageBlock: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
                 // AI 侧用 Starcat App Icon，与用户头像同尺寸。
-                Image(nsImage: NSApp.applicationIconImage)
+                Image(nsImage: DockIconStyle.originalImage)
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
@@ -221,7 +221,7 @@ struct RAGStreamingAssistantMessageBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
-                Image(nsImage: NSApp.applicationIconImage)
+                Image(nsImage: DockIconStyle.originalImage)
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)

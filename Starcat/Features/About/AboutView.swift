@@ -168,7 +168,7 @@ private struct AboutBrandPanel: View {
     }
 
     private var appIcon: some View {
-        Image(nsImage: NSApp.applicationIconImage)
+        Image(nsImage: DockIconStyle.originalImage)
             .resizable()
             .aspectRatio(contentMode: .fit)
             .frame(width: 128, height: 120)

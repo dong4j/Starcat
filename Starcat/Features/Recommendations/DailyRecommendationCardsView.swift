@@ -128,7 +128,7 @@ struct DailyRecommendationCardsView: View {
         HStack(spacing: 12) {
             HStack(spacing: 8) {
                 // 读取当前渠道的正式图标，与 About、启动页保持一致，不再使用网页占位标记。
-                Image(nsImage: NSApp.applicationIconImage)
+                Image(nsImage: DockIconStyle.originalImage)
                     .resizable()
                     .scaledToFit()
                     .frame(width: 28, height: 28)

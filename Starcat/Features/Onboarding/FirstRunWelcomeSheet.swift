@@ -709,7 +709,7 @@ private struct FirstRunWelcomeExitPanel: View {
                     .scaleEffect(iconVisible ? 1 : 0.82)
                     .opacity(iconVisible ? 1 : 0)
 
-                Image(nsImage: NSApp.applicationIconImage)
+                Image(nsImage: DockIconStyle.originalImage)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 120, height: 112)
@@ -1137,7 +1137,7 @@ private struct OnboardingScreenshotPreview: View {
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Image(nsImage: NSApp.applicationIconImage)
+                    Image(nsImage: DockIconStyle.originalImage)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 54, height: 52)

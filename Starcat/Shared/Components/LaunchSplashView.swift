@@ -494,7 +494,7 @@ struct LaunchSplashView: View {
     }
 
     private var appIcon: some View {
-        Image(nsImage: NSApp.applicationIconImage)
+        Image(nsImage: DockIconStyle.originalImage)
             .resizable()
             .aspectRatio(contentMode: .fit)
             .frame(width: 96, height: 90)

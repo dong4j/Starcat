@@ -580929,6 +580929,138 @@
         }
       }
     },
+    "settings.appearance.dock.graphite" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Graphit" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Graphite" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Grafito" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Graphite" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Grafit" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Grafite" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "グラファイト" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "그래파이트" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Grafiet" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Grafit" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Grafite" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Графит" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Grafit" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Графіт" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Than chì" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "石墨" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "石墨" } }
+      }
+    },
+    "settings.appearance.dock.menuBarOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Nur Menüleiste" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Menu bar only" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Solo barra de menús" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Barre des menus seule" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Hanya bar menu" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Solo barra dei menu" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "メニューバーのみ" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "메뉴 막대만" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Alleen menubalk" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Tylko pasek menu" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Só barra de menus" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Только строка меню" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Yalnızca menü çubuğu" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Лише смуга меню" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Chỉ thanh menu" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "仅菜单栏" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "僅選單列" } }
+      }
+    },
+    "settings.appearance.dock.placement" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Anzeigen in" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show in" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Mostrar en" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Afficher dans" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Tampilkan di" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Mostra in" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "表示場所" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "표시 위치" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Toon in" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Pokaż w" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Mostrar em" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Показывать в" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Gösterim yeri" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Показувати в" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Hiển thị ở" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "显示位置" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "顯示位置" } }
+      }
+    },
+    "settings.appearance.dock.standard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Standard" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Default" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Predeterminado" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Par défaut" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Bawaan" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Predefinita" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "デフォルト" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "기본" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Standaard" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Domyślna" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Padrão" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "По умолчанию" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Varsayılan" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Типово" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Mặc định" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "默认" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "預設" } }
+      }
+    },
+    "settings.appearance.dock.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock-Symbol" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Dock icon" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Icono del Dock" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Icône du Dock" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Ikon Dock" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Icona del Dock" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock アイコン" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock 아이콘" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock-symbool" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Ikona w Docku" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Ícone do Dock" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Значок в Dock" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock simgesi" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Іконка в Dock" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Biểu tượng Dock" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock 图标" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock 圖像" } }
+      }
+    },
+    "settings.appearance.dock.visible" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock und Menüleiste" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Dock and menu bar" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock y barra de menús" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock et barre des menus" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock dan bar menu" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock e barra dei menu" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock とメニューバー" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock 및 메뉴 막대" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock en menubalk" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock i pasek menu" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock e barra de menus" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock и строка меню" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock ve menü çubuğu" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock і смуга меню" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock và thanh menu" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock 与菜单栏" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "Dock 與選單列" } }
+      }
+    },
     "settings.appearance.light" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -581034,6 +581166,28 @@
             "value" : "浅色"
           }
         }
+      }
+    },
+    "settings.appearance.preview.repository" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Organisiere und durchsuche GitHub-Sterne im Terminal." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Organize and search GitHub stars from your terminal." } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Organiza y busca tus favoritos de GitHub desde la terminal." } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Organisez et recherchez les favoris GitHub depuis le terminal." } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Kelola dan cari bintang GitHub dari terminal." } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Organizza e cerca le stelle di GitHub dal terminale." } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ターミナルから GitHub のスターを整理、検索できます。" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "터미널에서 GitHub 스타를 정리하고 검색합니다." } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Organiseer en doorzoek GitHub-sterren vanuit je terminal." } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Porządkuj i przeszukuj gwiazdki GitHub w terminalu." } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Organize e pesquise estrelas do GitHub pelo terminal." } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Упорядочивайте и ищите звёзды GitHub из терминала." } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "GitHub yıldızlarını terminalden düzenleyin ve arayın." } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Упорядковуйте й шукайте зірки GitHub із термінала." } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Sắp xếp và tìm kiếm các mục đã đánh dấu sao trên GitHub từ terminal." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "在终端整理和搜索 GitHub 星标。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "在終端機整理和搜尋 GitHub 星號收藏。" } }
       }
     },
     "settings.appearance.system" : {
@@ -676093,6 +676247,28 @@
             "value" : "外部搜尋"
           }
         }
+      }
+    },
+    "settings.navigation.item.general" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Allgemein" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "General" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "General" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Général" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Umum" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Generale" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "一般" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "일반" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Algemeen" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Ogólne" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Geral" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Общие" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Genel" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Загальні" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Chung" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "通用" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "一般" } }
       }
     },
     "settings.navigation.item.labs" : {

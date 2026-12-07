@@ -7,7 +7,7 @@
 //  设计动机：
 //  - User 与 Assistant 视觉差异化：user 走"右侧 + 紫蓝色填充 + 用户头像"，assistant 走
 //    "左侧 + 无背景 + Starcat App Icon"，让用户一眼分辨方向，无需打 label。
-//  - 身份标识对齐 RAG 工作台中栏：用户侧 RemoteAvatar，助手侧 NSApp.applicationIconImage。
+//  - 身份标识对齐 RAG 工作台中栏：用户侧 RemoteAvatar，助手侧渠道品牌图标。
 //  - Assistant 文本走 MarkdownUI 渲染（代码块 / 列表 / 链接），与详情页 AI 摘要
 //    一致；user 是纯文本，避免用户复制粘贴的代码片段被错误格式化。
 //  - 流式中显示"…"指示，stream 结束就消失。
@@ -32,7 +32,7 @@ private enum AIChatAvatarMetrics {
 /// 助手侧 Starcat App Icon；完成态 / 流式态共用，避免两处 sparkles 残留分叉。
 private struct AIStarcatAssistantAvatar: View {
     var body: some View {
-        Image(nsImage: NSApp.applicationIconImage)
+        Image(nsImage: DockIconStyle.originalImage)
             .resizable()
             .interpolation(.high)
             .aspectRatio(contentMode: .fit)

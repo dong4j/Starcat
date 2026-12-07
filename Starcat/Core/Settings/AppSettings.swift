@@ -1467,6 +1467,11 @@ final class AppSettings {
         didSet { persistBool(key: Keys.hideDockIcon, value: hideDockIcon) }
     }
 
+    /// Dock 图案是本机偏好，选择规则与系统显示位置相互独立。
+    var dockIconStyle: DockIconStyle {
+        didSet { persist(key: Keys.dockIconStyle, value: dockIconStyle.rawValue) }
+    }
+
     /// 是否允许 Starcat 把全部 starred repositories（含 private 与用户笔记）写入 Spotlight。
     ///
     /// 默认关闭，必须由用户在设置中明确授权。开关变化通过通知交给索引服务处理，
@@ -2280,6 +2285,7 @@ final class AppSettings {
         // 缺失值时默认 false(动画全开),老用户首启不受影响。
         self.disableAnimations = defaults.object(forKey: Keys.disableAnimations) as? Bool ?? false
         self.hideDockIcon = defaults.object(forKey: Keys.hideDockIcon) as? Bool ?? false
+        self.dockIconStyle = defaults.string(forKey: Keys.dockIconStyle).flatMap(DockIconStyle.init(rawValue:)) ?? .standard
         self.spotlightSearchEnabled = defaults.object(forKey: Keys.spotlightSearchEnabled) as? Bool ?? false
         self.aiChatRequiresCommandReturn = defaults.object(forKey: Keys.aiChatRequiresCommandReturn) as? Bool ?? false
         self.keyboardShortcutsEnabled = defaults.object(forKey: Keys.keyboardShortcutsEnabled) as? Bool ?? true
@@ -2566,6 +2572,7 @@ final class AppSettings {
         readmeTranslationEngine = .system
         disableAnimations = false
         hideDockIcon = false
+        dockIconStyle = .standard
         spotlightSearchEnabled = false
         aiChatRequiresCommandReturn = false
         keyboardShortcutsEnabled = true
@@ -3203,6 +3210,7 @@ final class AppSettings {
         static let isProUser = "settings.pro.isProUser"  // HOM-151
         static let disableAnimations = "settings.general.disableAnimations.v1"  // 2026-06-15
         static let hideDockIcon = "settings.general.hideDockIcon.v1"  // 2026-07-02
+        static let dockIconStyle = "settings.appearance.dockIconStyle"
         static let spotlightSearchEnabled = "settings.general.spotlightSearch.enabled.v1"
         static let aiChatRequiresCommandReturn = "settings.general.shortcuts.aiCommandReturn.v1"
         static let keyboardShortcutsEnabled = "settings.general.shortcuts.enabled.v1"
@@ -3314,6 +3322,7 @@ final class AppSettings {
             isProUser,
             disableAnimations,
             hideDockIcon,
+            dockIconStyle,
             aiChatRequiresCommandReturn,
             keyboardShortcutsEnabled,
             globalSearchShortcut,

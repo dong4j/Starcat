@@ -14,7 +14,6 @@ struct GeneralSettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppDependencies.self) private var dependencies
     @Environment(\.locale) private var locale
-    @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var localeStore = LocaleStore.shared
     @State private var isHistoryCategoriesExpanded = false
     @State private var isAdvancedExpanded = false
@@ -28,7 +27,7 @@ struct GeneralSettingsView: View {
 
         Form {
             introductionSection
-            appearanceSection
+            languageSection
             macOSIntegrationSection
 
             // 感兴趣语言是长期候选池，保持在 macOS 集成之后，不与显示语言混排。
@@ -72,7 +71,7 @@ struct GeneralSettingsView: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("settings.general.title")
+                    Text("settings.navigation.item.general")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -90,66 +89,12 @@ struct GeneralSettingsView: View {
         }
     }
 
-    /// 外观与语言仅显示标题和控件，避免备注挤占分段选择器的布局空间。
-    private var appearanceSection: some View {
-        @Bindable var settings = settings
-
-        return Section {
-            centeredPreferenceRow(
-                "settings.general.appearanceMode",
-                description: "settings.general.appearanceMode.description",
-                showsDescription: false
-            ) {
-                Picker("settings.general.appearanceMode", selection: appearanceSelection) {
-                    ForEach(AppearanceMode.allCases) { mode in
-                        Label(mode.displayName, systemImage: mode.systemImage)
-                            .tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-
-            centeredPreferenceRow(
-                "settings.general.interfaceScale",
-                description: "settings.general.interfaceScale.description",
-                showsDescription: false
-            ) {
-                Picker("settings.general.interfaceScale", selection: $settings.interfaceScale) {
-                    ForEach(InterfaceScale.allCases) { scale in
-                        Text(scale.displayName).tag(scale)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-
+    private var languageSection: some View {
+        Section {
             languagePreferenceRow
-
-            // 减少动画影响使用舒适度，保持常驻；这里只合并呈现，不改变系统偏好的叠加逻辑。
-            preferenceToggle(
-                "settings.general.disableAnimations.title",
-                description: "settings.general.disableAnimations.help",
-                showsDescription: false,
-                isOn: $settings.disableAnimations
-            )
         } header: {
-            SettingsSectionHeader("settings.general.appearanceAndLanguage.title", systemImage: "paintbrush.fill")
+            SettingsSectionHeader("settings.general.language", systemImage: "globe")
         }
-    }
-
-    /// 保留主题切换的既有动画；系统或应用要求减少动态效果时立即生效。
-    private var appearanceSelection: Binding<AppearanceMode> {
-        Binding(
-            get: { settings.appearanceMode },
-            set: { newValue in
-                if reduceMotion {
-                    settings.appearanceMode = newValue
-                } else {
-                    withAnimation(.easeInOut(duration: 0.6)) {
-                        settings.appearanceMode = newValue
-                    }
-                }
-            }
-        )
     }
 
     /// 语言仍使用母语名称与 LocaleStore；不复制选择状态或改变菜单重启边界。
@@ -214,12 +159,6 @@ struct GeneralSettingsView: View {
         @Bindable var settings = settings
 
         return Section {
-            preferenceToggle(
-                "settings.general.hideDockIcon.title",
-                description: "settings.general.hideDockIcon.help",
-                showsDescription: false,
-                isOn: $settings.hideDockIcon
-            )
             preferenceToggle(
                 "settings.general.spotlightSearch.label",
                 description: "settings.general.spotlightSearch.summary",

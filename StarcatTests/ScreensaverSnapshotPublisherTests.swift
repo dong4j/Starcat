@@ -38,8 +38,9 @@ struct ScreensaverSnapshotPublisherTests {
                 )
             }
 
-            let results = await cache.enrich(
+            let results = try await cache.enrich(
                 cards: cards,
+                userID: 1,
                 downloader: { url in
                     await peak.enter()
                     try? await Task.sleep(for: .milliseconds(80))
@@ -67,8 +68,9 @@ struct ScreensaverSnapshotPublisherTests {
             try Data([0x00]).write(to: avatars.appendingPathComponent("stale.png"))
 
             let downloader = CountingDownloader()
-            let cards = await cache.enrich(
+            let cards = try await cache.enrich(
                 cards: [makeCard(id: "owner:apple", visualKey: visualKey, title: "apple")],
+                userID: 1,
                 downloader: { url in
                     await downloader.record(url)
                     return nil
@@ -92,8 +94,9 @@ struct ScreensaverSnapshotPublisherTests {
             try pngData(dimension: 64).write(to: avatars.appendingPathComponent(fileName))
 
             let downloader = CountingDownloader()
-            let cards = await cache.enrich(
+            let cards = try await cache.enrich(
                 cards: [makeCard(id: "owner:apple", visualKey: visualKey, title: "apple")],
+                userID: 1,
                 downloader: { url in
                     await downloader.record(url)
                     return pngData(dimension: 512)
@@ -112,8 +115,9 @@ struct ScreensaverSnapshotPublisherTests {
             let cache = ScreensaverAvatarCache(containerURL: directory)
             let visualKey = "owner:small"
             let fileName = ScreensaverAvatarCache.fileName(visualKey: visualKey)
-            let cards = await cache.enrich(
+            let cards = try await cache.enrich(
                 cards: [makeCard(id: "owner:small", visualKey: visualKey, title: "small")],
+                userID: 1,
                 downloader: { _ in pngData(dimension: 80) }
             )
 
@@ -137,8 +141,9 @@ struct ScreensaverSnapshotPublisherTests {
             try FileManager.default.createDirectory(at: avatars, withIntermediateDirectories: true)
             try pngData(dimension: 80).write(to: avatars.appendingPathComponent(fileName))
 
-            let cards = await cache.enrich(
+            let cards = try await cache.enrich(
                 cards: [makeCard(id: "owner:small", visualKey: visualKey, title: "small")],
+                userID: 1,
                 downloader: { _ in nil }
             )
 
@@ -152,8 +157,9 @@ struct ScreensaverSnapshotPublisherTests {
         try await withTemporaryDirectory { directory in
             let cache = ScreensaverAvatarCache(containerURL: directory)
             let downloader = CountingDownloader()
-            let cards = await cache.enrich(
+            let cards = try await cache.enrich(
                 cards: [makeCard(id: "owner:apple", visualKey: "owner:apple", title: "apple")],
+                userID: 1,
                 downloader: { url in
                     await downloader.record(url)
                     return nil
@@ -171,8 +177,9 @@ struct ScreensaverSnapshotPublisherTests {
         try await withTemporaryDirectory { directory in
             let cache = ScreensaverAvatarCache(containerURL: directory)
             let downloader = CountingDownloader()
-            let cards = await cache.enrich(
+            let cards = try await cache.enrich(
                 cards: [makeCard(id: "owner:apple", visualKey: "owner:apple", title: "apple")],
+                userID: 1,
                 downloader: { url in
                     await downloader.record(url)
                     return pngData(dimension: 512)
@@ -190,7 +197,7 @@ struct ScreensaverSnapshotPublisherTests {
         try await withTemporaryDirectory { directory in
             let cache = ScreensaverAvatarCache(containerURL: directory)
             let recorded = URLRecorder()
-            _ = await cache.enrich(
+            _ = try await cache.enrich(
                 cards: [
                     AmbientCardModel(
                         id: "owner:apple",
@@ -201,6 +208,7 @@ struct ScreensaverSnapshotPublisherTests {
                         metadata: [:]
                     )
                 ],
+                userID: 1,
                 downloader: { url in
                     await recorded.record(url)
                     return pngData(dimension: 512)
@@ -213,7 +221,7 @@ struct ScreensaverSnapshotPublisherTests {
         }
     }
 
-    @Test("准备头像时按完成数上报进度")
+    @Test("需要下载的头像按完成数上报进度")
     func reportsProgressForEveryCard() async throws {
         try await withTemporaryDirectory { directory in
             let cache = ScreensaverAvatarCache(containerURL: directory)
@@ -225,8 +233,9 @@ struct ScreensaverSnapshotPublisherTests {
                 )
             }
             let progress = ProgressRecorder()
-            _ = await cache.enrich(
+            _ = try await cache.enrich(
                 cards: cards,
+                userID: 1,
                 downloader: { _ in pngData(dimension: 512) },
                 onProgress: { completed, total in
                     progress.record(completed: completed, total: total)
@@ -238,6 +247,86 @@ struct ScreensaverSnapshotPublisherTests {
             #expect(events.last?.completed == 3)
             #expect(events.last?.total == 3)
             #expect(events.map(\.total).allSatisfy { $0 == 3 })
+        }
+    }
+
+    @Test("小原图跨账号和重启仍命中，进度只统计新增头像")
+    func countsOnlyActualDownloadsAndReusesOtherAccountsImages() async throws {
+        try await withTemporaryDirectory { directory in
+            let small = makeCard(id: "one", visualKey: "one", title: "one")
+            let extra = makeCard(id: "extra", visualKey: "extra", title: "extra")
+            let other = makeCard(id: "two", visualKey: "two", title: "two")
+            let calls = CountingDownloader()
+            let image = pngData(dimension: 80)
+            let download: ScreensaverAvatarCache.Downloader = { url in
+                await calls.record(url)
+                return image
+            }
+            let cache = ScreensaverAvatarCache(containerURL: directory)
+            _ = try await cache.enrich(cards: [small], userID: 1, downloader: download)
+            _ = try await cache.enrich(cards: [other], userID: 2, downloader: download)
+            let restored = ScreensaverAvatarCache(containerURL: directory)
+            let mixed = ProgressRecorder()
+            _ = try await restored.enrich(cards: [small, extra], userID: 1, downloader: download, onProgress: mixed.record)
+            #expect(mixed.events.map(\.total) == [1, 1])
+            let warm = ProgressRecorder()
+            _ = try await restored.enrich(cards: [small, extra], userID: 1, downloader: download, onProgress: warm.record)
+            #expect(warm.events.isEmpty)
+            #expect(await calls.count == 3)
+        }
+    }
+
+    @Test("升级前的头像跨账号可复用，磁盘文件丢失后仍会补齐")
+    func adoptsLegacySnapshotAndRepairsMissingFile() async throws {
+        try await withTemporaryDirectory { directory in
+            let store = ScreensaverSnapshotStore(containerURL: directory)
+            let cache = ScreensaverAvatarCache(containerURL: directory)
+            let large = makeCard(id: "legacy", visualKey: "legacy", title: "legacy")
+            let fileName = ScreensaverAvatarCache.fileName(visualKey: large.visualKey)
+            let avatars = ScreensaverSharedConfiguration.avatarsDirectoryURL(containerURL: directory)
+            try FileManager.default.createDirectory(at: avatars, withIntermediateDirectories: true)
+            let file = avatars.appendingPathComponent(fileName)
+            let image = pngData(dimension: 512)
+            try image.write(to: file)
+            try store.save(ScreensaverSnapshot(userID: 1, cards: [
+                ScreensaverSnapshotCard(id: large.id, visualKey: large.visualKey, title: large.title, imageFileName: fileName)
+            ]))
+            let calls = CountingDownloader()
+            let download: ScreensaverAvatarCache.Downloader = { url in await calls.record(url); return image }
+            let publisher = ScreensaverSnapshotPublisher(loadCards: { [large] }, store: store, cache: cache, downloader: download)
+            try publisher.removeSnapshot(unlessOwnedBy: 2)
+            _ = try await cache.enrich(cards: [], userID: 2, downloader: download)
+            try await publisher.publish(userID: 1)
+            #expect(await calls.count == 0)
+            try FileManager.default.removeItem(at: file)
+            try await publisher.publish(userID: 1)
+            #expect(await calls.count == 1)
+            #expect(try store.load().cards.first?.imageFileName == fileName)
+        }
+    }
+
+    @Test("失败头像在冷却期复用占位，来源变化立即重试，到期刷新可恢复")
+    func retriesMissingImagesOnSourceChangeOrAfterCooldown() async throws {
+        try await withTemporaryDirectory { directory in
+            let original = makeCard(id: "small", visualKey: "small", title: "small")
+            let changed = makeCard(id: "small", visualKey: "small", title: "small", artworkURLString: "https://github.com/new.png")
+            let cache = ScreensaverAvatarCache(containerURL: directory)
+            let calls = CountingDownloader()
+            let fail: ScreensaverAvatarCache.Downloader = { url in await calls.record(url); return nil }
+            let now = Date(timeIntervalSince1970: 100_000)
+            _ = try await cache.enrich(cards: [original], userID: 1, downloader: fail, now: now)
+            let warm = ProgressRecorder()
+            _ = try await cache.enrich(cards: [original], userID: 1, downloader: fail, now: now.addingTimeInterval(10), onProgress: warm.record)
+            #expect(warm.events.isEmpty)
+            _ = try await cache.enrich(cards: [changed], userID: 1, downloader: fail, now: now.addingTimeInterval(20))
+            #expect(await calls.count == 2)
+            let image = pngData(dimension: 80)
+            let result = try await cache.enrich(cards: [changed], userID: 1, downloader: { url in
+                await calls.record(url)
+                return image
+            }, now: now.addingTimeInterval(3621))
+            #expect(await calls.count == 3)
+            #expect(result.first?.imageFileName != nil)
         }
     }
 

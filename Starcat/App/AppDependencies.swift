@@ -2056,8 +2056,7 @@ final class AppDependencies {
                 guard !Task.isCancelled, currentStarsAccountID() == userID else { return }
                 await widgetRefreshCoordinator.publishReady()
                 guard !Task.isCancelled, currentStarsAccountID() == userID else { return }
-                await screensaverRefreshCoordinator.publishReady()
-                guard !Task.isCancelled, currentStarsAccountID() == userID else { return }
+                screensaverRefreshCoordinator.scheduleReadyRefresh()
                 repositorySpotlightService.scheduleRebuild()
             }
         )
@@ -2093,6 +2092,7 @@ final class AppDependencies {
             guard let self else { throw AccountSessionError.activationFailed }
             self.isChangingWorkspaceAccount = true
             let previousUserID = self.database.currentUserId
+            self.screensaverRefreshCoordinator.beginAccountChange(to: userId)
             self.autoTidyScheduler.prepareForAccountChange()
             self.githubNotificationPoller.stop()
             self.externalStarInbox.stop()
@@ -2119,6 +2119,7 @@ final class AppDependencies {
                 self.autoTidyScheduler.finishAccountChange()
                 self.isChangingWorkspaceAccount = false
                 self.iCloudSync.finishAccountChange()
+                self.screensaverRefreshCoordinator.finishAccountChange()
             }
             // P2-11：账号切换屏障整体区间；DatabaseManager 的 database.open /
             // database.migrate 会作为嵌套子区间落在其中，Instruments 按嵌套解读。
@@ -2139,11 +2140,6 @@ final class AppDependencies {
             self.widgetRefreshCoordinator.publishEmpty(
                 state: userId == nil ? .signedOut : .preparing
             )
-            // 屏保空态是应用图标。冷启动 / 切库时先删快照会让预览先空很久；
-            // 已登录只覆盖发布，只有登出才清目录。
-            if userId == nil {
-                self.screensaverRefreshCoordinator.clear()
-            }
             await self.mainWindowWorkspaceSession?.endAccountSession(dependencies: self)
             self.ragComposerDraftStore.removeAll()
             self.workspaceRAGDraftFile = nil
@@ -2200,7 +2196,6 @@ final class AppDependencies {
             if self.database.currentUserId != nil {
                 self.repositorySpotlightService.scheduleRebuild()
                 await self.widgetRefreshCoordinator.publishReady()
-                await self.screensaverRefreshCoordinator.publishReady()
             }
             self.gistService.finishAccountChange(
                 succeeded: self.database.currentUserId == self.authSession.state.user?.id

@@ -119,12 +119,18 @@ struct ScreensaverSnapshotStore: Sendable {
         }
     }
 
-    /// 登出时删除 manifest 和 avatars/，不扫描或删除共享容器其它文件。
-    func delete() throws {
+    /// 切换登录身份时立即撤下旧名单，已下载的公开头像可供切回时复用。
+    func removeSnapshot() throws {
         let fileManager = FileManager.default
         if fileManager.fileExists(atPath: snapshotURL.path) {
             try fileManager.removeItem(at: snapshotURL)
         }
+    }
+
+    /// 登出时删除 manifest 和 avatars/，不扫描或删除共享容器其它文件。
+    func delete() throws {
+        try removeSnapshot()
+        let fileManager = FileManager.default
         if fileManager.fileExists(atPath: avatarsDirectoryURL.path) {
             try fileManager.removeItem(at: avatarsDirectoryURL)
         }

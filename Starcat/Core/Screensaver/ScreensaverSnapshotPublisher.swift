@@ -7,6 +7,23 @@
 //
 
 import Foundation
+import os
+
+/// 切号只与已经开始的本地写入交接。下载和图片解码在锁外执行，迟到的结果不能再更新共享目录。
+final class ScreensaverPublication: Sendable {
+    private let active = OSAllocatedUnfairLock(initialState: true)
+
+    func invalidate() {
+        active.withLock { $0 = false }
+    }
+
+    func write<Result>(_ operation: () throws -> Result) throws -> Result {
+        try active.withLockUnchecked { isActive in
+            guard isActive, !Task.isCancelled else { throw CancellationError() }
+            return try operation()
+        }
+    }
+}
 
 /// 把 Ambient Owner 目录写成屏保可消费的本地快照。
 struct ScreensaverSnapshotPublisher {
@@ -38,98 +55,70 @@ struct ScreensaverSnapshotPublisher {
 
     func publish(
         userID: Int64,
+        publication: ScreensaverPublication = ScreensaverPublication(),
         onProgress: ScreensaverAvatarCache.ProgressHandler? = nil
     ) async throws {
         let cards = try await loadCards()
-        onProgress?(0, cards.count)
-        // 头像下载可能要几分钟。先把卡片名单落盘，屏保至少能画占位色块，
-        // 而不是一直停在空态图标。已有快照则保留旧图，等 enrich 原子覆盖。
-        if (try? store.load()) == nil {
-            try store.save(
-                ScreensaverSnapshot(
-                    generatedAt: now(),
-                    userID: userID,
-                    cards: cards.map { card in
-                        ScreensaverSnapshotCard(
-                            id: card.id,
-                            visualKey: card.visualKey,
-                            title: card.title,
-                            imageFileName: nil
-                        )
-                    }
-                )
-            )
+        try Task.checkCancellation()
+        let previous = try? store.load()
+        // 只保留同账号的旧图。新账号的名单先落盘，屏保可以边展示边补图。
+        if previous?.userID != userID {
+            let placeholders = cards.map {
+                ScreensaverSnapshotCard(id: $0.id, visualKey: $0.visualKey, title: $0.title, imageFileName: nil)
+            }
+            try publication.write {
+                try store.save(ScreensaverSnapshot(generatedAt: now(), userID: userID, cards: placeholders))
+            }
         }
         let snapshotStore = store
         let clock = now
-        let snapshotCards = await cache.enrich(
+        let snapshotCards = try await cache.enrich(
             cards: cards,
+            userID: userID,
+            publication: publication,
             downloader: downloader,
             localImageSource: localImageSource,
+            now: now(),
             onProgress: onProgress,
             onCheckpoint: { checkpointCards in
-                try? snapshotStore.save(
-                    ScreensaverSnapshot(
-                        generatedAt: clock(),
-                        userID: userID,
-                        cards: Self.preservingExistingImageNames(
-                            checkpointCards,
-                            store: snapshotStore
-                        )
-                    )
-                )
+                try? publication.write {
+                    try snapshotStore.save(ScreensaverSnapshot(generatedAt: clock(), userID: userID, cards: checkpointCards))
+                }
             }
         )
-        try store.save(
-            ScreensaverSnapshot(
-                generatedAt: now(),
-                userID: userID,
-                cards: Self.preservingExistingImageNames(snapshotCards, store: store)
-            )
-        )
+        try Task.checkCancellation()
+        let current = try? store.load()
+        if current?.userID != userID || current?.cards != snapshotCards {
+            try publication.write {
+                try store.save(ScreensaverSnapshot(generatedAt: now(), userID: userID, cards: snapshotCards))
+            }
+        }
     }
 
-    /// 增量写回时，未完成的卡片会暂时没有文件名；不能把上一轮已经落盘的头像抹掉。
-    private static func preservingExistingImageNames(
-        _ incoming: [ScreensaverSnapshotCard],
-        store: ScreensaverSnapshotStore
-    ) -> [ScreensaverSnapshotCard] {
-        guard let previous = try? store.load() else { return incoming }
-        let previousNames = Dictionary(
-            uniqueKeysWithValues: previous.cards.compactMap { card -> (String, String)? in
-                guard let name = card.imageFileName else { return nil }
-                return (card.id, name)
-            }
-        )
-        let avatars = ScreensaverSharedConfiguration.avatarsDirectoryURL(containerURL: store.containerURL)
-        return incoming.map { card in
-            if card.imageFileName != nil { return card }
-            guard let oldName = previousNames[card.id],
-                  !oldName.isEmpty,
-                  !oldName.contains("/"),
-                  !oldName.contains("..") else {
-                return card
-            }
-            let url = avatars.appendingPathComponent(oldName, isDirectory: false)
-            guard FileManager.default.fileExists(atPath: url.path) else { return card }
-            return ScreensaverSnapshotCard(
-                id: card.id,
-                visualKey: card.visualKey,
-                title: card.title,
-                imageFileName: oldName
-            )
-        }
+    func removeSnapshot(unlessOwnedBy userID: Int64) throws {
+        let previous = try? store.load()
+        guard previous?.userID != userID else { return }
+        try store.removeSnapshot()
+        if let previous { try cache.retainLegacyAvatars(from: previous) }
     }
 
     func clear() throws {
         try store.delete()
     }
 
+    private static let downloadSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.waitsForConnectivity = false
+        configuration.timeoutIntervalForRequest = 10
+        configuration.timeoutIntervalForResource = 15
+        return URLSession(configuration: configuration)
+    }()
+
     static func makeNetworkDownloader() -> ScreensaverAvatarCache.Downloader {
         { url in
-            if let data = await fetchOnce(url) {
-                return data
-            }
+            guard !Task.isCancelled else { return nil }
+            if let data = await fetchOnce(url) { return data }
+            guard !Task.isCancelled else { return nil }
             return await fetchOnce(url)
         }
     }
@@ -138,13 +127,8 @@ struct ScreensaverSnapshotPublisher {
         var request = URLRequest(url: url)
         request.timeoutInterval = 10
         request.setValue("StarcatScreensaver/1", forHTTPHeaderField: "User-Agent")
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.waitsForConnectivity = false
-        configuration.timeoutIntervalForRequest = 10
-        configuration.timeoutIntervalForResource = 15
-        let session = URLSession(configuration: configuration)
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await downloadSession.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse,
                   (200..<300).contains(httpResponse.statusCode),
                   data.count <= 2 * 1_024 * 1_024 else {

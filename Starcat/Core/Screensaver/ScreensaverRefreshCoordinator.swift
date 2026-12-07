@@ -20,7 +20,6 @@ struct ScreensaverAvatarProgress: Equatable, Sendable {
 final class ScreensaverRefreshCoordinator {
     private(set) var avatarProgress: ScreensaverAvatarProgress?
 
-    private let loadCards: @MainActor () async throws -> [AmbientCardModel]
     private let userIDProvider: @MainActor () -> Int64?
     private let isEnabled: Bool
     private let makePublisher: () throws -> ScreensaverSnapshotPublisher
@@ -28,7 +27,9 @@ final class ScreensaverRefreshCoordinator {
     private var observers: [NSObjectProtocol] = []
     private var pendingRefreshTask: Task<Void, Never>?
     private var publishTask: Task<Void, Never>?
-    private var publishGeneration: UInt64 = 0
+    private var publication: ScreensaverPublication?
+    private var isChangingAccount = false
+    private var needsRefreshAfterPublish = false
 
     init(
         repository: any RepoRepositoryProtocol,
@@ -37,9 +38,6 @@ final class ScreensaverRefreshCoordinator {
     ) {
         self.userIDProvider = userIDProvider
         self.isEnabled = isEnabled
-        self.loadCards = {
-            try await LocalAmbientCatalog(repository: repository).loadCards(scene: .owners)
-        }
         self.makePublisher = {
             let containerURL = ScreensaverSharedConfiguration.productionContainerURL()
             return ScreensaverSnapshotPublisher(
@@ -57,13 +55,11 @@ final class ScreensaverRefreshCoordinator {
 
     /// 测试可替换发布器构造，避免访问真实快照目录。
     init(
-        loadCards: @escaping @MainActor () async throws -> [AmbientCardModel],
         userIDProvider: @escaping @MainActor () -> Int64?,
         isEnabled: Bool,
         makePublisher: @escaping () throws -> ScreensaverSnapshotPublisher,
         bypassTestHostGate: Bool = true
     ) {
-        self.loadCards = loadCards
         self.userIDProvider = userIDProvider
         self.isEnabled = isEnabled
         self.makePublisher = makePublisher
@@ -87,7 +83,7 @@ final class ScreensaverRefreshCoordinator {
     }
 
     func scheduleReadyRefresh() {
-        guard isEnabled, !TestEnvironment.isRunning else { return }
+        guard canPublish, !isChangingAccount, userIDProvider() != nil else { return }
         pendingRefreshTask?.cancel()
         pendingRefreshTask = Task { [weak self] in
             do {
@@ -95,51 +91,52 @@ final class ScreensaverRefreshCoordinator {
             } catch {
                 return
             }
-            guard !Task.isCancelled else { return }
-            await self?.publishReady()
+            guard let self, !Task.isCancelled else { return }
+            if self.publishTask != nil {
+                // 下载期间又有 Stars 变化，收尾后再读取新名单；缓存命中的复核不产生下载进度。
+                self.needsRefreshAfterPublish = true
+            } else {
+                await self.publishReady()
+            }
         }
     }
 
     func publishReady() async {
-        guard isEnabled else { return }
-        guard bypassTestHostGate || !TestEnvironment.isRunning else { return }
-        guard userIDProvider() != nil else { return }
+        guard canPublish, !isChangingAccount, let userID = userIDProvider() else { return }
         if let publishTask {
             await publishTask.value
             return
         }
-        let task = Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.performPublish()
+        let scope = ScreensaverPublication()
+        publication = scope
+        let task = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            await self.performPublish(userID: userID, scope: scope)
         }
         publishTask = task
         await task.value
+        guard publication === scope else { return }
+        publication = nil
         publishTask = nil
+        avatarProgress = nil
+        if needsRefreshAfterPublish {
+            needsRefreshAfterPublish = false
+            scheduleReadyRefresh()
+        }
     }
 
-    private func performPublish() async {
-        guard let userID = userIDProvider() else { return }
-        publishGeneration &+= 1
-        let generation = publishGeneration
-        avatarProgress = ScreensaverAvatarProgress(completed: 0, total: 0)
-        defer {
-            if generation == publishGeneration {
-                // 发布回调通过 MainActor Task 排队；结束后使其失效，避免最后一条进度重建幽灵任务。
-                publishGeneration &+= 1
-                avatarProgress = nil
-            }
-        }
+    private func performPublish(userID: Int64, scope: ScreensaverPublication) async {
         do {
             let publisher = try makePublisher()
-            try await publisher.publish(userID: userID) { [weak self] completed, total in
+            try await publisher.publish(userID: userID, publication: scope) { [weak self] completed, total in
                 Task { @MainActor in
-                    guard let self, generation == self.publishGeneration else { return }
-                    self.avatarProgress = ScreensaverAvatarProgress(
-                        completed: completed,
-                        total: total
-                    )
+                    guard let self, self.publication === scope, self.userIDProvider() == userID,
+                          completed >= (self.avatarProgress?.completed ?? 0) else { return }
+                    self.avatarProgress = ScreensaverAvatarProgress(completed: completed, total: total)
                 }
             }
+        } catch is CancellationError {
+            return
         } catch {
             AppLog.general.error(
                 "Screensaver snapshot publish failed: \(error.localizedDescription, privacy: .public)"
@@ -147,14 +144,44 @@ final class ScreensaverRefreshCoordinator {
         }
     }
 
-    func clear() {
-        guard isEnabled else { return }
-        guard bypassTestHostGate || !TestEnvironment.isRunning else { return }
-        publishGeneration &+= 1
-        avatarProgress = nil
+    private var canPublish: Bool { isEnabled && (bypassTestHostGate || !TestEnvironment.isRunning) }
+
+    /// 在切库前撤销旧任务的本地写权限，调用方无需等待已经发出的 HTTP 请求。
+    func beginAccountChange(to userID: Int64?) {
+        guard canPublish else { return }
+        isChangingAccount = true
+        invalidatePublication()
+        do {
+            let publisher = try makePublisher()
+            if let userID {
+                try publisher.removeSnapshot(unlessOwnedBy: userID)
+            } else {
+                try publisher.clear()
+            }
+        } catch {
+            AppLog.general.error("Screensaver account snapshot cleanup failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// 失败回滚也按实际生效的账号重新调度，任务由 App 持有，设置页仅观察进度。
+    func finishAccountChange() {
+        isChangingAccount = false
+        scheduleReadyRefresh()
+    }
+
+    private func invalidatePublication() {
         pendingRefreshTask?.cancel()
         publishTask?.cancel()
+        publication?.invalidate()
+        publication = nil
         publishTask = nil
+        needsRefreshAfterPublish = false
+        avatarProgress = nil
+    }
+
+    func clear() {
+        guard canPublish else { return }
+        invalidatePublication()
         do {
             try makePublisher().clear()
         } catch {

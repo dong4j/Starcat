@@ -27,11 +27,35 @@ struct ScreensaverAvatarCache: Sendable {
     static let minimumReusablePixelSize = 200
     /// 上千 Owner 必须并行；8 路与导出头像加载器同一档。
     private static let downloadConcurrency = 8
+    private static let failureRetryInterval: TimeInterval = 60 * 60
 
     let containerURL: URL
 
     private var directoryURL: URL {
         ScreensaverSharedConfiguration.avatarsDirectoryURL(containerURL: containerURL)
+    }
+
+    /// 每个账号只描述自己引用的公开头像。小尺寸原图同样算已取得，失败项到期后再试。
+    private struct FetchRecord: Codable, Equatable {
+        let source: URL?
+        let hasImage: Bool
+        let retryAfter: Date?
+
+        func canReuse(source requested: URL?, fileExists: Bool, now: Date) -> Bool {
+            guard source == requested, !hasImage || fileExists else { return false }
+            if let retryAfter { return retryAfter > now }
+            return hasImage == fileExists
+        }
+    }
+
+    private typealias FetchHistory = [String: [String: FetchRecord]]
+    private var historyURL: URL { directoryURL.appendingPathComponent(".fetch-history.json") }
+
+    private struct Download: Sendable {
+        let index: Int
+        let source: URL
+        let fileName: String
+        let existingEdge: Int
     }
 
     init(containerURL: URL) {
@@ -43,129 +67,150 @@ struct ScreensaverAvatarCache: Sendable {
         ScreensaverSharedConfiguration.avatarFileName(visualKey: visualKey)
     }
 
+    /// 按账号更新头像引用，进度只涵盖联网补图。已撤销的发布不能再写文件或回收其它账号的缓存。
     func enrich(
         cards: [AmbientCardModel],
+        userID: Int64,
+        publication: ScreensaverPublication = ScreensaverPublication(),
         downloader: @escaping Downloader,
         localImageSource: LocalImageSource? = nil,
+        now: Date = Date(),
         onProgress: ProgressHandler? = nil,
         onCheckpoint: CheckpointHandler? = nil
-    ) async -> [ScreensaverSnapshotCard] {
-        try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        onProgress?(0, cards.count)
-        guard !cards.isEmpty else {
-            prune(keeping: [])
-            return []
+    ) async throws -> [ScreensaverSnapshotCard] {
+        var history = loadHistory()
+        let key = String(userID)
+        let previous = history[key] ?? [:]
+        var records: [String: FetchRecord] = [:]
+        var results: [ScreensaverSnapshotCard] = []
+        var pending: [Download] = []
+        let files = Set((try? FileManager.default.contentsOfDirectory(atPath: directoryURL.path)) ?? [])
+        try publication.write {
+            try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         }
 
-        var results = [ScreensaverSnapshotCard?](repeating: nil, count: cards.count)
-        await withTaskGroup(of: (Int, ScreensaverSnapshotCard).self) { group in
-            var nextIndex = 0
-            var running = 0
-            let limit = min(Self.downloadConcurrency, cards.count)
-
-            func enqueue() {
-                while running < limit, nextIndex < cards.count {
-                    let index = nextIndex
-                    let card = cards[index]
-                    nextIndex += 1
-                    running += 1
-                    group.addTask {
-                        let snapshot = await self.materialize(
-                            card,
-                            downloader: downloader,
-                            localImageSource: localImageSource
-                        )
-                        return (index, snapshot)
+        // 先解析本地文件和应用内缓存。只有剩下的真实网络请求才进入进度分母。
+        for (index, card) in cards.enumerated() {
+            try Task.checkCancellation()
+            let name = Self.fileName(visualKey: card.visualKey)
+            let source = allowedDownloadURL(from: card.artworkURLString)
+            let exists = files.contains(name)
+            let prior = previous[name]
+            if let prior, prior.canReuse(source: source, fileExists: exists, now: now) {
+                records[name] = prior
+            } else {
+                let destination = directoryURL.appendingPathComponent(name)
+                let existing = exists ? (try? Data(contentsOf: destination)) : nil
+                let existingEdge = existing.flatMap(pixelEdge(of:)) ?? 0
+                // 来源发生变化时保留旧图占位，但允许新来源较小的原图覆盖它。
+                let sourceChanged = prior?.source.map { $0 != source } ?? false
+                var edge = sourceChanged || prior?.retryAfter != nil ? 0 : existingEdge
+                var hasImage = existingEdge > 0
+                var retryAfter: Date?
+                if let source, edge < Self.minimumReusablePixelSize {
+                    if let local = await localImageSource?(source),
+                       let localEdge = try storeImage(local, named: name, betterThan: edge, publication: publication) {
+                        edge = localEdge
+                        hasImage = true
+                    }
+                    if edge < Self.minimumReusablePixelSize {
+                        pending.append(Download(index: index, source: source, fileName: name, existingEdge: edge))
+                        retryAfter = .distantPast
                     }
                 }
+                records[name] = FetchRecord(source: source, hasImage: hasImage, retryAfter: retryAfter)
             }
+            results.append(snapshotCard(card, imageFileName: records[name]?.hasImage == true ? name : nil))
+        }
 
-            enqueue()
-            var completed = 0
-            for await (index, snapshot) in group {
-                results[index] = snapshot
-                completed += 1
-                onProgress?(completed, cards.count)
-                if shouldCheckpoint(completed: completed, total: cards.count) {
-                    onCheckpoint?(mergedCards(cards: cards, results: results))
+        func saveHistory() throws {
+            guard history[key] != records else { return }
+            history[key] = records
+            let data = try JSONEncoder().encode(history)
+            try publication.write { try data.write(to: historyURL, options: .atomic) }
+        }
+        // 先登记本账号的引用；即便中途切号，另一账号的 GC 也能认出已落盘的头像。
+        try saveHistory()
+        if !pending.isEmpty { onProgress?(0, pending.count) }
+        try await withThrowingTaskGroup(of: (Download, Bool).self) { group in
+            var iterator = pending.makeIterator()
+            func enqueue() throws {
+                try Task.checkCancellation()
+                guard let next = iterator.next() else { return }
+                group.addTask {
+                    try Task.checkCancellation()
+                    let data = await downloader(next.source)
+                    try Task.checkCancellation()
+                    let edge = try data.flatMap {
+                        try storeImage($0, named: next.fileName, betterThan: next.existingEdge, publication: publication)
+                    }
+                    return (next, edge != nil)
                 }
-                running -= 1
-                enqueue()
+            }
+            for _ in 0..<min(Self.downloadConcurrency, pending.count) { try enqueue() }
+            var completed = 0
+            while let (download, succeeded) = try await group.next() {
+                try Task.checkCancellation()
+                let hasImage = succeeded || results[download.index].imageFileName != nil
+                records[download.fileName] = FetchRecord(
+                    source: download.source, hasImage: hasImage,
+                    retryAfter: succeeded ? nil : now.addingTimeInterval(Self.failureRetryInterval)
+                )
+                results[download.index] = snapshotCard(cards[download.index], imageFileName: hasImage ? download.fileName : nil)
+                completed += 1
+                onProgress?(completed, pending.count)
+                if completed < pending.count && (completed == 1 || completed.isMultiple(of: 32)) {
+                    try saveHistory()
+                    onCheckpoint?(results)
+                }
+                try enqueue()
             }
         }
-
-        let materialized = results.compactMap { $0 }
-        prune(keeping: Set(materialized.compactMap(\.imageFileName)))
-        return materialized
-    }
-
-    /// 第一张、每 32 张、以及全部完成时写回 JSON，屏保不用干等到下载结束。
-    private func shouldCheckpoint(completed: Int, total: Int) -> Bool {
-        completed == 1 || completed == total || completed.isMultiple(of: 32)
-    }
-
-    private func mergedCards(
-        cards: [AmbientCardModel],
-        results: [ScreensaverSnapshotCard?]
-    ) -> [ScreensaverSnapshotCard] {
-        cards.enumerated().map { index, card in
-            results[index] ?? ScreensaverSnapshotCard(
-                id: card.id,
-                visualKey: card.visualKey,
-                title: card.title,
-                imageFileName: nil
-            )
+        try saveHistory()
+        if previous != records || cards.isEmpty {
+            let retained = Set(history.values.flatMap(\.keys))
+            try prune(keeping: retained, publication: publication)
         }
+        return results
     }
 
-    private func materialize(
-        _ card: AmbientCardModel,
-        downloader: @escaping Downloader,
-        localImageSource: LocalImageSource?
-    ) async -> ScreensaverSnapshotCard {
-        let fileName = Self.fileName(visualKey: card.visualKey)
-        let destinationURL = directoryURL.appendingPathComponent(fileName, isDirectory: false)
-        let existing = try? Data(contentsOf: destinationURL)
-        var bestEdge = existing.flatMap(pixelEdge(of:)) ?? 0
-        var storedFileName: String? = bestEdge > 0 ? fileName : nil
-
-        // GitHub 的 s=512 只缩小、不放大。很多 Owner 原图只有 80…199px，
-        // 丢掉它们屏保就会一直停在字母。已有能解码的图先留着，不够大再尝试换更大的。
-        if bestEdge < Self.minimumReusablePixelSize,
-           let remoteURL = allowedDownloadURL(from: card.artworkURLString) {
-            if let local = await localImageSource?(remoteURL) {
-                consider(local, destinationURL: destinationURL, fileName: fileName, bestEdge: &bestEdge, storedFileName: &storedFileName)
-            }
-            if bestEdge < Self.minimumReusablePixelSize,
-               let data = await downloader(remoteURL) {
-                consider(data, destinationURL: destinationURL, fileName: fileName, bestEdge: &bestEdge, storedFileName: &storedFileName)
-            }
-        }
-
-        return ScreensaverSnapshotCard(
-            id: card.id,
-            visualKey: card.visualKey,
-            title: card.title,
-            imageFileName: storedFileName
-        )
+    private func loadHistory() -> FetchHistory {
+        guard let data = try? Data(contentsOf: historyURL),
+              let history = try? JSONDecoder().decode(FetchHistory.self, from: data) else { return [:] }
+        return history
     }
 
-    private func consider(
-        _ data: Data,
-        destinationURL: URL,
-        fileName: String,
-        bestEdge: inout Int,
-        storedFileName: inout String?
-    ) {
-        guard data.count <= Self.maximumResponseBytes,
-              let png = pngData(from: data),
-              let edge = pixelEdge(of: png),
-              edge > bestEdge else {
-            return
+    /// 老版本只有一份活动名单。首次跨号前记下其中已有的图片，下一账号整理缓存时仍可复用。
+    func retainLegacyAvatars(from snapshot: ScreensaverSnapshot) throws {
+        var history = loadHistory()
+        let key = String(snapshot.userID)
+        guard history[key] == nil else { return }
+        let files = Set((try? FileManager.default.contentsOfDirectory(atPath: directoryURL.path)) ?? [])
+        var retained: [String: FetchRecord] = [:]
+        for card in snapshot.cards {
+            let name = Self.fileName(visualKey: card.visualKey)
+            if files.contains(name) { retained[name] = FetchRecord(source: nil, hasImage: true, retryAfter: nil) }
         }
-        guard writeReusablePNG(png, to: destinationURL, fileName: fileName) != nil else { return }
-        bestEdge = edge
-        storedFileName = fileName
+        guard !retained.isEmpty else { return }
+        history[key] = retained
+        try JSONEncoder().encode(history).write(to: historyURL, options: .atomic)
+    }
+
+    private func snapshotCard(_ card: AmbientCardModel, imageFileName: String?) -> ScreensaverSnapshotCard {
+        ScreensaverSnapshotCard(id: card.id, visualKey: card.visualKey, title: card.title, imageFileName: imageFileName)
+    }
+
+    /// CDN 返回较小原图也算成功，避免每次同步都重试一次永远无法放大的头像。
+    private func storeImage(_ data: Data, named name: String, betterThan existing: Int,
+                            publication: ScreensaverPublication) throws -> Int? {
+        guard data.count <= Self.maximumResponseBytes, let png = pngData(from: data),
+              let edge = pixelEdge(of: png) else { return nil }
+        if edge > existing {
+            // 单张写入失败沿用占位或原图，其它头像继续；撤销发布仍向上传播。
+            let stored = try publication.write { (try? atomicWrite(png, to: directoryURL.appendingPathComponent(name))) != nil }
+            guard stored else { return nil }
+        }
+        return max(existing, edge)
     }
 
     func clear() {
@@ -211,15 +256,6 @@ struct ScreensaverAvatarCache: Sendable {
         return bitmap.representation(using: .png, properties: [:])
     }
 
-    private func writeReusablePNG(_ png: Data, to destinationURL: URL, fileName: String) -> String? {
-        do {
-            try atomicWrite(png, to: destinationURL)
-            return fileName
-        } catch {
-            return nil
-        }
-    }
-
     private func atomicWrite(_ data: Data, to destinationURL: URL) throws {
         let fileManager = FileManager.default
         let temporaryURL = destinationURL
@@ -243,7 +279,7 @@ struct ScreensaverAvatarCache: Sendable {
         }
     }
 
-    private func prune(keeping retainedFileNames: Set<String>) {
+    private func prune(keeping retainedFileNames: Set<String>, publication: ScreensaverPublication) throws {
         let fileManager = FileManager.default
         guard let urls = try? fileManager.contentsOfDirectory(
             at: directoryURL,
@@ -253,7 +289,8 @@ struct ScreensaverAvatarCache: Sendable {
             return
         }
         for url in urls where !retainedFileNames.contains(url.lastPathComponent) {
-            try? fileManager.removeItem(at: url)
+            // 大账号可能一次取消很多 Star，切号最多等当前这一个文件删除完。
+            try publication.write { _ = try? fileManager.removeItem(at: url) }
         }
     }
 }

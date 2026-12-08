@@ -94,10 +94,15 @@ struct SearchIndexSettingsView: View {
                 .foregroundStyle(.secondary)
             }
             HStack {
+                let target = "ai.embedding"
                 Spacer(minLength: 8)
-                Button("settings.ai.taskModels.title") { openSettings("ai.embedding") }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
+                Button {
+                    openSettings(target)
+                } label: {
+                    SettingsJumpLabel("settings.ai.taskModels.title", target: target)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
             }
         } header: {
             SettingsSectionHeader("settings.ai.models.embedding.title", systemImage: "cpu")
@@ -237,13 +242,11 @@ struct SearchIndexSettingsView: View {
             relatedRow(
                 "rag.workspace.settings.section.retrieval",
                 hint: "settings.searchIndex.related.retrieval",
-                systemImage: "magnifyingglass",
                 target: "rag.retrieval"
             )
             relatedRow(
                 "ai.context.settings.title",
                 hint: "settings.searchIndex.related.context",
-                systemImage: "chevron.left.forwardslash.chevron.right",
                 target: "ai.repoContext"
             )
         } header: {
@@ -289,12 +292,11 @@ struct SearchIndexSettingsView: View {
     private func relatedRow(
         _ title: LocalizedStringKey,
         hint: LocalizedStringKey,
-        systemImage: String,
         target: String
     ) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Label(title, systemImage: systemImage)
+                SettingsJumpLabel(title, target: target, iconSize: 23)
                 Text(hint)
                     .font(.caption)
                     .foregroundStyle(.secondary)

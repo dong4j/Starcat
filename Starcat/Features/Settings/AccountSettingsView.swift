@@ -256,8 +256,8 @@ struct AccountSettingsView: View {
 
     private var relatedSettingsSection: some View {
         Section {
-            relatedSetting("settings.navigation.item.privacyPermissions", icon: "lock.shield", palette: .olive, action: showPrivacy)
-            relatedSetting("settings.navigation.item.proLicense", icon: "star.fill", palette: .gold, action: showPro)
+            relatedSetting("settings.navigation.item.privacyPermissions", tab: .privacy, action: showPrivacy)
+            relatedSetting("settings.navigation.item.proLicense", tab: .pro, action: showPro)
         } header: {
             Text("settings.account.related")
                 .font(.body.weight(.semibold))
@@ -266,11 +266,11 @@ struct AccountSettingsView: View {
 
     /// 相关入口复用外层设置历史，返回后仍停留在账号页。
     private func relatedSetting(
-        _ title: LocalizedStringKey, icon: String, palette: SettingsIconPalette, action: @escaping () -> Void
+        _ title: LocalizedStringKey, tab: SettingsView.SettingsTab, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                SettingsCategoryIcon(symbol: icon, palette: palette)
+                SettingsCategoryIcon(tab: tab)
                 Text(title)
                 Spacer()
                 Image(systemName: "chevron.right")

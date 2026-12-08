@@ -343,7 +343,7 @@ struct SettingsView: View {
             guard !isRedispatchingSettingsJump else { return }
             guard let target = note.object as? String else { return }
             defer { AppDelegate.acknowledgeSettingsTarget(target) }
-            if let location = settingsLocation(for: target) {
+            if let location = Self.settingsLocation(for: target) {
                 navigate(to: location)
             }
         }
@@ -361,7 +361,7 @@ struct SettingsView: View {
             // 第一次打开 Window 时通知可能早于 View 安装订阅；消费 AppDelegate
             // 暂存的目标，保证独立窗口入口首次也能准确定位到目标页/区块。
             if let target = AppDelegate.consumePendingSettingsTarget(),
-               let location = settingsLocation(for: target) {
+               let location = Self.settingsLocation(for: target) {
                 navigate(to: location)
             }
         }
@@ -756,7 +756,12 @@ struct SettingsView: View {
         value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
     }
 
-    private func settingsLocation(for target: String) -> SettingsLocation? {
+    /// 设置内跳转标签取实际落点的分类，深链别名由导航路由统一解析。
+    static func tab(for target: String) -> SettingsTab? {
+        settingsLocation(for: target)?.tab
+    }
+
+    private static func settingsLocation(for target: String) -> SettingsLocation? {
         switch target {
         case "account":
             return SettingsLocation(tab: .account)
@@ -2097,9 +2102,12 @@ private struct StorageSettingsTab: View {
                     )
                     Divider()
                     HStack {
+                        let target = "ai.knowledgeIndex"
                         Spacer(minLength: 8)
-                        Button("settings.storage.layout.openIndex") {
-                            NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: "ai.knowledgeIndex")
+                        Button {
+                            NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: target)
+                        } label: {
+                            SettingsJumpLabel("settings.storage.layout.openIndex", target: target)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.regular)

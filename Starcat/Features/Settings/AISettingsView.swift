@@ -810,13 +810,19 @@ struct AISettingsTab: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             LabeledContent("settings.ai.models.embedding.index.title") {
+                let repositoryIndexTarget = "ai.index"
+                let knowledgeIndexTarget = "ai.knowledgeIndex"
                 HStack(spacing: 12) {
-                    Button("settings.ai.models.embedding.index.repo") {
-                        NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: "ai.index")
+                    Button {
+                        NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: repositoryIndexTarget)
+                    } label: {
+                        SettingsJumpLabel("settings.ai.models.embedding.index.repo", target: repositoryIndexTarget)
                     }
                     .help(Text("settings.ai.models.embedding.index.repo"))
-                    Button("settings.ai.models.embedding.index.knowledge") {
-                        NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: "ai.knowledgeIndex")
+                    Button {
+                        NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: knowledgeIndexTarget)
+                    } label: {
+                        SettingsJumpLabel("settings.ai.models.embedding.index.knowledge", target: knowledgeIndexTarget)
                     }
                     .help(Text("settings.ai.models.embedding.index.knowledge"))
                 }
@@ -1231,9 +1237,12 @@ struct AISettingsTab: View {
     private var automationModelsSection: some View {
         Section {
             HStack {
+                let target = "ai.models"
                 Spacer()
-                Button("settings.automation.manageModels") {
-                    NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: "ai.models")
+                Button {
+                    NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: target)
+                } label: {
+                    SettingsJumpLabel("settings.automation.manageModels", target: target)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)

@@ -63,6 +63,7 @@ struct KnowledgeRAGIndexSettingsSummary: View {
             }
             // 摘要页将管理入口与向量状态并排，长备注允许换行，按钮保持原生尺寸。
             HStack(alignment: .center, spacing: 8) {
+                let target = "ai.knowledgeIndex"
                 if let coverage {
                     Text(String(
                         format: String.l10n("settings.retrieval.index.issues"),
@@ -77,8 +78,10 @@ struct KnowledgeRAGIndexSettingsSummary: View {
                     ProgressView().controlSize(.small)
                 }
                 Spacer(minLength: 8)
-                Button("settings.retrieval.index.manage") {
-                    NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: "ai.knowledgeIndex")
+                Button {
+                    NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: target)
+                } label: {
+                    SettingsJumpLabel("settings.retrieval.index.manage", target: target)
                 }
                 .fixedSize()
                 .buttonStyle(.bordered)

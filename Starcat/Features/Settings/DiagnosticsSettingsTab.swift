@@ -160,7 +160,7 @@ struct DiagnosticsSettingsTab: View {
         Button {
             NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: target)
         } label: {
-            Text(title)
+            SettingsJumpLabel(title, target: target)
                 .lineLimit(1)
                 .help(Text(title))
         }

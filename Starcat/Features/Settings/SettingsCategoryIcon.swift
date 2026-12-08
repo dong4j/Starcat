@@ -526,3 +526,25 @@ extension SettingsCategoryIcon {
         self.init(symbol: tab.navigationSymbol, palette: tab.iconPalette, size: size)
     }
 }
+
+/// 设置内跳转的图标使用现有深链的目标分类，定位到分组时也与侧栏身份一致。
+struct SettingsJumpLabel: View {
+    let title: LocalizedStringKey
+    let target: String
+    let iconSize: CGFloat
+
+    init(_ title: LocalizedStringKey, target: String, iconSize: CGFloat = 15) {
+        self.title = title
+        self.target = target
+        self.iconSize = iconSize
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let tab = SettingsView.tab(for: target) {
+                SettingsCategoryIcon(tab: tab, size: iconSize)
+            }
+            Text(title)
+        }
+    }
+}

@@ -302,9 +302,12 @@ struct TranslationSettingsTab: View {
                 }
             }
             HStack {
+                let target = "ai.models"
                 Spacer(minLength: 0)
-                Button("settings.translation.layout.ai.manageProviders") {
-                    NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: "ai.models")
+                Button {
+                    NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: target)
+                } label: {
+                    SettingsJumpLabel("settings.translation.layout.ai.manageProviders", target: target)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)

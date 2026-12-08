@@ -103,9 +103,12 @@ struct IntegrationSettingsTab: View {
                     codebaseMemorySection
                         .id(Self.codebaseMemoryAnchor)
                     HStack {
+                        let target = "storage"
                         Spacer()
-                        Button("settings.integration.tools.openStorage") {
-                            AppDelegate.openSettingsWindow(target: "storage")
+                        Button {
+                            AppDelegate.openSettingsWindow(target: target)
+                        } label: {
+                            SettingsJumpLabel("settings.integration.tools.openStorage", target: target)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.regular)
@@ -384,6 +387,7 @@ struct IntegrationSettingsTab: View {
             }
 
             HStack(alignment: .center, spacing: 12) {
+                let target = "mcp"
                 VStack(alignment: .leading, spacing: 2) {
                     Text("settings.integration.browser.install.mcp")
                         .foregroundStyle(.primary)
@@ -393,8 +397,10 @@ struct IntegrationSettingsTab: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
-                Button("settings.integration.browser.install.openMCP") {
-                    NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: "mcp")
+                Button {
+                    NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: target)
+                } label: {
+                    SettingsJumpLabel("settings.integration.browser.install.openMCP", target: target)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)

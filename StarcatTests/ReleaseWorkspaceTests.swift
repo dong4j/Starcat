@@ -106,10 +106,12 @@ struct ReleaseWorkspaceTests {
         #expect(model.selectedID == 2)
     }
 
-    @Test("下载失败可重试，完成保存真实路径，重新保存取消后不丢 Finder 位置")
+    @Test("只有成功落盘会发出完成事件，取消重复下载保留原 Finder 位置")
     @MainActor func downloadLifecycle() async {
         let destination = URL(fileURLWithPath: "/tmp/user-selected.zip")
-        var outcomes: [ReleaseAssetDownloadCoordinator.Outcome] = [.failed(message: "Failed"), .saved(destination), .cancelled]
+        var outcomes: [ReleaseAssetDownloadCoordinator.Outcome] = [
+            .failed(message: "Failed"), .saved(destination), .cancelled, .saved(destination),
+        ]
         let downloads = ReleaseWorkspaceDownloads { _, progress in
             progress(0.4)
             return outcomes.removeFirst()
@@ -117,11 +119,42 @@ struct ReleaseWorkspaceTests {
         let file = asset("app.zip")
         await downloads.start(file)
         #expect(downloads.states[file.id] == .failed("Failed"))
+        #expect(downloads.completedAttempts[file.id] == nil)
         await downloads.start(file)
         #expect(downloads.states[file.id] == .saved(destination) && downloads.fileURL == destination)
+        let firstCompletion = downloads.completedAttempts[file.id]
+        #expect(firstCompletion != nil)
         await downloads.start(file)
-        await Task.yield()
         #expect(downloads.states[file.id] == .saved(destination))
+        #expect(downloads.completedAttempts[file.id] == firstCompletion)
+        await downloads.start(file)
+        #expect(downloads.completedAttempts[file.id] != firstCompletion)
+    }
+
+    @Test("字节进度达到 100% 时仍等待文件保存结果")
+    @MainActor func fullProgressDoesNotCompleteDownload() async {
+        let file = asset("app.zip")
+        let destination = URL(fileURLWithPath: "/tmp/app.zip")
+        let (saveGate, finish) = AsyncStream<Void>.makeStream()
+        let downloads = ReleaseWorkspaceDownloads { _, progress in
+            progress(1)
+            for await _ in saveGate { break }
+            return .saved(destination)
+        }
+        let task = Task { await downloads.start(file) }
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(1)
+        while downloads.states[file.id] != .running(1) && clock.now < deadline {
+            await Task.yield()
+        }
+        #expect(downloads.states[file.id] == .running(1))
+        #expect(downloads.completedAttempts[file.id] == nil)
+
+        finish.yield(())
+        finish.finish()
+        await task.value
+        #expect(downloads.states[file.id] == .saved(destination))
+        #expect(downloads.completedAttempts[file.id] != nil)
     }
 
     @Test("停止当前下载后可原位重试，取消不会弹错误提示")
@@ -143,7 +176,7 @@ struct ReleaseWorkspaceTests {
         var iterator = starts.makeAsyncIterator()
         _ = await iterator.next()
         downloads.cancel(file.id)
-        #expect(downloads.states[file.id] == .cancelling)
+        #expect(downloads.states[file.id] == .cancelling(0))
         await first.value
         #expect(downloads.states[file.id] == nil && downloads.message == nil)
         await downloads.start(file)

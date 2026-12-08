@@ -12,9 +12,16 @@ import Observation
 final class ReleaseWorkspaceDownloads {
     enum State: Equatable {
         case running(Double)
-        case cancelling
+        case cancelling(Double)
         case saved(URL)
         case failed(String)
+
+        var progress: Double? {
+            switch self {
+            case .running(let fraction), .cancelling(let fraction): fraction
+            case .saved, .failed: nil
+            }
+        }
     }
 
     typealias Transfer = @MainActor (ReleaseAsset, @escaping @Sendable (Double) -> Void) async -> ReleaseAssetDownloadCoordinator.Outcome
@@ -23,6 +30,7 @@ final class ReleaseWorkspaceDownloads {
         Int64: (attempt: UUID, task: Task<ReleaseAssetDownloadCoordinator.Outcome, Never>)
     ] = [:]
     private(set) var states: [Int64: State] = [:]
+    private(set) var completedAttempts: [Int64: UUID] = [:]
     var message: String?
     var fileURL: URL?
 
@@ -62,6 +70,8 @@ final class ReleaseWorkspaceDownloads {
             message = reason
         case .saved(let destination):
             states[id] = .saved(destination)
+            // 取消重下也可能恢复 .saved，但只有实际保存才应触发完成动效。
+            completedAttempts[id] = attempt
             let payload = ReleaseAssetDownloadToastSupport.successMessage(forFileURL: destination)
             fileURL = payload.fileURL
             message = payload.message
@@ -70,8 +80,8 @@ final class ReleaseWorkspaceDownloads {
 
     /// 等传输实际退出才恢复原按钮，期间不重复启动同一文件的下载。
     func cancel(_ id: Int64) {
-        guard let transfer = transfers[id], case .running = states[id] else { return }
-        states[id] = .cancelling
+        guard let transfer = transfers[id], case .running(let fraction) = states[id] else { return }
+        states[id] = .cancelling(fraction)
         transfer.task.cancel()
     }
 }

@@ -14,6 +14,18 @@
 import SwiftUI
 import AppKit
 
+/// 同一 Hero 的成功回执携带仓库和触发点，刷新元数据时仍能辨别每次动画。
+struct RepoDetailHeroWave: Equatable {
+    enum Source: String {
+        case star
+        case library
+    }
+
+    let repoID: Int64
+    let trigger: UUID
+    let source: Source
+}
+
 /// repo 详情顶部元信息内容。
 ///
 /// 这个组件只负责渲染“自然高度”的元信息面板；是否折叠、如何测高、何时隐藏由
@@ -75,7 +87,7 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
     let xProjectsSource: XProjectsDetailContext?
     let selectionID: Int64?
     private let isStarred: Bool
-    private let starWaveTrigger: UUID?
+    private let heroWave: RepoDetailHeroWave?
     private let onUnstarTapped: () -> Void
     private let trailingActions: TrailingActions
 
@@ -108,7 +120,7 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
         xProjectsSource: XProjectsDetailContext? = nil,
         selectionID: Int64? = nil,
         isStarred: Bool,
-        starWaveTrigger: UUID? = nil,
+        heroWave: RepoDetailHeroWave? = nil,
         onStarTapped: @escaping () async throws -> Void,
         onUnstarTapped: @escaping () -> Void,
         @ViewBuilder trailingActions: () -> TrailingActions
@@ -127,7 +139,7 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
         self.xProjectsSource = xProjectsSource
         self.selectionID = selectionID
         self.isStarred = isStarred
-        self.starWaveTrigger = starWaveTrigger
+        self.heroWave = heroWave
         self.onStarTapped = onStarTapped
         self.onUnstarTapped = onUnstarTapped
         self.trailingActions = trailingActions()
@@ -176,7 +188,13 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
 
     private var headerContent: some View {
         // 点阵跟随原生头部出入场。各头部独立测量按钮，过渡时不会取到离场视图的波源。
-        ColorDotWave(trigger: starWaveTrigger, cornerRadius: 0, drawingOutset: 12) { _ in
+        ColorDotWave(
+            trigger: heroWave,
+            cornerRadius: 0,
+            drawingOutset: 12,
+            sourceID: heroWave?.source.rawValue,
+            palette: heroWave?.source == .library ? .rose : .spectrum
+        ) { _ in
             VStack(alignment: .leading, spacing: 12) {
                 header
                 descriptionSection
@@ -364,7 +382,7 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
                 onStarTapped: onStarTapped,
                 onUnstarTapped: onUnstarTapped
             )
-            .colorDotWaveSource()
+            .colorDotWaveSource(id: RepoDetailHeroWave.Source.star.rawValue)
             .gettingStartedAnchor(.unstarRepo)
 
             // Forks 按所有权分流：别人的仓打开 /fork，自己的原创仓打开网络页，

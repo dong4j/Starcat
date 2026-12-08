@@ -178,9 +178,9 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
     /// - 闭包内部应：① 未登录走登录入口后 return ② 按 scope 调用 unstar ③ nil 时执行 star/toggle
     let onStarTapped: (RepositoryUnstarCleanupScope?) async throws -> Void
 
-    /// 切换详情会撤销待播放的动效，已经发出的 Star 写入仍按原流程完成。
+    /// 切换详情会撤销待播放的动效，已经发出的写入仍按原流程完成。
     @State private var starWaveRequestID: UUID?
-    @State private var starWave: (repoID: Int64, trigger: UUID)?
+    @State private var heroWave: RepoDetailHeroWave?
 
     /// Activity 等场景的 fallback 颜色（无语言时 Hero 渐变使用）。
     let fallbackAccentColor: Color
@@ -264,7 +264,7 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
     /// 状态从 `repo_notes.library_state` 读取；点击成功写库后才更新，避免把 ❤️ 做成
     /// 乐观 UI。Scaffold 会被详情浮窗复用，不能只依赖 HomeViewModel 当前列表页缓存。
     @State private var libraryState: LibraryState = .outsideLibrary
-    @State private var isLibraryOperationInFlight = false
+    @State private var libraryOperationID: UUID?
     /// 确认窗绑定点击时的仓库，清理范围由弹窗内的知识库查询决定。
     @State private var unstarTarget: Repo?
     /// 详情页共用 Toast。知识库操作与中栏 toolbar 的复制反馈共享同一承载层，
@@ -600,11 +600,12 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
         }
         .onDisappear {
             starWaveRequestID = nil
-            starWave = nil
+            libraryOperationID = nil
+            heroWave = nil
         }
         .onChange(of: repo.id) { _, _ in
             starWaveRequestID = nil
-            starWave = nil
+            heroWave = nil
             // 新仓库直接恢复展开，不能沿用上一仓库的折叠进度播放弹簧动画。
             var transaction = Transaction(animation: nil)
             transaction.disablesAnimations = true
@@ -622,7 +623,7 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
             issuesWindow?.dismissWorkspace()
             issuesWindow = nil
             libraryState = .outsideLibrary
-            isLibraryOperationInFlight = false
+            libraryOperationID = nil
             unstarTarget = nil
             detailToastMessage = nil
             proPaywallContext = nil
@@ -923,7 +924,7 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
                     xProjectsSource: viewData.xProjectsSource,
                     selectionID: viewData.heroSelectionID,
                     isStarred: isCurrentRepoStarred,
-                    starWaveTrigger: starWave?.repoID == repo.id ? starWave?.trigger : nil,
+                    heroWave: heroWave?.repoID == repo.id ? heroWave : nil,
                     onStarTapped: handleStarTapped,
                     onUnstarTapped: presentUnstarDataChoice
                 ) {
@@ -944,7 +945,9 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
 
     private func handleStarTapped() async throws {
         guard !isCurrentRepoStarred else { return }
-        starWave = nil
+        if heroWave?.source == .star {
+            heroWave = nil
+        }
         let repoID = repo.id
         let requestID = UUID()
         starWaveRequestID = requestID
@@ -956,7 +959,7 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
         try await onStarTapped(nil)
         // 登录入口也会正常返回。只有当前请求的 Star 已写入 Registry，才显示成功动效。
         if starWaveRequestID == requestID, dependencies.starredRegistry.contains(ghRepoId: repoID) {
-            starWave = (repoID: repoID, trigger: requestID)
+            heroWave = RepoDetailHeroWave(repoID: repoID, trigger: requestID, source: .star)
         }
     }
 
@@ -966,7 +969,9 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
             dependencies.authSession.requestLoginSheet()
             return
         }
-        starWave = nil
+        if heroWave?.source == .star {
+            heroWave = nil
+        }
         unstarTarget = repo
     }
 
@@ -1088,12 +1093,13 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
             if canShowLibraryToggle(for: repo) {
                 LibraryToggleButton(
                     isSaved: isRepoSavedToLibrary(repo),
-                    isWorking: isLibraryOperationInFlight
+                    isWorking: libraryOperationID != nil
                 ) {
                     Task {
                         await handleLibraryToggleTapped()
                     }
                 }
+                .colorDotWaveSource(id: RepoDetailHeroWave.Source.library.rawValue)
                 .gettingStartedAnchor(.addToLibrary)
             }
             if ProjectPrivacyPolicy.allowsPublicShare(for: repo),
@@ -1126,13 +1132,16 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
     /// 关键约束：这里**不能**调 `applyLibraryStateChange`。那条入口会失效知识库
     /// listCache，并在当前停在「知识库」分类时整页 `reloadDatabasePagedItems(.reset)`。
     /// 用户只是点开详情查看 README，状态并未写入变化，却会看到中栏列表被刷一次。
-    /// 真正入库 / 移出走 `setLibraryState`；其它窗口改状态走 `.repoLibraryStateDidChange`。
+    /// 详情页写入走 `handleLibraryToggleTapped`；其它窗口改状态走 `.repoLibraryStateDidChange`。
     private func loadLibraryState(for repo: Repo) async {
         guard repo.id > 0 else {
             libraryState = .outsideLibrary
             return
         }
-        libraryState = (try? await dependencies.repoNoteRepository.fetchLibraryState(repoId: repo.id)) ?? .outsideLibrary
+        let displayedState = libraryState
+        let persistedState = (try? await dependencies.repoNoteRepository.fetchLibraryState(repoId: repo.id)) ?? .outsideLibrary
+        guard !Task.isCancelled, libraryState == displayedState else { return }
+        libraryState = persistedState
     }
 
     private func handleLibraryToggleTapped() async {
@@ -1140,55 +1149,60 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
             dependencies.authSession.requestLoginSheet()
             return
         }
-        guard !isLibraryOperationInFlight else { return }
+        guard libraryOperationID == nil else { return }
+        let repo = repo
         guard repo.id > 0 else {
             detailToastMessage = "library.action.failed"
             return
         }
 
-        isLibraryOperationInFlight = true
-        defer { isLibraryOperationInFlight = false }
-
-        let currentState = (try? await dependencies.repoNoteRepository.fetchLibraryState(repoId: repo.id)) ?? libraryState
-        if currentState == .inLibrary {
-            // 知识库归属与阅读状态相互独立；用户明确移出时保留当前 status。
-            await setLibraryState(.outsideLibrary)
-        } else {
-            NotificationCenter.default.post(name: .gettingStartedDidAddRepoToLibrary, object: nil)
-            await setLibraryState(.inLibrary)
+        let requestID = UUID()
+        libraryOperationID = requestID
+        if heroWave?.source == .library {
+            heroWave = nil
         }
-    }
 
-    private func setLibraryState(_ targetState: LibraryState) async {
+        let displayedState = libraryState
+        let currentState = (try? await dependencies.repoNoteRepository.fetchLibraryState(repoId: repo.id)) ?? displayedState
         guard dependencies.authSession.state.isAuthenticated else {
-            dependencies.authSession.requestLoginSheet()
+            if libraryOperationID == requestID {
+                libraryOperationID = nil
+                dependencies.authSession.requestLoginSheet()
+            }
             return
         }
-        guard repo.id > 0 else {
-            detailToastMessage = "library.action.failed"
-            return
-        }
-
-        isLibraryOperationInFlight = true
-        defer { isLibraryOperationInFlight = false }
+        // 知识库归属与阅读状态相互独立；用户明确移出时保留当前 status。
+        let targetState: LibraryState = currentState == .inLibrary ? .outsideLibrary : .inLibrary
 
         do {
             if targetState == .inLibrary {
                 _ = try await dependencies.repoRepository.upsertRepoMetadataForLibrary(repo: repo, syncedAt: Date())
             }
             try await dependencies.repoNoteRepository.updateLibraryState(repoId: repo.id, state: targetState)
-            libraryState = targetState
-            homeViewModel.applyLibraryStateChange(repoId: repo.id, state: targetState)
-            await homeViewModel.refreshSidebar()
-            await homeViewModel.reloadItems(forceRefresh: true)
-            detailToastMessage = targetState == .inLibrary ? "library.action.added" : "library.action.removed"
-            if targetState == .inLibrary {
-                NotificationCenter.default.post(name: .gettingStartedDidAddRepoToLibrary, object: nil)
-            }
         } catch {
             AppLog.database.error("Toggle library state failed repo=\(repo.fullName, privacy: .public) error=\(error.localizedDescription, privacy: .public)")
-            detailToastMessage = "library.action.failed"
+            if libraryOperationID == requestID {
+                libraryOperationID = nil
+                detailToastMessage = "library.action.failed"
+            }
+            return
         }
+
+        // 写入回执与列表刷新独立。当前详情立刻显示实心心形，离场详情的回执不播放。
+        if libraryOperationID == requestID {
+            libraryOperationID = nil
+            libraryState = targetState
+            detailToastMessage = targetState == .inLibrary ? "library.action.added" : "library.action.removed"
+            if targetState == .inLibrary {
+                heroWave = RepoDetailHeroWave(repoID: repo.id, trigger: requestID, source: .library)
+            }
+        }
+        homeViewModel.applyLibraryStateChange(repoId: repo.id, state: targetState)
+        if targetState == .inLibrary {
+            NotificationCenter.default.post(name: .gettingStartedDidAddRepoToLibrary, object: nil)
+        }
+        await homeViewModel.refreshSidebar()
+        await homeViewModel.reloadItems(forceRefresh: true)
     }
 
     /// Weekly 特有 action，固定放在 Wiki 之前。

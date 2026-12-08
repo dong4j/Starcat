@@ -25,7 +25,9 @@ static float colorDotWaveFalloff(float distance, float width) {
 }
 
 /// 固定网格只改变亮度和点径。与波峰独立衰减的边缘点阵用于把扫光收在容器内。
-static half4 colorDotWaveColor(float2 point, float2 size, float4 source, float progress, float dark, float radius) {
+static half4 colorDotWaveColor(
+    float2 point, float2 size, float4 source, float progress, float dark, float radius, float rosePalette
+) {
     float2 origin = source.xy + source.zw * 0.5;
     float distance = colorDotWaveDistance(point, size, origin, progress);
     float sweep = smoothstep(0.0, 0.08, progress) * (1.0 - smoothstep(0.54, 0.77, progress));
@@ -48,6 +50,14 @@ static half4 colorDotWaveColor(float2 point, float2 size, float4 source, float p
     float2 uv = point / size;
     float hue = 0.96 + 0.43 * uv.x - 0.26 * uv.y + progress * 0.34;
     float3 spectrum = 0.53 + 0.47 * cos(6.2831853 * (hue + float3(0.0, 0.67, 0.34)));
+    float3 seed = mix(float3(0.19, 0.27, 0.52), float3(0.88, 0.96, 1.0), dark);
+    if (rosePalette > 0.5) {
+        // 只换点阵着色，保留彩色波的扩散、余光与亮暗主题对比。
+        float tint = 0.5 + 0.5 * cos(6.2831853 * hue);
+        spectrum = mix(float3(0.88, 0.11, 0.33), float3(1.0, 0.37, 0.51), smoothstep(0.0, 0.65, tint));
+        spectrum = mix(spectrum, float3(1.0, 0.73, 0.61), smoothstep(0.65, 1.0, tint));
+        seed = mix(float3(0.60, 0.15, 0.30), float3(1.0, 0.83, 0.87), dark);
+    }
     float3 color = mix(spectrum * 0.68, mix(spectrum, float3(1.0), 0.15), dark);
     float colorAlpha = dots * strength * mix(0.70, 0.91, dark) * (0.65 + grain * 0.35)
         + (crest * 0.065 + wake * 0.04) * dark;
@@ -57,17 +67,15 @@ static half4 colorDotWaveColor(float2 point, float2 size, float4 source, float p
     float ignition = smoothstep(0.0, 0.028, progress) * (1.0 - smoothstep(0.07, 0.19, progress));
     float seedAlpha = ignition * (1.0 - smoothstep(-0.5, 0.5, sourceEdge))
         * (1.0 - smoothstep(1.00, 1.38, dotDistance)) * 0.78;
-    float3 seed = mix(float3(0.19, 0.27, 0.52), float3(0.88, 0.96, 1.0), dark);
-
     float remaining = 1.0 - seedAlpha;
     return half4(half3(seed * seedAlpha + color * colorAlpha * remaining),
                  half(seedAlpha + colorAlpha * remaining));
 }
 
 [[ stitchable ]] half4 starcatColorDotWaveDots(
-    float2 position, half4, float2 size, float4 source, float progress, float dark, float radius
+    float2 position, half4, float2 size, float4 source, float progress, float dark, float radius, float rosePalette
 ) {
-    return colorDotWaveColor(position, size, source, progress, dark, radius);
+    return colorDotWaveColor(position, size, source, progress, dark, radius, rosePalette);
 }
 
 static float2 colorDotWaveRefractionVector(float2 point, float2 size, float4 source, float progress) {

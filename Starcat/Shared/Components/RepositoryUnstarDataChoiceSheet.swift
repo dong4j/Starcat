@@ -22,10 +22,11 @@ struct RepositoryUnstarDataChoiceSheet: View {
     }
 
     let repositoryFullName: String
-    let isInKnowledgeLibrary: Bool
+    let loadIsInKnowledgeLibrary: () async throws -> Bool
     let onConfirm: (RepositoryUnstarCleanupScope) async throws -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @State private var isInKnowledgeLibrary: Bool?
     @State private var isWorking = false
     @State private var errorMessage: String?
 
@@ -79,8 +80,11 @@ struct RepositoryUnstarDataChoiceSheet: View {
             footer
         }
         // 单卡确认不占用双卡布局的宽度；已入库时仍为两种清理范围保留并排空间。
-        .frame(width: isInKnowledgeLibrary ? 760 : 560)
+        .frame(width: isInKnowledgeLibrary == true ? 760 : 560)
         .interactiveDismissDisabled(isWorking)
+        .task {
+            await loadCleanupChoices()
+        }
     }
 
     private var header: some View {
@@ -97,17 +101,19 @@ struct RepositoryUnstarDataChoiceSheet: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.primary)
 
-                Text(String(
-                    format: String.l10n(
-                        isInKnowledgeLibrary
-                            ? "repo.unstarData.message.library"
-                            : "repo.unstarData.message.starOnly"
-                    ),
-                    repositoryFullName
-                ))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                if let isInKnowledgeLibrary {
+                    Text(String(
+                        format: String.l10n(
+                            isInKnowledgeLibrary
+                                ? "repo.unstarData.message.library"
+                                : "repo.unstarData.message.starOnly"
+                        ),
+                        repositoryFullName
+                    ))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.top, 2)
 
@@ -122,7 +128,7 @@ struct RepositoryUnstarDataChoiceSheet: View {
 
     private var content: some View {
         VStack(spacing: 12) {
-            if isInKnowledgeLibrary {
+            if isInKnowledgeLibrary == true {
                 HStack(alignment: .top, spacing: 12) {
                     deletionCard(
                         titleKey: "repo.unstarData.star.section",
@@ -133,14 +139,20 @@ struct RepositoryUnstarDataChoiceSheet: View {
                         items: knowledgeDataItems
                     )
                 }
-            } else {
+            } else if isInKnowledgeLibrary == false {
                 deletionCard(
                     titleKey: "repo.unstarData.star.section",
                     items: starDataItems
                 )
+            } else if errorMessage == nil {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
             }
 
-            warningBanner
+            if isInKnowledgeLibrary != nil {
+                warningBanner
+            }
             if let errorMessage {
                 errorBanner(errorMessage)
             }
@@ -255,7 +267,7 @@ struct RepositoryUnstarDataChoiceSheet: View {
                     .controlSize(.small)
             }
 
-            if isInKnowledgeLibrary {
+            if isInKnowledgeLibrary == true {
                 Button("repo.unstarData.confirmStarOnly", role: .destructive) {
                     confirm(.keepKnowledgeLibrary)
                 }
@@ -269,7 +281,7 @@ struct RepositoryUnstarDataChoiceSheet: View {
                 .tint(.red)
                 .controlSize(.large)
                 .disabled(isWorking)
-            } else {
+            } else if isInKnowledgeLibrary == false {
                 Button("repo.unstarData.unstarOnly", role: .destructive) {
                     confirm(.keepKnowledgeLibrary)
                 }
@@ -281,6 +293,18 @@ struct RepositoryUnstarDataChoiceSheet: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
+    }
+
+    /// 清理选项等当前仓库的真实归属返回后再开放，避免首帧默认成未入库。
+    private func loadCleanupChoices() async {
+        do {
+            let isInLibrary = try await loadIsInKnowledgeLibrary()
+            try Task.checkCancellation()
+            isInKnowledgeLibrary = isInLibrary
+        } catch {
+            guard !Task.isCancelled else { return }
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func confirm(_ scope: RepositoryUnstarCleanupScope) {

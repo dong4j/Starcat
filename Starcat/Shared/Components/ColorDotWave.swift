@@ -9,6 +9,8 @@ import SwiftUI
 struct ColorDotWave<Trigger: Equatable, Content: View>: View {
     let trigger: Trigger?
     let cornerRadius: CGFloat
+    /// 绘制范围可伸入内容周围的留白，避免点阵的亮边压住贴边的文字。
+    var drawingOutset: CGFloat = 0
     @ViewBuilder let content: (Bool) -> Content
 
     @Environment(\.colorScheme) private var colorScheme
@@ -28,6 +30,7 @@ struct ColorDotWave<Trigger: Equatable, Content: View>: View {
                         shape.fill(.white)
                             .colorEffect(frame.dots(isDark: colorScheme == .dark, cornerRadius: cornerRadius))
                             .clipShape(shape)
+                            .frame(width: frame.drawingBounds.width, height: frame.drawingBounds.height)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -62,7 +65,11 @@ struct ColorDotWave<Trigger: Equatable, Content: View>: View {
         guard let playingTrigger, playingTrigger == trigger, !reduceMotion, progress < 1,
               let layout, layout.size.width > 0, layout.size.height > 0, !layout.source.isEmpty
         else { return nil }
-        return ColorDotWaveFrame(progress: progress, layout: layout, coordinateSpace: coordinateSpace)
+        let drawingBounds = CGRect(origin: .zero, size: layout.size)
+            .insetBy(dx: -drawingOutset, dy: -drawingOutset)
+        return ColorDotWaveFrame(
+            progress: progress, drawingBounds: drawingBounds, source: layout.source, coordinateSpace: coordinateSpace
+        )
     }
 }
 
@@ -84,33 +91,34 @@ private extension EnvironmentValues {
     @Entry var colorDotWaveFrame: ColorDotWaveFrame?
 }
 
-/// 同一帧的点阵与折射共享进度和容器坐标；子视图只需把局部取样坐标映射回容器。
+/// 点阵与折射共享绘制坐标。波源和子视图仍用容器测量，传入着色器前移到扩展后的原点。
 private struct ColorDotWaveFrame: Sendable {
     let progress: Double
-    let layout: ColorDotWaveLayout
+    let drawingBounds: CGRect
+    let source: CGRect
     let coordinateSpace: Namespace.ID?
 
     static let idle = ColorDotWaveFrame(
-        progress: 1, layout: ColorDotWaveLayout(size: CGSize(width: 1, height: 1), source: .zero),
-        coordinateSpace: nil
+        progress: 1, drawingBounds: CGRect(x: 0, y: 0, width: 1, height: 1), source: .zero, coordinateSpace: nil
     )
 
     func dots(isDark: Bool, cornerRadius: CGFloat) -> Shader {
         ShaderLibrary.default.starcatColorDotWaveDots(
-            .float2(layout.size), sourceBounds, .float(progress), .float(isDark ? 1.0 : 0.0), .float(cornerRadius)
+            .float2(drawingBounds.size), sourceBounds, .float(progress), .float(isDark ? 1.0 : 0.0), .float(cornerRadius)
         )
     }
 
     func refraction(layerOrigin: CGPoint) -> Shader {
-        ShaderLibrary.default.starcatColorDotWaveRefraction(
-            .float2(layerOrigin), .float2(layout.size), sourceBounds, .float(progress)
+        let drawingOrigin = CGPoint(x: layerOrigin.x - drawingBounds.minX, y: layerOrigin.y - drawingBounds.minY)
+        return ShaderLibrary.default.starcatColorDotWaveRefraction(
+            .float2(drawingOrigin), .float2(drawingBounds.size), sourceBounds, .float(progress)
         )
     }
 
     private var sourceBounds: Shader.Argument {
         .float4(
-            Float(layout.source.minX), Float(layout.source.minY),
-            Float(layout.source.width), Float(layout.source.height)
+            Float(source.minX - drawingBounds.minX), Float(source.minY - drawingBounds.minY),
+            Float(source.width), Float(source.height)
         )
     }
 }

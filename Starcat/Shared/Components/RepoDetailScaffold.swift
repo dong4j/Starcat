@@ -178,6 +178,10 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
     /// - 闭包内部应：① 未登录走登录入口后 return ② 按 scope 调用 unstar ③ nil 时执行 star/toggle
     let onStarTapped: (RepositoryUnstarCleanupScope?) async throws -> Void
 
+    /// 切换详情会撤销待播放的动效，已经发出的 Star 写入仍按原流程完成。
+    @State private var starWaveRequestID: UUID?
+    @State private var starWave: (repoID: Int64, trigger: UUID)?
+
     /// Activity 等场景的 fallback 颜色（无语言时 Hero 渐变使用）。
     let fallbackAccentColor: Color
 
@@ -261,8 +265,8 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
     /// 乐观 UI。Scaffold 会被详情浮窗复用，不能只依赖 HomeViewModel 当前列表页缓存。
     @State private var libraryState: LibraryState = .outsideLibrary
     @State private var isLibraryOperationInFlight = false
-    /// 任何已 Star 仓库取消前都展示会删除的基础数据；已入库时再提供扩展清理选项。
-    @State private var isShowingUnstarDataChoice = false
+    /// 确认窗绑定点击时的仓库，清理范围由弹窗内的知识库查询决定。
+    @State private var unstarTarget: Repo?
     /// 详情页共用 Toast。知识库操作与中栏 toolbar 的复制反馈共享同一承载层，
     /// 避免相邻列各自弹提示导致反馈位置与操作对象不一致。
     @State private var detailToastMessage: String?
@@ -567,12 +571,19 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
         .sheet(item: $proPaywallContext) { context in
             ProPaywallSheet.hosted(context: context, dependencies: dependencies)
         }
-        .sheet(isPresented: $isShowingUnstarDataChoice) {
+        .sheet(item: $unstarTarget) { target in
             RepositoryUnstarDataChoiceSheet(
-                repositoryFullName: repo.fullName,
-                isInKnowledgeLibrary: libraryState == .inLibrary,
+                repositoryFullName: target.fullName,
+                loadIsInKnowledgeLibrary: {
+                    guard target.id > 0 else { return false }
+                    return try await dependencies.repoNoteRepository.fetchLibraryState(repoId: target.id) == .inLibrary
+                },
                 onConfirm: { cleanupScope in
+                    guard unstarTarget?.id == target.id, dependencies.authSession.state.isAuthenticated else {
+                        throw CancellationError()
+                    }
                     try await onStarTapped(cleanupScope)
+                    NotificationCenter.default.post(name: .gettingStartedDidUnstarRepo, object: nil)
                 }
             )
         }
@@ -587,7 +598,13 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
             // task 阶段可靠拿到，点击时只剩单一状态写入，无内容求值竞态）。
             ensureRepoIssuesVMIfNeeded()
         }
+        .onDisappear {
+            starWaveRequestID = nil
+            starWave = nil
+        }
         .onChange(of: repo.id) { _, _ in
+            starWaveRequestID = nil
+            starWave = nil
             // 新仓库直接恢复展开，不能沿用上一仓库的折叠进度播放弹簧动画。
             var transaction = Transaction(animation: nil)
             transaction.disablesAnimations = true
@@ -606,7 +623,7 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
             issuesWindow = nil
             libraryState = .outsideLibrary
             isLibraryOperationInFlight = false
-            isShowingUnstarDataChoice = false
+            unstarTarget = nil
             detailToastMessage = nil
             proPaywallContext = nil
         }
@@ -905,7 +922,10 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
                     onIssuesTapped: issuesEntryAction,
                     xProjectsSource: viewData.xProjectsSource,
                     selectionID: viewData.heroSelectionID,
-                    onStarTapped: handleStarTapped
+                    isStarred: isCurrentRepoStarred,
+                    starWaveTrigger: starWave?.repoID == repo.id ? starWave?.trigger : nil,
+                    onStarTapped: handleStarTapped,
+                    onUnstarTapped: presentUnstarDataChoice
                 ) {
                     trailingActionsView
                 }
@@ -918,16 +938,36 @@ struct RepoDetailScaffold<Body: View, HeroExt: View>: View {
         }
     }
 
-    /// 已 Star 仓库取消前统一展示删除清单；只有知识库成员才出现“同时移出知识库”。
+    private var isCurrentRepoStarred: Bool {
+        repo.isStarred || dependencies.starredRegistry.contains(ghRepoId: repo.id)
+    }
+
     private func handleStarTapped() async throws {
-        let isCurrentlyStarred = repo.isStarred || dependencies.starredRegistry.contains(ghRepoId: repo.id)
-        guard isCurrentlyStarred else {
-            try await onStarTapped(nil)
+        guard !isCurrentRepoStarred else { return }
+        starWave = nil
+        let repoID = repo.id
+        let requestID = UUID()
+        starWaveRequestID = requestID
+        defer {
+            if starWaveRequestID == requestID {
+                starWaveRequestID = nil
+            }
+        }
+        try await onStarTapped(nil)
+        // 登录入口也会正常返回。只有当前请求的 Star 已写入 Registry，才显示成功动效。
+        if starWaveRequestID == requestID, dependencies.starredRegistry.contains(ghRepoId: repoID) {
+            starWave = (repoID: repoID, trigger: requestID)
+        }
+    }
+
+    /// 立即打开确认窗，由 Sheet 查询知识库归属和承载执行进度。
+    private func presentUnstarDataChoice() {
+        guard dependencies.authSession.state.isAuthenticated else {
+            dependencies.authSession.requestLoginSheet()
             return
         }
-        // 不能依赖 `.task(id:)` 是否已经完成；点击当下重新读取，确保入库仓库一定展示扩展选项。
-        await loadLibraryState(for: repo)
-        isShowingUnstarDataChoice = true
+        starWave = nil
+        unstarTarget = repo
     }
 
     /// trailingActions 派发渲染（按 RepoDetailAction enum 类型）。

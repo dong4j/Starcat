@@ -74,6 +74,9 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
     let onIssuesTapped: (() -> Void)?
     let xProjectsSource: XProjectsDetailContext?
     let selectionID: Int64?
+    private let isStarred: Bool
+    private let starWaveTrigger: UUID?
+    private let onUnstarTapped: () -> Void
     private let trailingActions: TrailingActions
 
     /// OpenSSF 与 Repo Health 都放在 `full_name` 同行。
@@ -104,7 +107,10 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
         onIssuesTapped: (() -> Void)? = nil,
         xProjectsSource: XProjectsDetailContext? = nil,
         selectionID: Int64? = nil,
+        isStarred: Bool,
+        starWaveTrigger: UUID? = nil,
         onStarTapped: @escaping () async throws -> Void,
+        onUnstarTapped: @escaping () -> Void,
         @ViewBuilder trailingActions: () -> TrailingActions
     ) {
         self.repo = repo
@@ -120,7 +126,10 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
         self.onIssuesTapped = onIssuesTapped
         self.xProjectsSource = xProjectsSource
         self.selectionID = selectionID
+        self.isStarred = isStarred
+        self.starWaveTrigger = starWaveTrigger
         self.onStarTapped = onStarTapped
+        self.onUnstarTapped = onUnstarTapped
         self.trailingActions = trailingActions()
     }
 
@@ -166,23 +175,26 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
     }
 
     private var headerContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            descriptionSection
-            VStack(alignment: .leading, spacing: 8) {
-                statsSection
-                if let onLanguageTapped {
-                    RepositoryLanguageDistributionBar(
-                        repo: repo,
-                        service: RepositoryLanguageService(
-                            apiClient: dependencies.apiClient,
-                            cache: dependencies.repositoryInsightsCache
-                        ),
-                        onLanguageTapped: onLanguageTapped
-                    )
+        // 点阵跟随原生头部出入场。各头部独立测量按钮，过渡时不会取到离场视图的波源。
+        ColorDotWave(trigger: starWaveTrigger, cornerRadius: 0, drawingOutset: 12) { _ in
+            VStack(alignment: .leading, spacing: 12) {
+                header
+                descriptionSection
+                VStack(alignment: .leading, spacing: 8) {
+                    statsSection
+                    if let onLanguageTapped {
+                        RepositoryLanguageDistributionBar(
+                            repo: repo,
+                            service: RepositoryLanguageService(
+                                apiClient: dependencies.apiClient,
+                                cache: dependencies.repositoryInsightsCache
+                            ),
+                            onLanguageTapped: onLanguageTapped
+                        )
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -191,12 +203,14 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
             RepoMetadataAvatarButton(repo: repo) {
                 showOwnerCard = true
             }
+            .colorDotWaveRefraction()
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     RepoFullNameTitleView(repo: repo, isFollowingOwner: isFollowingOwner) {
                         showOwnerCard = true
                     }
+                    .colorDotWaveRefraction()
 
                     OpenSSFInlineBadge(repo: repo) {
                         showOpenSSFScoreSheet = true
@@ -342,13 +356,15 @@ struct RepoMetadataHeaderView<TrailingActions: View>: View {
             // shake / error-flash 4 状态。已 star → ⭐ 实心黄；未 star →
             // ☆ 空心灰；API 进行中 → ProgressView；失败 → 抖动 + 短暂红色。
             StarStatChipButton(
-                isStarred: repo.isStarred,
+                isStarred: isStarred,
                 count: repo.starsCount,
                 ghRepoId: repo.id,
                 repoFullName: repo.fullName,
-                helpKey: starHelpKey,
-                action: onStarTapped
+                helpKey: isStarred ? "repo.unstar" : starHelpKey,
+                onStarTapped: onStarTapped,
+                onUnstarTapped: onUnstarTapped
             )
+            .colorDotWaveSource()
             .gettingStartedAnchor(.unstarRepo)
 
             // Forks 按所有权分流：别人的仓打开 /fork，自己的原创仓打开网络页，

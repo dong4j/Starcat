@@ -18,7 +18,7 @@
 //  |---|---|---|
 //  | 已 star（idle） | ⭐ 实心黄 + 数字 | repo.isStarred == true && !isLoading |
 //  | 未 star（idle） | ☆ 空心灰 + 数字 | repo.isStarred == false && !isLoading |
-//  | API 进行中 | ProgressView 替代图标 + 数字保留 | 点击后到 await 结束之间 |
+//  | Star 进行中 | ProgressView 替代图标 + 数字保留 | 请求到 await 结束之间 |
 //  | API 失败 | chip 抖动 + 短暂红色 600ms | action throws |
 //
 //  关键约束（设计 §3.2.3）：
@@ -28,31 +28,9 @@
 //    抖动这种**纯本地**反馈。
 //  - **不弹 toast / alert**（Q2 决策）—— 失败仅 chip 抖动 + 短暂红色，调用
 //    方 catch 后无需做 UI 反馈，AppLog 记日志即可。
-//  - **防双击**（N1 决策）—— 点击立刻 isLoading = true，禁用按钮直到 action
-//    返回 / 抛错。
-//  - **未登录门控**由调用方在 action 闭包内做（如 authSession.signIn() 后
-//    return），本组件不知道登录态。
-//
-//  调用契约：
-//
-//  ```swift
-//  StarStatChipButton(
-//      isStarred: repo.isStarred,
-//      count: repo.starsCount,
-//      helpKey: repo.isStarred ? "repo.unstar" : "repo.star",
-//      action: {
-//          guard authSession.state.isAuthenticated else {
-//              authSession.signIn()
-//              return    // 不抛错，chip 不抖
-//          }
-//          if repo.isStarred {
-//              try await dependencies.starActionService.unstar(repo: repo)
-//          } else {
-//              _ = try await dependencies.starActionService.star(owner: repo.owner, repo: repo.name)
-//          }
-//      }
-//  )
-//  ```
+//  - **防双击**（N1 决策）—— 加星时立即进入 loading，禁用按钮直到请求返回。
+//  - **取消 Star** 同步打开确认窗，由确认窗反馈执行进度和错误。
+//  - **未登录门控**由调用方处理。
 //
 
 import SwiftUI
@@ -69,10 +47,11 @@ struct StarStatChipButton: View {
     let repoFullName: String
     let helpKey: LocalizedStringKey
 
-    /// 点击后执行的异步闭包。
+    /// 加星时执行的异步闭包。
     /// - 抛错 → chip 抖动 + 短暂红色（约 600ms）
     /// - 不抛 → chip 等 action 返回后退出 loading；UI 状态变更由外层数据流驱动
-    let action: () async throws -> Void
+    let onStarTapped: () async throws -> Void
+    let onUnstarTapped: () -> Void
 
     /// API 进行中（点击 → action 返回/抛错）。
     /// 期间禁用按钮防双击，图标位置渲染 ProgressView 替代。
@@ -126,22 +105,20 @@ struct StarStatChipButton: View {
         .modifier(ShakeOnTriggerModifier(trigger: shakeTrigger, reduceMotion: reduceMotion))
     }
 
-    /// 已 star → ⭐ 实心黄；未 star → ☆ 空心灰；loading → ProgressView。
-    @ViewBuilder
+    /// 星形和加载图标共用随字号缩放的位置，切换时保留计数及相邻统计项的位置。
     private var iconOrSpinner: some View {
-        if isLoading {
-            ProgressView()
-                .controlSize(.small)
-                .frame(width: 14, height: 14)
-        } else if isStarred {
-            Image(systemName: "star.fill")
-                .foregroundStyle(.yellow)
-                .font(interfaceScale.font(.bodyEmphasis))
-        } else {
-            Image(systemName: "star")
-                .foregroundStyle(.secondary)
-                .font(interfaceScale.font(.bodyEmphasis))
+        let iconSize = interfaceScale.scaled(StarcatTypography.bodyEmphasis.pointSize)
+        return Group {
+            if isLoading {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Image(systemName: isStarred ? "star.fill" : "star")
+                    .foregroundStyle(isStarred ? Color.yellow : Color.secondary)
+                    .font(interfaceScale.font(.bodyEmphasis))
+            }
         }
+        .frame(width: iconSize, height: iconSize)
     }
 
     private var accessibilityLabel: Text {
@@ -152,23 +129,22 @@ struct StarStatChipButton: View {
         }
     }
 
-    /// 点击处理：guard 防双击 → isLoading = true → 执行 action → 失败时抖动 +
-    /// 短暂红色（reduceMotion 时跳过抖动只闪红色）。
     private func tapped() {
         guard !isLoading else { return }
+        if isStarred {
+            onUnstarTapped()
+            return
+        }
+
+        isLoading = true
         Task { @MainActor in
-            isLoading = true
+            defer { isLoading = false }
             do {
-                let wasStarred = isStarred
-                try await action()
-                if wasStarred {
-                    NotificationCenter.default.post(name: .gettingStartedDidUnstarRepo, object: nil)
-                }
+                try await onStarTapped()
             } catch {
                 triggerFailureFeedback()
                 AppLog.sync.error("star chip action failed: \(error.localizedDescription, privacy: .public)")
             }
-            isLoading = false
         }
     }
 

@@ -31,10 +31,11 @@ struct OwnerCardView: View {
     var isCompact = false
     var showsFollowAction = true
 
-    /// 关注请求进行中时显示进度并锁定按钮，避免重复提交。
+    /// 请求期间锁定按钮，反馈样式由卡片的展示场景决定。
     var isFollowInFlight = false
     /// 未登录时保持可点击以触发登录；仅登录后的关注状态查询期禁用。
     var isFollowActionEnabled = true
+    var followAnimationID: UUID?
 
     var onOpenGitHub: () -> Void = {}
     var onClose: () -> Void = {}
@@ -55,20 +56,13 @@ struct OwnerCardView: View {
 
     var body: some View {
         if isCompact {
-            profileContent
+            profileContent(isFollowWavePlaying: false)
         } else {
-            Group {
-                if colorScheme == .dark {
-                    darkCard
-                } else {
-                    lightCard
-                }
-            }
-            .frame(width: 340)
-            .clipShape(cardShape)
-            .overlay {
-                cardShape
-                    .strokeBorder(cardBorderColor, lineWidth: colorScheme == .dark ? 5 : 3)
+            ColorDotWave(
+                trigger: isFollowing == true ? followAnimationID : nil,
+                cornerRadius: cardShape.cornerSize.width
+            ) { isPlaying in
+                detailCard(isFollowWavePlaying: isPlaying)
             }
             .shadow(
                 color: .black.opacity(colorScheme == .dark ? 0.34 : 0.14),
@@ -78,14 +72,33 @@ struct OwnerCardView: View {
         }
     }
 
+    private func detailCard(isFollowWavePlaying: Bool) -> some View {
+        Group {
+            if colorScheme == .dark {
+                darkCard(isFollowWavePlaying: isFollowWavePlaying)
+            } else {
+                lightCard(isFollowWavePlaying: isFollowWavePlaying)
+            }
+        }
+        .frame(width: 340)
+        .clipShape(cardShape)
+        .overlay {
+            cardShape
+                .strokeBorder(cardBorderColor, lineWidth: colorScheme == .dark ? 5 : 3)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
     // MARK: - A：明亮主题
 
-    private var lightCard: some View {
+    private func lightCard(isFollowWavePlaying: Bool) -> some View {
         VStack(spacing: 0) {
             avatarImage
                 // A 方案的头像区域必须保持正方形，避免横向裁切后留下大块无效底部空间。
                 .frame(width: 324, height: 324)
                 .clipShape(RoundedRectangle(cornerRadius: 20))
+                .colorDotWaveRefraction()
                 .padding(.top, 8)
                 .overlay(alignment: .topTrailing) {
                     // GitHub 入口移入信息区，图片上只保留关闭动作，避免遮挡头像主体。
@@ -96,7 +109,7 @@ struct OwnerCardView: View {
                         .padding(.trailing, 2)
                 }
 
-            profileContent
+            profileContent(isFollowWavePlaying: isFollowWavePlaying)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
         }
@@ -105,9 +118,10 @@ struct OwnerCardView: View {
 
     // MARK: - B：黑暗主题
 
-    private var darkCard: some View {
+    private func darkCard(isFollowWavePlaying: Bool) -> some View {
         VStack(spacing: -48) {
             darkAvatarStage
+                .colorDotWaveRefraction()
                 .overlay(alignment: .topTrailing) {
                     // GitHub 入口统一放到姓名行；头像右上角只保留关闭动作。
                     SheetCloseButton(action: onClose)
@@ -116,7 +130,7 @@ struct OwnerCardView: View {
                 }
 
             // 信息区按内容自然增长；组织账号没有贡献数据时不会保留草坪占位。
-            profileContent
+            profileContent(isFollowWavePlaying: isFollowWavePlaying)
                 .padding(.horizontal, 18)
                 .padding(.bottom, 18)
         }
@@ -125,7 +139,7 @@ struct OwnerCardView: View {
 
     // MARK: - 共享信息区
 
-    private var profileContent: some View {
+    private func profileContent(isFollowWavePlaying: Bool) -> some View {
         VStack(alignment: .leading, spacing: colorScheme == .light ? 10 : 12) {
             FollowGraphCardHeader(title: displayName, subtitle: "@\(login)", isCompact: isCompact,
                                   titleColor: primaryContentColor, subtitleColor: secondaryContentColor,
@@ -166,7 +180,7 @@ struct OwnerCardView: View {
 
                 Spacer(minLength: 4)
 
-                if showsFollowAction { followButton }
+                if showsFollowAction { followButton(isFollowWavePlaying: isFollowWavePlaying) }
             }
 
             if contributionPayload != nil {
@@ -267,14 +281,20 @@ struct OwnerCardView: View {
 
     // MARK: - 操作
 
-    private var followButton: some View {
-        Button(action: onToggleFollow) {
+    private func followButton(isFollowWavePlaying: Bool) -> some View {
+        // 详情卡片等写入时保留操作文案，避免进度视图盖住按钮。紧凑卡片还用同一状态表示正在查询。
+        let showsPendingAction = isFollowInFlight && !isCompact
+        // 成功态留在光波上供人辨认；VoiceOver 仍把按钮读作实际可执行的操作。
+        let offersUnfollow = isFollowButtonHovered && !isFollowWavePlaying
+        return Button(action: onToggleFollow) {
             Group {
-                if isFollowInFlight {
+                if showsPendingAction {
+                    Text(isFollowing == true ? "repo.owner.unfollow" : "repo.owner.follow")
+                } else if isFollowInFlight {
                     ProgressView()
                         .controlSize(.small)
                 } else if isFollowing == true {
-                    if isFollowButtonHovered {
+                    if offersUnfollow {
                         Label("repo.owner.unfollow", systemImage: "minus.circle.fill")
                     } else {
                         Label {
@@ -292,14 +312,21 @@ struct OwnerCardView: View {
             .lineLimit(1)
             // 三种状态共用固定内容尺寸，避免 hover 替换图标和文案时改变卡片高度。
             .frame(width: 70, height: 16)
-            .foregroundStyle(followButtonForeground)
+            .foregroundStyle(showsPendingAction ? Color.secondary : followButtonForeground(offersUnfollow: offersUnfollow))
             .padding(.horizontal, 7)
             .padding(.vertical, 6)
-            .background(followButtonFill, in: Capsule())
+            .background(
+                showsPendingAction ? Color.secondary.opacity(0.16) : followButtonFill(offersUnfollow: offersUnfollow),
+                in: Capsule()
+            )
             .overlay {
                 Capsule()
-                    .strokeBorder(followButtonStroke, lineWidth: 1)
+                    .strokeBorder(
+                        showsPendingAction ? Color.clear : followButtonStroke(offersUnfollow: offersUnfollow),
+                        lineWidth: 1
+                    )
             }
+            .colorDotWaveRefraction()
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
@@ -309,6 +336,11 @@ struct OwnerCardView: View {
             isFollowButtonHovered = isFollowing == true && hovering
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: isFollowButtonHovered)
+        .colorDotWaveSource(isEnabled: !isCompact)
+        .accessibilityLabel(
+            Text(isFollowing == true ? "repo.owner.unfollow" : "repo.owner.follow"), isEnabled: isFollowWavePlaying
+        )
+        .accessibilityValue(Text("repo.owner.followingBadge"), isEnabled: isFollowWavePlaying)
     }
 
     // MARK: - 图片
@@ -432,16 +464,16 @@ struct OwnerCardView: View {
         colorScheme == .dark ? .black.opacity(0.80) : .white.opacity(0.96)
     }
 
-    private var followButtonForeground: Color {
+    private func followButtonForeground(offersUnfollow: Bool) -> Color {
         if isFollowing == true {
-            return isFollowButtonHovered ? .red : primaryContentColor
+            return offersUnfollow ? .red : primaryContentColor
         }
         return colorScheme == .dark ? .black : .white
     }
 
-    private var followButtonFill: Color {
+    private func followButtonFill(offersUnfollow: Bool) -> Color {
         if isFollowing == true {
-            if isFollowButtonHovered {
+            if offersUnfollow {
                 return .red.opacity(colorScheme == .dark ? 0.18 : 0.09)
             }
             return colorScheme == .dark ? .white.opacity(0.12) : .primary.opacity(0.06)
@@ -449,9 +481,9 @@ struct OwnerCardView: View {
         return .primary
     }
 
-    private var followButtonStroke: Color {
+    private func followButtonStroke(offersUnfollow: Bool) -> Color {
         guard isFollowing == true else { return .clear }
-        return isFollowButtonHovered
+        return offersUnfollow
             ? .red.opacity(0.48)
             : secondaryContentColor.opacity(0.42)
     }
@@ -495,6 +527,7 @@ struct FollowGraphCardHeader<Avatar: View, Actions: View>: View {
                         .truncationMode(.middle)
                 }
             }
+            .colorDotWaveRefraction()
             Spacer(minLength: 4)
             actions()
             if isCompact {

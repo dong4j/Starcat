@@ -33,6 +33,9 @@ struct OwnerCardSheet: View {
     /// 关注 / 取关操作进行中。
     @State private var isFollowingInFlight = false
 
+    /// 只记录本 Sheet 发起并已成功的关注。读回关注状态也可能变成 true，但不应播放。
+    @State private var followAnimationID: UUID?
+
     /// owner 近一年的贡献草坪；nil = 未加载或不可用，不渲染贡献区。
     @State private var contributionPayload: ContributionCalendarPayload?
 
@@ -50,6 +53,7 @@ struct OwnerCardSheet: View {
             isFollowing: isFollowing,
             isFollowInFlight: isFollowingInFlight,
             isFollowActionEnabled: followActionEnabled,
+            followAnimationID: followAnimationID,
             onOpenGitHub: openGitHubProfile,
             onClose: { dismiss() },
             onOpenExternalLink: openExternalLink,
@@ -142,12 +146,16 @@ struct OwnerCardSheet: View {
         }
         guard let current = isFollowing, !isFollowingInFlight else { return }
 
+        followAnimationID = nil
         isFollowingInFlight = true
         defer { isFollowingInFlight = false }
 
         do {
             try await dependencies.ownerFollowService.setFollowing(!current, login: ownerLogin)
             isFollowing = !current
+            if !current {
+                followAnimationID = UUID()
+            }
         } catch {
             // 失败保留原状态；网络层已经记录错误，资料卡不额外打断用户。
         }

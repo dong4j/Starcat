@@ -158,7 +158,7 @@ struct AccountSettingsView: View {
         let number = metric.value?.formatted(.number.locale(locale))
         return VStack(alignment: .leading, spacing: interfaceScale.scaled(4)) {
             HStack(spacing: interfaceScale.scaled(7)) {
-                SettingsCategoryIcon(symbol: metric.symbol, palette: metric.palette)
+                SettingsCategoryIcon(symbol: metric.symbol, palette: metric.palette, isOverviewMetric: true)
                 Text(verbatim: number ?? (metric.isLoading ? "000" : "—"))
                     .font(interfaceScale.font(.workspaceTitle).monospacedDigit())
                     .foregroundStyle(number == nil ? .secondary : .primary)

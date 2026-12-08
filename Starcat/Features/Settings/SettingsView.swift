@@ -106,7 +106,7 @@ struct SettingsView: View {
         }
     }
 
-    private enum SettingsTab: String, CaseIterable, Hashable, Identifiable {
+    enum SettingsTab: String, CaseIterable, Hashable, Identifiable {
         case account
         case general
         case appearance
@@ -496,7 +496,7 @@ struct SettingsView: View {
                 RemoteAvatar(urlString: user?.avatarUrl, size: 30, cacheVersion: user?.updatedAt)
                     .accessibilityHidden(true)
             } else {
-                SettingsCategoryIcon(symbol: tab.navigationSymbol, palette: tab.iconPalette)
+                SettingsCategoryIcon(tab: tab)
             }
         }
     }

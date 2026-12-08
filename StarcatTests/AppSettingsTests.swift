@@ -351,6 +351,42 @@ struct AppSettingsTests {
         #expect(restored.hideDockIcon == true)
     }
 
+    @Test("Dock 图标保存款式，主题变化后仍加载同一款式", arguments: [DockIconStyle.glass, .enamel])
+    func themedDockIconPersists(_ style: DockIconStyle) {
+        let defaults = makeIsolatedDefaults()
+        let settings = AppSettings(defaults: defaults)
+        settings.appearanceMode = .light
+        settings.dockIconStyle = style
+
+        settings.appearanceMode = .dark
+
+        let restored = AppSettings(defaults: defaults)
+        #expect(restored.dockIconStyle == style)
+        #expect(restored.appearanceMode == .dark)
+    }
+
+    @Test("新款式在双渠道可用，App Store 备选图标只出现在 Direct")
+    func dockIconAvailabilityMatchesBuildChannel() {
+        #expect(DockIconStyle.availableStyles(in: .direct) == [.standard, .appStore, .glass, .enamel])
+        #expect(DockIconStyle.availableStyles(in: .appStore) == [.standard, .glass, .enamel])
+        #expect(DockIconStyle.appStore.availableStyle(in: .appStore) == .standard)
+    }
+
+    @Test("Dock 的明暗版本均可从资源目录加载", arguments: [
+        (DockIconStyle.glass, "DockIconGlassLight", "DockIconGlassDark"),
+        (.enamel, "DockIconEnamelLight", "DockIconEnamelDark"),
+        (.appStore, "DockIconAppStore", "DockIconAppStore")
+    ])
+    func dockIconResolvesThemeAssets(_ style: DockIconStyle, lightName: String, darkName: String) throws {
+        #expect(style.assetName(isDark: false) == lightName)
+        #expect(style.assetName(isDark: true) == darkName)
+        let lightImage = try #require(NSImage(named: lightName))
+        let darkImage = try #require(NSImage(named: darkName))
+        #expect(style.previewImage(isDark: false) === lightImage)
+        #expect(style.previewImage(isDark: true) === darkImage)
+        #expect(DockIconStyle.standard.assetName(isDark: true) == nil)
+    }
+
     @Test("贡献草坪动画: 新安装默认关闭并保留用户主动选择")
     func snakeStyleDefaultsToOffAndPersistsUserChoice() {
         let defaults = makeIsolatedDefaults()

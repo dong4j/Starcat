@@ -1,12 +1,15 @@
 import SwiftUI
 
-/// 用 Starcat 自己的三栏、仓库行和渠道图标预览偏好。所有选择直接写入现有设置。
+/// 用 Starcat 自己的三栏、仓库行和 Dock 图标预览偏好。所有选择直接写入现有设置。
 struct AppearanceSettingsView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.starcatReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var settings = settings
+        let channel = DistributionChannel.current
+        let selectedDockStyle = settings.dockIconStyle.availableStyle(in: channel)
 
         Form {
             SettingsPageIntroduction(
@@ -36,8 +39,8 @@ struct AppearanceSettingsView: View {
 
             Section {
                 HStack(alignment: .top, spacing: 8) {
-                    ForEach(DockIconStyle.allCases) { style in
-                        PreviewChoice(title: style.title, isSelected: settings.dockIconStyle == style) {
+                    ForEach(DockIconStyle.availableStyles(in: channel)) { style in
+                        PreviewChoice(title: style.title, isSelected: selectedDockStyle == style) {
                             select { settings.dockIconStyle = style }
                         } preview: {
                             dockPreview(style)
@@ -90,17 +93,18 @@ struct AppearanceSettingsView: View {
 
     /// 图标与程序坞示意同框，方便比较图案在实际大小和背景上的辨识度。
     private func dockPreview(_ style: DockIconStyle) -> some View {
-        ZStack(alignment: .bottom) {
+        let isDark = (settings.appearanceMode.colorScheme ?? colorScheme) == .dark
+        return ZStack(alignment: .bottom) {
             LinearGradient(
-                colors: style == .graphite
+                colors: style == .appStore
                     ? [Color(red: 0.39, green: 0.43, blue: 0.50), Color(red: 0.19, green: 0.23, blue: 0.29)]
                     : [Color(red: 0.32, green: 0.49, blue: 0.69), Color(red: 0.14, green: 0.25, blue: 0.40)],
                 startPoint: .top, endPoint: .bottom
             )
             HStack(spacing: 5) {
-                ForEach(0..<7) { index in
+                ForEach(0..<5) { index in
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(.white.opacity(index == 3 ? 0 : 0.23 + Double(index % 3) * 0.08))
+                        .fill(.white.opacity(index == 2 ? 0 : 0.23 + Double(index % 3) * 0.08))
                         .frame(width: 8, height: 8)
                 }
             }
@@ -109,7 +113,7 @@ struct AppearanceSettingsView: View {
             .background(.white.opacity(0.20), in: RoundedRectangle(cornerRadius: 6))
             .padding(.bottom, 9)
 
-            Image(nsImage: style.image)
+            Image(nsImage: style.previewImage(isDark: isDark))
                 .resizable()
                 .scaledToFit()
                 .frame(width: 53, height: 53)

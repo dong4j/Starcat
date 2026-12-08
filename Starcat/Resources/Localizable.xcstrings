@@ -581259,6 +581259,72 @@
         }
       }
     },
+    "settings.appearance.dock.appStore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "App-Store-Symbol" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "App Store" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Icono del App Store" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Icône de l’App Store" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Ikon App Store" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Icona dell’App Store" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "App Store アイコン" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "App Store 아이콘" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "App Store-symbool" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Ikona App Store" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Ícone da App Store" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Значок App Store" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "App Store simgesi" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Іконка App Store" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Biểu tượng App Store" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "App Store 版" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "App Store 版" } }
+      }
+    },
+    "settings.appearance.dock.enamel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Emaille" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Enamel" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Esmalte" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Émail" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Lapisan email" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Smalto" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ホーロー" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "에나멜" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Emaille" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Emalia" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Esmalte" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Эмаль" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Mine" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Емаль" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Men sứ" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "珐琅" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "琺瑯" } }
+      }
+    },
+    "settings.appearance.dock.glass" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Glas" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Glass" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Vidrio" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Verre" } },
+        "id" : { "stringUnit" : { "state" : "needs_review", "value" : "Kaca" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Vetro" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ガラス" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "유리" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Glas" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Szkło" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Vidro" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Стекло" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Cam" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Скло" } },
+        "vi" : { "stringUnit" : { "state" : "needs_review", "value" : "Thủy tinh" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "玻璃" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "玻璃" } }
+      }
+    },
     "settings.appearance.dock.graphite" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 暂存最后一个目标，SettingsView 在 onAppear 兜底消费，避免靠固定延迟碰运气。
     private static var pendingSettingsTarget: String?
     private static weak var dependencies: AppDependencies?
+    private var effectiveAppearanceObservation: NSKeyValueObservation?
 
     static func configure(dependencies: AppDependencies) {
         self.dependencies = dependencies
@@ -74,6 +75,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
         Self.observeAppearancePreferences(AppSettings.shared)
+        // 系统外观变化不会写入 AppSettings，应用代理持有观察以覆盖设置窗口关闭的情况。
+        effectiveAppearanceObservation = NSApp.observe(\.effectiveAppearance) { _, _ in
+            Task { @MainActor in
+                let settings = AppSettings.shared
+                guard settings.appearanceMode == .system else { return }
+                settings.dockIconStyle.apply(appearance: NSApp.effectiveAppearance)
+            }
+        }
         Self.dependencies?.iCloudSync.startObservingSystem()
     }
 
@@ -240,7 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
         }
         applyActivationPolicy(hideDockIcon: hideDockIcon)
-        icon.apply()
+        icon.apply(appearance: NSApp.effectiveAppearance)
     }
 
     /// 恢复并激活主窗口。Dock reopen 和菜单栏「打开 Starcat」共用这条路径，避免出现两套

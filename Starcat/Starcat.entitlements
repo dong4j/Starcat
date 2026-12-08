@@ -32,6 +32,10 @@
     <key>com.apple.security.files.user-selected.read-write</key>
     <true/>
 
+    <!-- 订阅发布工作区直接保存附件到系统下载目录。 -->
+    <key>com.apple.security.files.downloads.read-write</key>
+    <true/>
+
     <!--
       注意：keychain-access-groups 已暂时移除。
       该 entitlement 需要 Apple ID development signing（Team），ad-hoc 签名会拒绝编译。

@@ -2,7 +2,7 @@
 //  ReleaseAssetDownloadCoordinator.swift
 //  Starcat
 //
-//  Release 资产下载 UI 协调：NSSavePanel + Downloader；Finder 打开由 Toast「打开」触发。
+//  Release 资产下载 UI 协调：工作区直接保存到下载目录，其他入口通过保存面板选址。
 //
 //  设计参考 `StarredExporter`：面板与网络/落盘分离，View 只 await 结果枚举。
 //
@@ -22,8 +22,17 @@ enum ReleaseAssetDownloadCoordinator {
         case failed(message: String)
     }
 
-    /// 弹保存面板 → 下载。默认不自动弹 Finder；由 Toast「打开」在 Finder 中定位文件。
-    /// - Parameter onProgress: 字节进度 `0...1`，供行内圆形进度环使用。
+    /// 工作区的下载按钮直接开始下载。Finder 入口使用下载器返回的实际路径。
+    static func downloadToDownloads(
+        asset: ReleaseAsset,
+        onProgress: (@Sendable (Double) -> Void)?
+    ) async -> Outcome {
+        await performDownload {
+            try await ReleaseAssetDownloader().downloadToDownloads(asset: asset, onProgress: onProgress)
+        }
+    }
+
+    /// 仓库详情等入口继续用保存面板指定文件位置。
     static func download(
         asset: ReleaseAsset,
         downloader: (any ReleaseAssetDownloading)? = nil,
@@ -46,12 +55,18 @@ enum ReleaseAssetDownloadCoordinator {
             return .cancelled
         }
 
-        do {
+        return await performDownload {
             try await worker.download(asset: asset, to: destination, onProgress: onProgress)
             if revealInFinder {
                 NSWorkspace.shared.activateFileViewerSelecting([destination])
             }
-            return .saved(destination)
+            return destination
+        }
+    }
+
+    private static func performDownload(_ operation: () async throws -> URL) async -> Outcome {
+        do {
+            return .saved(try await operation())
         } catch is CancellationError {
             return .cancelled
         } catch let error as ReleaseAssetDownloadError {

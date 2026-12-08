@@ -21,12 +21,13 @@ struct ReleaseAssetDownloaderTests {
     }
 
     private func sampleAsset(
+        name: String = "app.zip",
         browser: String = "https://github.com/octocat/Hello-World/releases/download/v1/app.zip",
         api: String? = "https://api.github.com/repos/octocat/Hello-World/releases/assets/42"
     ) -> ReleaseAsset {
         ReleaseAsset(
             id: 42,
-            name: "app.zip",
+            name: name,
             contentType: "application/zip",
             size: 4,
             browserDownloadUrl: browser,
@@ -61,6 +62,48 @@ struct ReleaseAssetDownloaderTests {
         #expect(saved == payload)
         #expect(URLProtocolStub.receivedRequests.count == 1)
         #expect(URLProtocolStub.receivedRequests[0].value(forHTTPHeaderField: "Authorization") == "Bearer test-token")
+    }
+
+    @Test("自动保存返回实际编号路径并保留同名文件和复合扩展名")
+    func downloadsKeepExistingFiles() async throws {
+        URLProtocolStub.reset()
+        let payload = Data("new build".utf8)
+        URLProtocolStub.requestHandler = { request in
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, payload)
+        }
+
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: directory) }
+        let original = directory.appendingPathComponent("app.tar.gz")
+        let existingLink = directory.appendingPathComponent("app (1).tar.gz")
+        let missing = directory.appendingPathComponent("missing")
+        let oldPayload = Data("previous build".utf8)
+        try oldPayload.write(to: original)
+        try manager.createSymbolicLink(at: existingLink, withDestinationURL: missing)
+
+        let downloader = makeDownloader()
+        let asset = sampleAsset(name: "app.tar.gz")
+        let first = try await downloader.downloadToDownloads(asset: asset, directory: directory)
+        let second = try await downloader.downloadToDownloads(asset: asset, directory: directory)
+
+        #expect(first.lastPathComponent == "app (2).tar.gz")
+        #expect(second.lastPathComponent == "app (3).tar.gz")
+        #expect(try Data(contentsOf: original) == oldPayload)
+        #expect(try Data(contentsOf: first) == payload)
+        #expect(try Data(contentsOf: second) == payload)
+        #expect(try manager.destinationOfSymbolicLink(atPath: existingLink.path) == missing.path)
+        #expect(try manager.contentsOfDirectory(atPath: directory.path).count == 4)
+    }
+
+    @Test("自动保存拒绝带路径分隔符的资源名称")
+    func downloadsRejectPathComponents() async {
+        let downloader = makeDownloader()
+        await #expect(throws: ReleaseAssetDownloadError.moveFailed) {
+            try await downloader.downloadToDownloads(asset: sampleAsset(name: "../app.zip"))
+        }
     }
 
     @Test("browser 403 时 fallback 到 API URL + octet-stream Accept")

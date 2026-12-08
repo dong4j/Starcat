@@ -27,12 +27,12 @@ final class ReleaseWorkspaceDownloads {
     var fileURL: URL?
 
     init(transfer: @escaping Transfer = { asset, progress in
-        await ReleaseAssetDownloadCoordinator.download(asset: asset, onProgress: progress)
+        await ReleaseAssetDownloadCoordinator.downloadToDownloads(asset: asset, onProgress: progress)
     }) {
         self.transfer = transfer
     }
 
-    /// 先占住文件的保存面板和传输；取消重新保存时仍保留之前真实的 Finder 位置。
+    /// 同一附件只启动一次传输；取消重复下载时仍保留之前真实的 Finder 位置。
     func start(_ asset: ReleaseAsset) async {
         let id = asset.id
         guard transfers[id] == nil else { return }
@@ -68,7 +68,7 @@ final class ReleaseWorkspaceDownloads {
         }
     }
 
-    /// 等传输实际退出才恢复原按钮，期间不允许再次打开同一文件的保存面板。
+    /// 等传输实际退出才恢复原按钮，期间不重复启动同一文件的下载。
     func cancel(_ id: Int64) {
         guard let transfer = transfers[id], case .running = states[id] else { return }
         states[id] = .cancelling

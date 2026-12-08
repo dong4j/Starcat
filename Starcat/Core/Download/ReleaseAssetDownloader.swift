@@ -5,9 +5,9 @@
 //  Release 资产应用内下载（HOM-47 第 9 子项）。
 //
 //  职责：
-//  - 从 GitHub `browser_download_url` 或 REST Asset API 拉取二进制并写入调用方指定路径
+//  - 从 GitHub `browser_download_url` 或 REST Asset API 下载，保存到指定路径或系统下载目录
 //  - 大文件走 `URLSession.downloadTask` 落临时文件再 move，避免整包进内存
-//  - 通过 `Progress.fractionCompleted` 回传圆形进度（UI 不用 indeterminate spinner）
+//  - 通过 `Progress.fractionCompleted` 回传字节进度，保存完成后才返回实际文件 URL
 //
 //  关键约束：
 //  - 必须挂 `GitHubAuthRedirectDelegate`：api.github.com 301 时保留 Authorization（D-25）
@@ -16,6 +16,7 @@
 //  - 进度 KVO 在 URLSession 私有队列回调；闭包必须 @Sendable，UI 侧自己 hop 到 MainActor
 //
 
+import Darwin
 import Foundation
 import Synchronization
 
@@ -81,14 +82,64 @@ actor ReleaseAssetDownloader: ReleaseAssetDownloading {
         to destination: URL,
         onProgress: (@Sendable (Double) -> Void)?
     ) async throws {
+        _ = try await download(asset: asset, onProgress: onProgress) { temporaryFile in
+            let manager = FileManager.default
+            try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if manager.fileExists(atPath: destination.path) {
+                try manager.removeItem(at: destination)
+            }
+            try manager.moveItem(at: temporaryFile, to: destination)
+            return destination
+        }
+    }
+
+    /// 自动保存只允许文件名占用一个路径段，并返回同名避让后的实际位置。
+    func downloadToDownloads(
+        asset: ReleaseAsset,
+        directory: URL = .downloadsDirectory,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) async throws -> URL {
+        let filename = asset.name
+        guard !filename.isEmpty, filename != ".", filename != "..",
+              filename.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\\0")) == nil else {
+            throw ReleaseAssetDownloadError.moveFailed
+        }
+        return try await download(asset: asset, onProgress: onProgress) { temporaryFile in
+            try Self.saveWithoutReplacing(temporaryFile, in: directory, filename: filename)
+        }
+    }
+
+    /// 数据源回退只处理网络与 HTTP 失败。磁盘写入失败无需从备用 URL 再下载一遍。
+    private func download(
+        asset: ReleaseAsset,
+        onProgress: (@Sendable (Double) -> Void)?,
+        save: (URL) throws -> URL
+    ) async throws -> URL {
+        let temporaryFile = try await fetch(asset: asset, onProgress: onProgress)
+        defer { try? FileManager.default.removeItem(at: temporaryFile) }
+        let saved: URL
+        do {
+            try Task.checkCancellation()
+            saved = try save(temporaryFile)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            AppLog.network.error("Release asset move failed: \(error.localizedDescription, privacy: .public)")
+            throw ReleaseAssetDownloadError.moveFailed
+        }
+        onProgress?(1)
+        AppLog.network.info("Release asset saved: \(saved.lastPathComponent, privacy: .public)")
+        return saved
+    }
+
+    private func fetch(asset: ReleaseAsset, onProgress: (@Sendable (Double) -> Void)?) async throws -> URL {
         let token = await tokenProvider.currentToken()
         var lastError: Error?
 
         for source in Self.downloadSources(for: asset) {
             try Task.checkCancellation()
             do {
-                try await download(from: source, token: token, to: destination, onProgress: onProgress)
-                return
+                return try await fetch(from: source, token: token, onProgress: onProgress)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -101,6 +152,37 @@ actor ReleaseAssetDownloader: ReleaseAssetDownloading {
         }
 
         throw lastError ?? ReleaseAssetDownloadError.emptyResponse
+    }
+
+    /// 在目标卷暂存，等文件完整后以排他 rename 发布。并发下载或 Finder 写入同名文件时都会尝试下一编号。
+    private static func saveWithoutReplacing(_ file: URL, in directory: URL, filename: String) throws -> URL {
+        let manager = FileManager.default
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let staging = directory.appendingPathComponent(".starcat-download-\(UUID().uuidString)", isDirectory: true)
+        try manager.createDirectory(at: staging, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: staging) }
+        let payload = staging.appendingPathComponent("payload")
+        try manager.moveItem(at: file, to: payload)
+
+        var candidate = directory.appendingPathComponent(filename)
+        var stem = candidate.deletingPathExtension()
+        var suffix = candidate.pathExtension
+        if stem.pathExtension.lowercased() == "tar", ["gz", "xz", "bz2", "zst"].contains(suffix.lowercased()) {
+            suffix = "\(stem.pathExtension).\(suffix)"
+            stem.deletePathExtension()
+        }
+        let extensionSuffix = suffix.isEmpty ? "" : ".\(suffix)"
+        var copyNumber = 1
+        while true {
+            try Task.checkCancellation()
+            if renameatx_np(AT_FDCWD, payload.path, AT_FDCWD, candidate.path, UInt32(RENAME_EXCL)) == 0 {
+                return candidate
+            }
+            let error = errno
+            guard error == EEXIST else { throw POSIXError(.init(rawValue: error) ?? .EIO) }
+            candidate = directory.appendingPathComponent("\(stem.lastPathComponent) (\(copyNumber))\(extensionSuffix)")
+            copyNumber += 1
+        }
     }
 
     // MARK: - Internal
@@ -130,12 +212,11 @@ actor ReleaseAssetDownloader: ReleaseAssetDownloading {
         return sources
     }
 
-    private func download(
+    private func fetch(
         from source: DownloadSource,
         token: String?,
-        to destination: URL,
         onProgress: (@Sendable (Double) -> Void)?
-    ) async throws {
+    ) async throws -> URL {
         var request = URLRequest(url: source.url)
         request.httpMethod = "GET"
         request.setValue(AppConstants.httpUserAgent, forHTTPHeaderField: "User-Agent")
@@ -157,34 +238,18 @@ actor ReleaseAssetDownloader: ReleaseAssetDownloading {
             throw NetworkError.transport(underlying: error)
         }
 
-        defer { try? FileManager.default.removeItem(at: tempURL) }
-
-        guard let http = response as? HTTPURLResponse else {
-            throw ReleaseAssetDownloadError.emptyResponse
-        }
-        guard (200...299).contains(http.statusCode) else {
-            throw ReleaseAssetDownloadError.httpStatus(http.statusCode)
-        }
-
-        let parent = destination.deletingLastPathComponent()
-        try Task.checkCancellation()
-        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-
-        if FileManager.default.fileExists(atPath: destination.path) {
-            try FileManager.default.removeItem(at: destination)
-        }
-
         do {
-            try FileManager.default.moveItem(at: tempURL, to: destination)
+            guard let http = response as? HTTPURLResponse else {
+                throw ReleaseAssetDownloadError.emptyResponse
+            }
+            guard (200...299).contains(http.statusCode) else {
+                throw ReleaseAssetDownloadError.httpStatus(http.statusCode)
+            }
+            return tempURL
         } catch {
-            AppLog.network.error("Release asset move failed: \(error.localizedDescription, privacy: .public)")
-            throw ReleaseAssetDownloadError.moveFailed
+            try? FileManager.default.removeItem(at: tempURL)
+            throw error
         }
-
-        onProgress?(1)
-        AppLog.network.info(
-            "Release asset saved: \(destination.lastPathComponent, privacy: .public) (\(http.statusCode, privacy: .public))"
-        )
     }
 
     /// 用 downloadTask + Progress KVO，而不是 `session.download(for:)`：后者拿不到字节进度。

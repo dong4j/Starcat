@@ -28,7 +28,7 @@ struct MCPSettingsTab: View {
         return Form {
             SettingsPageIntroduction(
                 title: "settings.mcp.title",
-                iconSource: .business(.mcp),
+                tab: .mcp,
                 description: "settings.mcp.introduction.description",
                 context: "settings.mcp.content.introduction.context"
             )

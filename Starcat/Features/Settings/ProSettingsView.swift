@@ -213,7 +213,7 @@ struct ProSettingsTab: View {
             VStack(alignment: .leading, spacing: 10) {
                 // 顶对齐 + 缩小插图：避免 1:1 大图把整卡撑到远高于文案区。
                 HStack(alignment: .top, spacing: 12) {
-                    ProCrownIcon(size: 40)
+                    SettingsCategoryIcon(tab: .pro, size: 40)
 
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 8) {

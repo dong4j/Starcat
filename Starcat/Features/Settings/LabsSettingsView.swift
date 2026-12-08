@@ -36,7 +36,7 @@ struct LabsSettingsTab: View {
         Form {
             SettingsPageIntroduction(
                 title: "settings.labs.decision.section",
-                iconSource: .business(.inference),
+                tab: .labs,
                 description: "settings.decision.introduction",
                 context: "settings.decision.usage"
             )

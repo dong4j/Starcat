@@ -56,14 +56,14 @@ struct IntegrationSettingsTab: View {
                 if page == .browserExtensions {
                     SettingsPageIntroduction(
                         title: "settings.navigation.item.browserExtensions",
-                        iconSource: .business(.browserExtensions),
+                        tab: .browserExtensions,
                         description: "settings.integration.browser.introduction.description",
                         context: "settings.integration.browser.introduction.context"
                     )
                 } else {
                     SettingsPageIntroduction(
                         title: "settings.navigation.item.codeAndLocalTools",
-                        iconSource: .business(.codeContext),
+                        tab: .localTools,
                         description: "settings.integration.tools.configuration.description",
                         context: "settings.integration.tools.configuration.context"
                     )

@@ -19,7 +19,7 @@ struct DiagnosticsSettingsTab: View {
         Form {
             SettingsPageIntroduction(
                 title: "settings.navigation.item.diagnosticsSupport",
-                iconSource: .business(.diagnostics),
+                tab: .diagnostics,
                 description: "settings.diagnostics.layout.introduction.description",
                 context: "settings.diagnostics.layout.introduction.context"
             )

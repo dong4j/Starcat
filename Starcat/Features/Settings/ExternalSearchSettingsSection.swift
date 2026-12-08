@@ -48,12 +48,7 @@ struct ExternalSearchSettingsSection: View {
     private var introductionSection: some View {
         Section {
             HStack(spacing: 16) {
-                Image(systemName: "globe")
-                    .font(.title)
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 48, height: 48)
-                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                    .accessibilityHidden(true)
+                SettingsCategoryIcon(tab: .externalSearch, size: 48)
 
                 Divider()
                     .frame(height: 48)

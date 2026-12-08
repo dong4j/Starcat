@@ -27,7 +27,7 @@ struct SearchIndexSettingsView: View {
             Form {
                 SettingsPageIntroduction(
                     title: "settings.navigation.item.searchIndex",
-                    iconSource: .business(.retrieval),
+                    tab: .aiIndexContext,
                     description: "settings.searchIndex.introduction.description",
                     context: "settings.searchIndex.introduction.context"
                 )

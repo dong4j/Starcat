@@ -9,6 +9,12 @@ struct AppearanceSettingsView: View {
         @Bindable var settings = settings
 
         Form {
+            SettingsPageIntroduction(
+                title: "settings.general.appearance",
+                tab: .appearance,
+                description: "settings.general.appearanceMode.description"
+            )
+
             Section {
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(AppearanceMode.allCases) { mode in

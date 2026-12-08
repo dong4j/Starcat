@@ -405,12 +405,7 @@ struct AISettingsTab: View {
     private var modelsIntroductionSection: some View {
         Section {
             HStack(spacing: 16) {
-                Image(systemName: "cpu")
-                    .font(.title)
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 48, height: 48)
-                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                    .accessibilityHidden(true)
+                SettingsCategoryIcon(tab: .aiModels, size: 48)
 
                 Divider()
                     .frame(height: 48)
@@ -931,11 +926,7 @@ struct AISettingsTab: View {
     private var automationIntroductionSection: some View {
         Section {
             HStack(spacing: 16) {
-                BusinessIcon(.automation, pointSize: 24)
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 48, height: 48)
-                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                    .accessibilityHidden(true)
+                SettingsCategoryIcon(tab: .aiAutomation, size: 48)
 
                 Divider()
                     .frame(height: 48)

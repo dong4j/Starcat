@@ -8,23 +8,17 @@
 
 import SwiftUI
 
-/// 扩展与连接各页共用的说明入口，长语言按内容自然增高，不占用额外弹性高度。
+/// 设置页共用的说明卡片，长语言按内容自然增高。
 struct SettingsPageIntroduction: View {
     let title: LocalizedStringKey
-    /// 页面身份图标来源：设置页入口统一走 Lucide 业务资产（批次 3 收口）。
-    let iconSource: BusinessIcon.Source
+    let tab: SettingsView.SettingsTab
     let description: LocalizedStringKey
-    let context: LocalizedStringKey
+    var context: LocalizedStringKey? = nil
 
     var body: some View {
         Section {
             HStack(spacing: 16) {
-                // 页面身份卡片沿用现有通用、翻译页的强调图标，区别于普通分组标题。
-                BusinessIcon(source: iconSource, pointSize: 30)
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 48, height: 48)
-                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                    .accessibilityHidden(true)
+                SettingsCategoryIcon(tab: tab, size: 48)
 
                 Divider()
                     .frame(height: 48)
@@ -40,10 +34,12 @@ struct SettingsPageIntroduction: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(context)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let context {
+                        Text(context)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

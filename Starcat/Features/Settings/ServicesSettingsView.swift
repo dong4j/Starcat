@@ -75,7 +75,7 @@ struct ServicesSettingsTab: View {
         Form {
             SettingsPageIntroduction(
                 title: "settings.navigation.item.customServices",
-                iconSource: .business(.services),
+                tab: .services,
                 description: "settings.services.introduction.description",
                 context: "settings.services.introduction.context"
             )

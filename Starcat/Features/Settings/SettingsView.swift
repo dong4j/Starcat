@@ -885,12 +885,7 @@ struct SettingsView: View {
             // 与通用页沿用同一说明卡片结构，表面仍由 grouped Form 提供。
             Section {
                 HStack(spacing: 16) {
-                    Image(systemName: "bell.fill")
-                        .font(.title)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 48, height: 48)
-                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                        .accessibilityHidden(true)
+                    SettingsCategoryIcon(tab: .notifications, size: 48)
 
                     Divider()
                         .frame(height: 48)
@@ -996,12 +991,7 @@ struct SettingsView: View {
             // 与通用、通知页保持一致，分类说明仍由原生 grouped Section 承载。
             Section {
                 HStack(spacing: 16) {
-                    Image(systemName: "keyboard")
-                        .font(.title)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 48, height: 48)
-                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                        .accessibilityHidden(true)
+                    SettingsCategoryIcon(tab: .shortcuts, size: 48)
 
                     Divider()
                         .frame(height: 48)
@@ -1157,12 +1147,7 @@ struct SettingsView: View {
             // 沿用通用页的说明卡片，避免在 grouped Form 中额外叠加卡片表面。
             Section {
                 HStack(spacing: 16) {
-                    Image(systemName: "checkmark.shield")
-                        .font(.title)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 48, height: 48)
-                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                        .accessibilityHidden(true)
+                    SettingsCategoryIcon(tab: .privacy, size: 48)
 
                     Divider()
                         .frame(height: 48)
@@ -1947,7 +1932,7 @@ private struct StorageSettingsTab: View {
         return Form {
             SettingsPageIntroduction(
                 title: "settings.navigation.item.dataStorage",
-                iconSource: .business(.storage),
+                tab: .storage,
                 description: "settings.storage.layout.introduction.description",
                 context: "settings.storage.layout.introduction.context"
             )

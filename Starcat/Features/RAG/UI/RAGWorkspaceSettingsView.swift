@@ -81,10 +81,10 @@ enum RAGSettingsSection: String, CaseIterable, Identifiable {
         }
     }
 
-    var businessIcon: BusinessIcon.Symbol {
+    var settingsTab: SettingsView.SettingsTab {
         switch self {
-        case .inference: return .inference
-        case .retrieval: return .retrieval
+        case .inference: return .ragInference
+        case .retrieval: return .ragRetrieval
         }
     }
 }
@@ -369,11 +369,7 @@ struct RAGWorkspaceSettingsView: View {
     private func introductionSection(_ section: RAGSettingsSection) -> some View {
         return Section {
             HStack(spacing: 16) {
-                BusinessIcon(section.businessIcon, pointSize: 28)
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 48, height: 48)
-                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                    .accessibilityHidden(true)
+                SettingsCategoryIcon(tab: section.settingsTab, size: 48)
                 Divider()
                     .frame(height: 48)
                     .accessibilityHidden(true)

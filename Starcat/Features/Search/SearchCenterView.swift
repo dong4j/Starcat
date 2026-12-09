@@ -154,6 +154,7 @@ struct SearchCenterView: View {
                 },
                 isLibraryWorking: libraryOperationRepoID == candidate.displayRepo?.id
             )
+            .id(candidate.id)
             .appSheetRootEnvironment(dependencies)
         }
         .sheet(item: $viewModel.paywallContext) { context in
@@ -3029,6 +3030,17 @@ private struct SearchRemoteRepoDetailView: View {
         let repo: Repo
     }
 
+    /// 每次成功生成独立触发值，波源同时随回执更新。
+    private struct ActionWave: Equatable {
+        enum Source: String {
+            case star
+            case library
+        }
+
+        let trigger = UUID()
+        let source: Source
+    }
+
     /// 已确认 indexed 的外部 wiki 链接（DeepWiki / ZRead / CodeWiki）。
     /// `.task(id: candidate.identity)` 触发 fetch，未收录 / 失败时保持空数组
     /// → 整行隐藏（与 `RepoWikiMenu` 的"未收录不占 UI"语义一致）。
@@ -3045,6 +3057,10 @@ private struct SearchRemoteRepoDetailView: View {
     @State private var libraryOverride: Bool?
     /// 同时驱动 Star chip 的加载反馈与防连点，和知识库按钮保持一致。
     @State private var isStarToggleInFlight = false
+
+    /// 卡片收起后，已经发出的写入仍可完成，其回执结束于原来的展示会话。
+    @State private var presentationID: UUID?
+    @State private var actionWave: ActionWave?
 
     /// 折叠菜单 popover 显隐。点 ··· 触发；菜单项点击后置 false 关闭。
     @State private var isOverflowPresented = false
@@ -3067,6 +3083,7 @@ private struct SearchRemoteRepoDetailView: View {
     /// 卡片宽度。480pt 足以容纳 owner / repo 双行 + 头像 + 顶栏徽章；再窄
     /// 顶栏会挤压 license / score 徽章；再宽就显得空旷不像「快速决策卡」。
     private static let cardWidth: CGFloat = 480
+    private static let cardCornerRadius: CGFloat = 18
 
     /// 头像直径。与 `RepoMetadataHeaderView` 的 hero 头像保持一致视觉档次。
     private static let avatarSize: CGFloat = 44
@@ -3097,10 +3114,38 @@ private struct SearchRemoteRepoDetailView: View {
         }
         .frame(width: Self.cardWidth)
         .fixedSize(horizontal: false, vertical: true)
+        .onAppear {
+            presentationID = UUID()
+        }
+        .onDisappear {
+            presentationID = nil
+            actionWave = nil
+            isStarToggleInFlight = false
+        }
     }
 
-    @ViewBuilder
     private func content(repo: Repo) -> some View {
+        ColorDotWave(
+            trigger: actionWave,
+            cornerRadius: Self.cardCornerRadius,
+            sourceID: actionWave?.source.rawValue,
+            palette: actionWave?.source == .library ? .rose : .spectrum
+        ) { _ in
+            cardContent(repo: repo)
+        }
+        // Wiki 查询跟随卡片身份，点阵重播时复用同一任务。
+        .task(id: candidate.identity) {
+            await loadWikiLinks(repo: repo)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .wikiCacheDidChange)) { notification in
+            reloadWikiLinksIfChanged(notification, repo: repo)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .wikiCacheDidReset)) { notification in
+            reloadWikiLinksIfReset(notification, repo: repo)
+        }
+    }
+
+    private func cardContent(repo: Repo) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             header(repo: repo)
             if let description = repo.description, !description.isEmpty {
@@ -3139,19 +3184,6 @@ private struct SearchRemoteRepoDetailView: View {
             actionRow(repo: repo)
         }
         .padding(20)
-        // `.task` 必须挂在 `content(repo:)` 内层 VStack 上(它永远存在,与 RepoWikiMenu
-        // v1.2 修订里"EmptyView 不调度 task"是同款坑的反向避雷)。`id` 用 candidate
-        // identity:repo 不变时 task 不重跑;切到下一个候选时(如果未来支持卡片间
-        // 切换)task 会自动取消旧请求并对新 repo 重新发起,与 RepoWikiMenu 行为一致。
-        .task(id: candidate.identity) {
-            await loadWikiLinks(repo: repo)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .wikiCacheDidChange)) { notification in
-            reloadWikiLinksIfChanged(notification, repo: repo)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .wikiCacheDidReset)) { notification in
-            reloadWikiLinksIfReset(notification, repo: repo)
-        }
     }
 
     private var emptyState: some View {
@@ -3174,6 +3206,7 @@ private struct SearchRemoteRepoDetailView: View {
     private func header(repo: Repo) -> some View {
         HStack(alignment: .top, spacing: 12) {
             ownerAvatar(repo: repo)
+                .colorDotWaveRefraction()
 
             VStack(alignment: .leading, spacing: 2) {
                 // owner / name 都是 GitHub 数据，必须 verbatim 防止 SwiftUI 误把
@@ -3186,6 +3219,7 @@ private struct SearchRemoteRepoDetailView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
+            .colorDotWaveRefraction()
 
             Spacer(minLength: 8)
 
@@ -3538,6 +3572,7 @@ private struct SearchRemoteRepoDetailView: View {
                 isWorking: isStarToggleInFlight,
                 action: toggleStar
             )
+            .colorDotWaveSource(id: ActionWave.Source.star.rawValue)
             SearchDetailActionChip(
                 systemImage: effectiveIsInLibrary ? "heart.fill" : "heart",
                 titleKey: nil,
@@ -3546,6 +3581,7 @@ private struct SearchRemoteRepoDetailView: View {
                 isWorking: isLibraryWorking,
                 action: toggleLibrary
             )
+            .colorDotWaveSource(id: ActionWave.Source.library.rawValue)
             SearchDetailActionChip(
                 systemImage: "sparkles",
                 titleKey: nil,
@@ -3569,19 +3605,28 @@ private struct SearchRemoteRepoDetailView: View {
     }
 
     private func toggleStar() {
-        guard !isStarToggleInFlight else { return }
+        guard !isStarToggleInFlight, let presentationID else { return }
+        let wasStarred = effectiveIsStarred
+        if actionWave?.source == .star {
+            actionWave = nil
+        }
         isStarToggleInFlight = true
         Task { @MainActor in
-            defer { isStarToggleInFlight = false }
+            defer {
+                if self.presentationID == presentationID {
+                    isStarToggleInFlight = false
+                }
+            }
             do {
-                // API 成功才改 UI（与 StarStatChipButton「不做乐观 UI」一致）：
-                // 先记下点击前状态，成功后再用 Bool 差驱动 starsCount ±1。
-                let wasStarred = effectiveIsStarred
                 let nowStarred = try await onToggleStar()
+                guard self.presentationID == presentationID else { return }
                 starredOverride = nowStarred
                 if wasStarred != nowStarred, let repo = candidate.displayRepo {
                     let base = starsCountOverride ?? repo.starsCount
                     starsCountOverride = max(0, base + (nowStarred ? 1 : -1))
+                }
+                if !wasStarred && nowStarred {
+                    actionWave = ActionWave(source: .star)
                 }
             } catch {
                 AppLog.network.error("Search detail star toggle failed: \(error.localizedDescription, privacy: .public)")
@@ -3590,9 +3635,16 @@ private struct SearchRemoteRepoDetailView: View {
     }
 
     private func toggleLibrary() {
-        Task {
-            if let next = await onToggleLibrary() {
-                libraryOverride = next
+        guard !isLibraryWorking, let presentationID else { return }
+        if actionWave?.source == .library {
+            actionWave = nil
+        }
+        Task { @MainActor in
+            guard let isInLibrary = await onToggleLibrary(),
+                  self.presentationID == presentationID else { return }
+            libraryOverride = isInLibrary
+            if isInLibrary {
+                actionWave = ActionWave(source: .library)
             }
         }
     }

@@ -30,6 +30,7 @@ struct RepoSkillDetailPane: View {
     @State private var document: RepoSkillReadingCache.Document?
     @State private var renderedDocumentID: String?
     @State private var presentedSkill: RepoSkill?
+    @State private var presentedTab: Tab?
     @State private var isContentVisible = false
     @State private var isSkeletonVisible = true
     @State private var translationVM: ReadmeTranslationViewModel
@@ -68,6 +69,10 @@ struct RepoSkillDetailPane: View {
     private var isContentReady: Bool {
         document?.skillID == skill.id
             && (tab != .manifest || showsManifestSource || renderedDocumentID == skill.id)
+    }
+
+    private var isContentInteractive: Bool {
+        presentedTab == tab && isContentReady && isContentVisible
     }
 
     /// 文件清单与正文保留同一份展示快照，避免旧页尚未退场时先换成新 Skill 的附件。
@@ -120,59 +125,39 @@ struct RepoSkillDetailPane: View {
             // 放大按钮固定在这行，不因切换到文件或目录而让正文上下跳动。
             .frame(minHeight: 28)
 
-            Group {
-                if tab == .manifest {
-                    manifest
-                } else if document == nil {
-                    Color.clear
-                } else {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 18) {
-                            switch tab {
-                            case .manifest: EmptyView()
-                            case .files: fileList
-                            case .tree: fileTree
+            tabContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .blur(radius: reduceMotion || isContentVisible ? 0 : 10)
+                .opacity(isContentVisible ? 1 : 0)
+                .clipped()
+                .allowsHitTesting(isContentInteractive)
+                .accessibilityHidden(!isContentInteractive)
+                .overlay {
+                    if isSkeletonVisible {
+                        RepoSkillSkeletonView(layout: skeletonLayout)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .transition(.opacity)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if tab == .manifest {
+                        VStack(spacing: 10) {
+                            if showsManifestSource {
+                                manifestSourceCopyButton
+                                    .id(skill.id)
+                                    .disabled(!isContentInteractive || skill.manifest.isEmpty)
                             }
+                            installButton
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(18)
+                        .padding(.trailing, ReadmeWebView.floatingToolbarTrailingInset)
+                        .padding(.bottom, 14)
                     }
-                    .id("\(contentSkill.id)-\(tab)")
-                    .transition(.opacity)
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .blur(radius: reduceMotion || isContentVisible ? 0 : 10)
-            .opacity(isContentVisible ? 1 : 0)
-            .clipped()
-            .allowsHitTesting(isContentReady && isContentVisible)
-            .accessibilityHidden(!isContentReady || !isContentVisible)
-            .overlay {
-                if isSkeletonVisible {
-                    RepoSkillSkeletonView(layout: skeletonLayout)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .transition(.opacity)
+                .background(RepoSkillPanelStyle.panelColor(colorScheme), in: RoundedRectangle(cornerRadius: 8))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(Color.primary.opacity(0.09))
                 }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if tab == .manifest {
-                    VStack(spacing: 10) {
-                        if showsManifestSource {
-                            manifestSourceCopyButton
-                                .id(skill.id)
-                                .disabled(!isContentReady || !isContentVisible || skill.manifest.isEmpty)
-                        }
-                        installButton
-                    }
-                    .padding(.trailing, ReadmeWebView.floatingToolbarTrailingInset)
-                    .padding(.bottom, 14)
-                }
-            }
-            .background(RepoSkillPanelStyle.panelColor(colorScheme), in: RoundedRectangle(cornerRadius: 8))
-            .overlay {
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(Color.primary.opacity(0.09))
-            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -253,8 +238,7 @@ struct RepoSkillDetailPane: View {
         }
         .onChange(of: tab) { _, _ in
             aiInstallToast = nil
-            renderedDocumentID = nil
-            updateContentVisibility()
+            updateContentVisibility(isTabChange: true)
         }
         .onChange(of: showsManifestSource) { _, showsSource in
             if showsSource { aiInstallToast = nil }
@@ -298,6 +282,30 @@ struct RepoSkillDetailPane: View {
                 updateContentVisibility()
             } catch {
                 // 快速点选会取消旧任务；旧正文不能在新标题下回填。
+            }
+        }
+    }
+
+    private var tabContent: some View {
+        ZStack {
+            // 保留已渲染的阅读器，回到 SKILL.md 时可复用 DOM 与滚动位置。
+            if tab == .manifest || presentedTab == .manifest || renderedDocumentID != nil {
+                manifest
+                    .opacity(presentedTab == .manifest ? 1 : 0)
+                    .allowsHitTesting(presentedTab == .manifest)
+                    .accessibilityHidden(presentedTab != .manifest)
+            }
+            if let presentedTab, presentedTab != .manifest, document != nil {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        if presentedTab == .files { fileList } else { fileTree }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(18)
+                }
+                .id("\(contentSkill.id)-\(presentedTab)")
+                .transition(.opacity)
+                .zIndex(1)
             }
         }
     }
@@ -354,7 +362,7 @@ struct RepoSkillDetailPane: View {
     }
 
     private var isManifestPreviewDisabled: Bool {
-        document?.skillID != skill.id || !isContentVisible
+        !isContentInteractive
     }
 
     @ViewBuilder private var detailToolbar: some View {
@@ -476,11 +484,13 @@ struct RepoSkillDetailPane: View {
         }
     }
 
-    /// 骨架和内容共用一次淡化事务；正文仍须等当前 WebView 的就绪回调，不能以 HTML 准备完成代替。
-    private func updateContentVisibility() {
-        withAnimation(contentAnimation) {
-            isContentVisible = isContentReady
-            isSkeletonVisible = !isContentReady
+    /// 已就绪的页签在同一事务中交接；HTML 尚未渲染时，先让旧页退场并显示骨架。
+    private func updateContentVisibility(isTabChange: Bool = false) {
+        let ready = isContentReady
+        withAnimation(reduceMotion && isTabChange ? nil : contentAnimation) {
+            if ready { presentedTab = tab }
+            isContentVisible = ready
+            isSkeletonVisible = !ready
         }
     }
 
@@ -585,7 +595,8 @@ struct RepoSkillDetailPane: View {
                     translationMode: document.skillID == skill.id && !showsManifestSource
                         ? settings.readmeTranslationMode : nil,
                     onDocumentReady: revealManifest,
-                    registersFindShortcut: !showsManifestSource && previewedFile == nil
+                    registersFindShortcut: tab == .manifest && isContentInteractive
+                        && !showsManifestSource && previewedFile == nil
                 )
                 .opacity(showsManifestSource ? 0 : 1)
                 .allowsHitTesting(!showsManifestSource)
@@ -655,7 +666,7 @@ struct RepoSkillDetailPane: View {
     private func revealManifest(_ documentID: String) {
         guard documentID == skill.id, document?.skillID == documentID else { return }
         renderedDocumentID = documentID
-        updateContentVisibility()
+        if tab == .manifest { updateContentVisibility() }
     }
 
     /// 相对链接指向扫描时的提交与目录，分支后续更新不会改变预览中的附件版本。

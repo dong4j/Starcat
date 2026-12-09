@@ -278,7 +278,7 @@ struct AppStatusPopover: View {
         case .projectSync: dependencies.mainWindowNavigationDispatcher.navigate(to: .manage(.myProjects))
         case .notificationSync: dependencies.mainWindowNavigationDispatcher.navigate(to: .githubNotifications)
         case .warmup, .readme, .openSSF, .health, .repositoryIndexing,
-             .localModel, .layaModel, .screensaverAvatars, .chatHistoryMigration, .runtimeInstall: break
+             .localModel, .layaModel, .screensaverAvatars, .chatHistoryMigration, .runtimeInstall, .iCloudSync: break
         }
     }
 
@@ -301,7 +301,7 @@ struct AppStatusPopover: View {
             if let value = task.instanceID, let runtime = DownloadableRuntime(rawValue: value) {
                 RuntimeDownloadManager.shared.cancel(runtime)
             }
-        case .screensaverAvatars, .chatHistoryMigration, .projectSync, .notificationSync: break
+        case .screensaverAvatars, .chatHistoryMigration, .projectSync, .notificationSync, .iCloudSync: break
         }
     }
 

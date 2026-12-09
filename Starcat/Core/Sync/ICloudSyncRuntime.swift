@@ -8,9 +8,12 @@ import Observation
 
 /// 可向 CLI/MCP 公开的本机状态：没有账号标识、记录键、关键词、笔记正文或原始错误。
 struct ICloudSyncStatus: Codable, Equatable, Sendable {
-    enum Phase: String, Codable, Sendable {
+    enum Phase: String, Codable, CaseIterable, Sendable {
         case unavailable, signedOut, disabled, requiresPro, checking, accountUnavailable, accountChanged
         case idle, syncing, offline, quota, failed
+
+        /// 设置与后台任务面板共用状态文案，保持阻塞原因一致。
+        var titleKey: String { "settings.icloud.status.\(rawValue)" }
     }
 
     enum CodingKeys: String, CodingKey {

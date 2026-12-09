@@ -6,6 +6,8 @@ import SwiftUI
 
 /// 开关读取已提交的账本状态。确认过程不提前选中，也不由设置窗口直接发起推拉。
 struct ICloudSyncSettingsSection: View {
+    nonisolated static let navigationTarget = "storage.icloud"
+
     private struct ActionFailure {
         let message: LocalizedStringKey
         let accountRevision: Int
@@ -45,7 +47,7 @@ struct ICloudSyncSettingsSection: View {
                     if (syncing || validatingLicense) && !reduceMotion {
                         ProgressView().controlSize(.small).accessibilityHidden(true)
                     }
-                    Text(validatingLicense ? "settings.icloud.action.validatingLicense" : label(for: status.phase))
+                    Text(validatingLicense ? "settings.icloud.action.validatingLicense" : LocalizedStringKey(status.phase.titleKey))
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: syncing || validatingLicense)
             }
@@ -117,23 +119,6 @@ struct ICloudSyncSettingsSection: View {
             confirmationRevision = nil
             actionFailure = nil
             review = nil
-        }
-    }
-
-    private func label(for phase: ICloudSyncStatus.Phase) -> LocalizedStringKey {
-        switch phase {
-        case .unavailable: "settings.icloud.status.unavailable"
-        case .signedOut: "settings.icloud.status.signedOut"
-        case .disabled: "settings.icloud.status.disabled"
-        case .requiresPro: "settings.icloud.status.requiresPro"
-        case .checking: "settings.icloud.status.checking"
-        case .accountUnavailable: "settings.icloud.status.accountUnavailable"
-        case .accountChanged: "settings.icloud.status.accountChanged"
-        case .idle: "settings.icloud.status.idle"
-        case .syncing: "settings.icloud.status.syncing"
-        case .offline: "settings.icloud.status.offline"
-        case .quota: "settings.icloud.status.quota"
-        case .failed: "settings.icloud.status.failed"
         }
     }
 
@@ -217,7 +202,7 @@ struct ICloudSyncSettingsSection: View {
                     } else if phase == .failed {
                         "settings.icloud.action.retryMessage"
                     } else {
-                        label(for: phase)
+                        LocalizedStringKey(phase.titleKey)
                     }
                     actionFailure = .init(message: message, accountRevision: revision)
                 }

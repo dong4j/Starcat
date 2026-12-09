@@ -152,6 +152,9 @@ struct AppBackgroundTaskSnapshot: Equatable {
         if let task = AppBackgroundTask.notificationSync(isSyncing: dependencies.githubNotificationInboxService.isSyncing) {
             tasks.append(task)
         }
+        if let task = AppBackgroundTask.iCloudSync(status: dependencies.iCloudSync.status) {
+            tasks.append(task)
+        }
         return Self(tasks: tasks, warmupOwnsReadme: warmupOwnsReadme)
     }
 }

@@ -196,6 +196,55 @@ struct AppBackgroundTaskTests {
         #expect(AppBackgroundTask.notificationSync(isSyncing: false) == nil)
     }
 
+    @Test("iCloud 检查与推拉共用单个任务身份，待同步数直接跟随账本")
+    func iCloudSyncKeepsOneTask() throws {
+        var status = ICloudSyncStatus(phase: .checking, enabled: true, historyEnabled: true, pendingCount: 4_691)
+        let checking = try #require(AppBackgroundTask.iCloudSync(status: status))
+        #expect(checking.phase == .preparing)
+        #expect(checking.phaseTitleKey == "settings.icloud.status.checking")
+
+        status.phase = .syncing
+        for count in [4_691, 3_495, 0] {
+            status.pendingCount = count
+            let task = try #require(AppBackgroundTask.iCloudSync(status: status))
+            let snapshot = AppBackgroundTaskSnapshot(tasks: [task])
+            #expect(task.id == checking.id)
+            #expect(task.phase == .running)
+            #expect(task.phaseTitleKey == "settings.icloud.status.syncing")
+            #expect(task.detail == .syncPending(count))
+            #expect(snapshot.task(.iCloudSync) == task)
+            #expect(snapshot.isRunning)
+            #expect(snapshot.count == 1)
+            #expect(task.opensWindow && !task.canCancel)
+            let target = try #require(task.settingsTarget)
+            #expect(target == ICloudSyncSettingsSection.navigationTarget)
+            #expect(SettingsView.tab(for: target) == .storage)
+        }
+    }
+
+    @Test("iCloud 断网进入等待，其他阻塞沿用设置中的原因与查看入口", arguments: [
+        ICloudSyncStatus.Phase.offline, .unavailable, .signedOut, .requiresPro, .accountUnavailable, .accountChanged, .quota, .failed
+    ])
+    func iCloudSyncRetainsBlocker(phase: ICloudSyncStatus.Phase) throws {
+        let status = ICloudSyncStatus(phase: phase, enabled: true, pendingCount: 42)
+        let task = try #require(AppBackgroundTask.iCloudSync(status: status))
+        let snapshot = AppBackgroundTaskSnapshot(tasks: [task])
+        #expect(task.phase == (phase == .offline ? .waiting : .failed))
+        #expect(task.phaseTitleKey == phase.titleKey)
+        #expect(task.detail == .none)
+        #expect(!snapshot.isRunning)
+        #expect(snapshot.needsAttention == (phase != .offline))
+        #expect(task.opensWindow && !task.canCancel)
+    }
+
+    @Test("iCloud 切号检查、关闭和完成后不展示任务")
+    func iCloudSyncHidesInactiveStatus() {
+        for phase in ICloudSyncStatus.Phase.allCases {
+            #expect(AppBackgroundTask.iCloudSync(status: .init(phase: phase, pendingCount: 42)) == nil)
+        }
+        #expect(AppBackgroundTask.iCloudSync(status: .init(phase: .idle, enabled: true, pendingCount: 42)) == nil)
+    }
+
     @Test("索引整体失败或处理结束仍有失败项时保留关注入口", arguments: [
         SemanticIndexBuilderStatus.failed(message: "private diagnostic"),
         .completed(processed: 2_077, total: 2_077)
@@ -258,9 +307,10 @@ struct AppBackgroundTaskTests {
         let target = try stringsTable(locale)
         let keys = source.keys.filter { $0.hasPrefix("toolbar.backgroundTasks.") }
         #expect(keys.count == 13)
-        let usedKeys = Set(keys + AppBackgroundTask.Kind.allCases.map(\.titleKey) + [
+        let usedKeys = Set(keys + AppBackgroundTask.Kind.allCases.map(\.titleKey) + ICloudSyncStatus.Phase.allCases.map(\.titleKey) + [
             "toolbar.status.tasks.countFormat", "toolbar.status.tasks.emptyShort", "toolbar.status.tasks.idleCaption",
-            "aiOrganization.banner.viewTask", "aiOrganization.banner.pendingFormat", "aiOrganization.banner.failedFormat"
+            "aiOrganization.banner.viewTask", "aiOrganization.banner.pendingFormat", "aiOrganization.banner.failedFormat",
+            "settings.icloud.pending.label"
         ])
         for key in usedKeys {
             let value = try #require(target[key], "\(locale.rawValue) 缺少 \(key)")
@@ -296,6 +346,25 @@ struct AppBackgroundTaskTests {
                     #expect(size.height == scale.scaled(52))
                 }
             }
+        }
+    }
+
+    @Test("iCloud 行使用当前语言的数值格式，长文案不改变行高", arguments: AppLocale.allCases.filter { $0 != .system })
+    func iCloudSyncRowUsesLocalizedCount(locale: AppLocale) throws {
+        try withLanguage(locale) {
+            let status = ICloudSyncStatus(phase: .syncing, enabled: true, pendingCount: 4_691)
+            let task = try #require(AppBackgroundTask.iCloudSync(status: status))
+            let strings = try stringsTable(locale)
+            let label = try #require(strings["settings.icloud.pending.label"])
+            let count = status.pendingCount.formatted(.number.locale(locale.effectiveLocale))
+            #expect(task.detail.text(locale: locale.effectiveLocale) == "\(label) \(count)")
+            let scale = try #require(InterfaceScale.allCases.last)
+            let view = AppBackgroundTaskRow(task: task, onOpen: {}, onCancel: {})
+                .environment(\.locale, locale.effectiveLocale)
+                .environment(\.starcatInterfaceScale, scale)
+            let size = try measuredSize(view, width: 240)
+            #expect(size.width <= 240)
+            #expect(size.height == scale.scaled(52))
         }
     }
 

@@ -812,6 +812,8 @@ struct SettingsView: View {
             return SettingsLocation(tab: .ragRetrieval)
         case "storage":
             return SettingsLocation(tab: .storage)
+        case ICloudSyncSettingsSection.navigationTarget:
+            return SettingsLocation(tab: .storage, target: target)
         case "diagnostics":
             return SettingsLocation(tab: .diagnostics)
         case "labs":
@@ -854,7 +856,7 @@ struct SettingsView: View {
                 NotificationCenter.default.post(name: .starcatJumpToAIRepoContextSection, object: nil)
             case "integrations.agentRuntime", "integrations.localAPIKey", "integrations.browserPlugin",
                  "integrations.externalSearch", "ai.externalSearch", "integrations.codebaseMemory",
-                 ServicesSettingsTab.xPlatformTarget:
+                 ServicesSettingsTab.xPlatformTarget, ICloudSyncSettingsSection.navigationTarget:
                 isRedispatchingSettingsJump = true
                 NotificationCenter.default.post(name: .starcatJumpToSettingsTab, object: target)
                 isRedispatchingSettingsJump = false
@@ -1932,6 +1934,12 @@ private struct StorageSettingsTab: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            storageForm(using: proxy)
+        }
+    }
+
+    private func storageForm(using proxy: ScrollViewProxy) -> some View {
         let cleaner = CacheCleaner(readmeRepository: readmeRepository)
         @Bindable var settings = settings
         return Form {
@@ -1951,6 +1959,7 @@ private struct StorageSettingsTab: View {
             }
 
             ICloudSyncSettingsSection()
+                .id(ICloudSyncSettingsSection.navigationTarget)
 
             // 总览独立常驻，保留四类占比、颜色及原有汇总口径，折叠明细不会隐藏统计。
             FollowGraphCacheStatisticsView()
@@ -2275,7 +2284,13 @@ private struct StorageSettingsTab: View {
             }
         }
         .formStyle(.grouped)
-        .disclosureScrolling()
+        .disclosureScrolling(using: proxy)
+        .onReceive(NotificationCenter.default.publisher(for: .starcatJumpToSettingsTab)) { note in
+            let target = ICloudSyncSettingsSection.navigationTarget
+            guard note.object as? String == target else { return }
+            // 切页后让 Form 先完成布局，首次打开和已经滚动的设置窗口都能定位。
+            DispatchQueue.main.async { proxy.scrollTo(target, anchor: .top) }
+        }
         .task(id: isLoggedIn) {
             guard isLoggedIn else {
                 stats = .empty

@@ -17,6 +17,7 @@ struct AppBackgroundTask: Identifiable, Equatable {
         case runtimeInstall
         case projectSync
         case notificationSync
+        case iCloudSync
 
         var titleKey: String {
             switch self {
@@ -34,6 +35,7 @@ struct AppBackgroundTask: Identifiable, Equatable {
             case .runtimeInstall: "settings.integration.runtimeDownload.installing"
             case .projectSync: "sidebar.myProjects"
             case .notificationSync: "activity.category.notification"
+            case .iCloudSync: "settings.icloud.section.title"
             }
         }
 
@@ -48,7 +50,7 @@ struct AppBackgroundTask: Identifiable, Equatable {
             case .indexing, .repositoryIndexing: .aiIndex
             case .localModel, .layaModel: .models
             case .screensaverAvatars: .general
-            case .chatHistoryMigration: .storage
+            case .chatHistoryMigration, .iCloudSync: .storage
             case .runtimeInstall: .localTools
             case .projectSync: .myProjects
             case .notificationSync: .notifications
@@ -64,11 +66,12 @@ struct AppBackgroundTask: Identifiable, Equatable {
         var needsAttention: Bool { self == .review || self == .failed }
     }
 
-    /// 待确认/失败数不是执行分母；用互斥表示防止显示成错误的 0/N。
+    /// 待确认、待同步和失败各有单独的计数语义，只有可比总量才显示为进度。
     enum Detail: Equatable {
         case none
         case progress(processed: Int, total: Int)
         case pending(Int)
+        case syncPending(Int)
         case failed(Int)
         case bytes(completed: Int64, total: Int64)
         case fraction(Double)
@@ -81,6 +84,8 @@ struct AppBackgroundTask: Identifiable, Equatable {
                 return "\(min(total, max(0, processed)).formatted(.number.locale(locale))) / \(total.formatted(.number.locale(locale)))"
             case .pending(let count):
                 return String(format: String.l10n("aiOrganization.banner.pendingFormat"), count.formatted(.number.locale(locale)))
+            case .syncPending(let count):
+                return "\(String.l10n("settings.icloud.pending.label")) \(count.formatted(.number.locale(locale)))"
             case .failed(let count):
                 return String(format: String.l10n("aiOrganization.banner.failedFormat"), count.formatted(.number.locale(locale)))
             case let .bytes(completed, total):
@@ -106,8 +111,10 @@ struct AppBackgroundTask: Identifiable, Equatable {
     var canCancel = false
     var opensWindow = false
     var name: String?
+    private let phaseTitleOverride: String?
 
     var title: String { name ?? String.l10n(kind.titleKey) }
+    var phaseTitleKey: String { phaseTitleOverride ?? phase.titleKey }
     var cancelTitleKey: String {
         kind == .localModel || kind == .layaModel ? "settings.localai.model.action.pause" : "toolbar.backgroundTasks.stop"
     }
@@ -120,6 +127,7 @@ struct AppBackgroundTask: Identifiable, Equatable {
         case .layaModel: "labs"
         case .screensaverAvatars: "general"
         case .chatHistoryMigration: "storage"
+        case .iCloudSync: ICloudSyncSettingsSection.navigationTarget
         case .runtimeInstall: instanceID == DownloadableRuntime.codebaseMemory.rawValue
             ? "integrations.codebaseMemory" : "integrations.agentRuntime"
         default: nil
@@ -127,7 +135,7 @@ struct AppBackgroundTask: Identifiable, Equatable {
     }
 
     init(id: Kind, phase: Phase, detail: Detail = .none, canCancel: Bool = false,
-         opensWindow: Bool = false, instanceID: String? = nil, name: String? = nil) {
+         opensWindow: Bool = false, instanceID: String? = nil, name: String? = nil, phaseTitleKey: String? = nil) {
         self.kind = id
         self.phase = phase
         self.detail = detail
@@ -135,6 +143,7 @@ struct AppBackgroundTask: Identifiable, Equatable {
         self.opensWindow = opensWindow
         self.instanceID = instanceID
         self.name = name
+        self.phaseTitleOverride = phaseTitleKey
     }
 
     /// 安装状态由原管理器持有；暂停恢复 idle 后不伪造持久记录，加载阶段不可暂停下载。
@@ -203,6 +212,24 @@ struct AppBackgroundTask: Identifiable, Equatable {
     /// inbox 的真实请求标记才代表活动任务；不读取 poller 开关或上次错误推断新一轮。
     static func notificationSync(isSyncing: Bool) -> Self? {
         isSyncing ? Self(id: .notificationSync, phase: .running, opensWindow: true) : nil
+    }
+
+    /// 切换账号也会发布 checking，此时同意状态已清空。只有已启用的组合才展示同步任务。
+    static func iCloudSync(status: ICloudSyncStatus) -> Self? {
+        guard status.enabled else { return nil }
+        let phase: Phase
+        switch status.phase {
+        case .checking: phase = .preparing
+        case .syncing: phase = .running
+        case .offline: phase = .waiting
+        case .unavailable, .signedOut, .requiresPro, .accountUnavailable, .accountChanged, .quota, .failed:
+            phase = .failed
+        case .disabled, .idle:
+            return nil
+        }
+        return Self(id: .iCloudSync, phase: phase,
+                    detail: status.phase == .syncing ? .syncPending(status.pendingCount) : .none,
+                    opensWindow: true, phaseTitleKey: status.phase.titleKey)
     }
 
     /// 仓库搜索与知识库索引独立计数；遍历结束仍有失败项时，保留入口供用户检查。

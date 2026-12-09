@@ -14,8 +14,10 @@ struct AppBackgroundTaskRow: View {
     let onCancel: () -> Void
     @Environment(\.locale) private var locale
     @Environment(\.starcatInterfaceScale) private var interfaceScale
+    @Environment(\.starcatReduceMotion) private var reduceMotion
 
     var body: some View {
+        let phaseTitle = LocalizedStringKey(task.phaseTitleKey)
         let content = HStack(spacing: 8) {
             BusinessIcon(task.kind.icon, pointSize: (task.kind.icon.isAsset ? 16 : 13) * interfaceScale.multiplier)
                 .foregroundStyle(.secondary)
@@ -26,9 +28,20 @@ struct AppBackgroundTaskRow: View {
                     .font(interfaceScale.font(.body, weight: .medium))
                     .help(Text(verbatim: task.title))
                 HStack(spacing: 8) {
-                    Text(LocalizedStringKey(task.phase.titleKey))
-                        .help(Text(LocalizedStringKey(task.phase.titleKey)))
-                    if let detail = task.detail.text(locale: locale) {
+                    Text(phaseTitle)
+                        .help(Text(phaseTitle))
+                    if case let .syncPending(count) = task.detail {
+                        HStack(spacing: 4) {
+                            Text("settings.icloud.pending.label")
+                            Text(count, format: .number.locale(locale))
+                                .monospacedDigit()
+                                .layoutPriority(1)
+                                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(count)))
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: count)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .help(Text(verbatim: task.detail.text(locale: locale) ?? ""))
+                    } else if let detail = task.detail.text(locale: locale) {
                         Text(verbatim: detail)
                             .monospacedDigit()
                             .help(Text(verbatim: detail))

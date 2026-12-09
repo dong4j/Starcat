@@ -20,6 +20,7 @@ final class DirectLicenseManager: ProEntitlementProviding {
     private let appVersionProvider: @MainActor () -> String
     private let deviceIDProvider: @MainActor () -> String
     private let nowProvider: @MainActor () -> Date
+    @ObservationIgnored private var needsValidationAfterRestore = false
 
     private(set) var storedCredential: DirectLicenseCredential?
     private(set) var validationRecord: DirectLicenseValidationRecord = .empty
@@ -76,11 +77,12 @@ final class DirectLicenseManager: ProEntitlementProviding {
         self.validationRecord = (try? store.loadValidationRecord()) ?? .empty
         self.runtimeState = validationRecord.runtimeState
         if let credential = storedCredential, validationRecord.lastRemoteStatus?.grantsPro != false {
-            // 冷启动必须优先相信本机已保存的授权凭据，让 Pro 标识和功能门控立即恢复。
-            // 远程 validate 会在启动后异步执行；若服务端明确返回 expired/revoked，
-            // validate 路径会再把 entitlement 收回。这样避免用户每次启动都等网络后才看到 Pro。
-            self.runtimeState = validationRecord.runtimeState == .verifiedActive ? .verifiedActive : .localActive
-            self.entitlement = ProEntitlement(
+            // 近期成功结果可以恢复云同步。只有凭据的旧记录先恢复本地 Pro，再在启动任务里补验。
+            let verified = try? store.loadVerifiedEntitlement(for: credential, endpoint: api.baseURL, now: nowProvider(),
+                                                             maxAge: validationInterval)
+            self.needsValidationAfterRestore = verified == nil
+            self.runtimeState = verified == nil ? .localActive : .verifiedActive
+            self.entitlement = verified ?? ProEntitlement(
                 isActive: true,
                 productID: credential.productID,
                 expirationDate: nil,
@@ -130,6 +132,8 @@ final class DirectLicenseManager: ProEntitlementProviding {
                     throw DirectLicenseActivationError.credentialSaveFailed
                 }
                 storedCredential = credential
+                try? store.storeVerifiedEntitlement(snapshot, for: credential, endpoint: api.baseURL, checkedAt: nowProvider())
+                needsValidationAfterRestore = false
             }
             return snapshot
         }
@@ -162,31 +166,31 @@ final class DirectLicenseManager: ProEntitlementProviding {
 
     @discardableResult
     func validateStoredLicense() async -> Bool {
-        await validateStoredLicense(force: true, isSilent: false)
+        await validateStoredLicense(isSilent: false)
     }
 
     @discardableResult
     func validateStoredLicenseIfNeeded() async -> Bool {
-        guard shouldValidateStoredLicense() else {
+        guard needsValidationAfterRestore || shouldValidateStoredLicense() else {
             recordDiagnosticState(phase: "validationNotDue")
             return entitlement.isActive
         }
-        return await validateStoredLicense(force: true, isSilent: true)
+        return await validateStoredLicense(isSilent: true)
     }
 
-    private func validateStoredLicense(force: Bool, isSilent: Bool) async -> Bool {
+    private func validateStoredLicense(isSilent: Bool) async -> Bool {
+        guard !isValidating else { return false }
         let diagnostic = DiagnosticOperation(category: "license", name: "validation")
         return await DiagnosticContext.$current.withValue(diagnostic) {
             defer { diagnostic.finish() }
-            guard let credential = storedCredential ?? (try? store.loadCredential()) else {
+            let originalCredential = storedCredential
+            guard let credential = originalCredential ?? (try? store.loadCredential()) else {
                 diagnostic.finish(.skipped, fields: ["credentialAvailable": .boolean(false)])
                 return false
             }
-            if !force, !shouldValidateStoredLicense() {
-                diagnostic.finish(.skipped)
-                return entitlement.isActive
-            }
 
+            // 启动补验只跳过一次后台节流，避免同一轮启动与打开设置页重复发请求。
+            needsValidationAfterRestore = false
             isValidating = true
             defer { isValidating = false }
 
@@ -202,10 +206,19 @@ final class DirectLicenseManager: ProEntitlementProviding {
                     deviceID: deviceIDProvider(),
                     appVersion: appVersionProvider()
                 ))
+                // 请求期间可以通过支付回跳换证，旧结果只能应用到发起时的凭据。
+                guard storedCredential == originalCredential else {
+                    diagnostic.finish(.cancelled)
+                    return false
+                }
                 applyValidatedSnapshot(snapshot, credential: credential)
                 lastErrorMessage = nil
                 return entitlement.isActive
             } catch {
+                guard storedCredential == originalCredential else {
+                    diagnostic.finish(.cancelled)
+                    return false
+                }
                 applyValidationFailure(error, isSilent: isSilent)
                 diagnostic.finish(.failed, error: error)
                 return entitlement.isActive
@@ -365,6 +378,7 @@ final class DirectLicenseManager: ProEntitlementProviding {
         try? store.deleteCredential()
         // 验证记录也属于当前许可证的本机状态，必须持久化清空，避免下次启动恢复旧套餐。
         try? store.storeValidationRecord(.empty)
+        needsValidationAfterRestore = false
         storedCredential = nil
         lastSnapshot = nil
         lastSubscriptionSnapshot = nil
@@ -410,7 +424,7 @@ final class DirectLicenseManager: ProEntitlementProviding {
     }
 
     private func shouldValidateStoredLicense() -> Bool {
-        let referenceDate = validationRecord.lastAttemptAt ?? validationRecord.lastSuccessAt
+        let referenceDate = [validationRecord.lastAttemptAt, validationRecord.lastSuccessAt].compactMap { $0 }.max()
         guard let referenceDate else { return true }
         return nowProvider().timeIntervalSince(referenceDate) >= validationInterval
     }
@@ -426,12 +440,13 @@ final class DirectLicenseManager: ProEntitlementProviding {
 
     private func applyValidatedSnapshot(_ snapshot: DirectLicenseSnapshot, credential: DirectLicenseCredential) {
         defer { recordDiagnosticState(phase: "validatedSnapshotApplied") }
+        let checkedAt = nowProvider()
         lastSnapshot = snapshot
         licenseDevices = snapshot.devices ?? licenseDevices
         updateValidationRecord { record in
             record.plan = snapshot.plan
             record.runtimeState = snapshot.status.grantsPro ? .verifiedActive : state(for: snapshot.status)
-            record.lastSuccessAt = nowProvider()
+            record.lastSuccessAt = checkedAt
             record.lastFailureAt = nil
             record.lastErrorCode = nil
             record.lastRemoteStatus = snapshot.status
@@ -447,6 +462,7 @@ final class DirectLicenseManager: ProEntitlementProviding {
             )
             storedCredential = refreshedCredential
             try? store.storeCredential(refreshedCredential)
+            try? store.storeVerifiedEntitlement(snapshot, for: refreshedCredential, endpoint: api.baseURL, checkedAt: checkedAt)
             runtimeState = .verifiedActive
             entitlement = snapshot.proEntitlement()
             return

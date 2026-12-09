@@ -5,6 +5,7 @@
 //  Direct License 本机凭据存储。
 //
 
+import CryptoKit
 import Foundation
 
 /// Direct License 本机凭据。
@@ -35,6 +36,15 @@ struct DirectLicenseStore: Sendable {
         static let validationLastFailureAt = "direct_license_validation_last_failure_at"
         static let validationLastErrorCode = "direct_license_validation_last_error_code"
         static let validationLastRemoteStatus = "direct_license_validation_last_remote_status"
+        static let verifiedEntitlement = "direct_license_verified_entitlement"
+    }
+
+    /// 只保存恢复权益所需的校验结果。凭据和授权服务以摘要绑定，测试和生产共用本机存储也不会串用。
+    private struct VerifiedEntitlement: Codable {
+        let identity: Data
+        let checkedAt: Date
+        let verifiedAt: Date
+        let expiresAt: Date?
     }
 
     var keychain: any KeychainManaging = KeychainManager.shared
@@ -103,12 +113,38 @@ struct DirectLicenseStore: Sendable {
     }
 
     func deleteValidationRecord() throws {
+        try keychain.deleteServiceAPIKey(forService: Key.verifiedEntitlement)
         try keychain.deleteServiceAPIKey(forService: Key.validationRuntimeState)
         try keychain.deleteServiceAPIKey(forService: Key.validationLastAttemptAt)
         try keychain.deleteServiceAPIKey(forService: Key.validationLastSuccessAt)
         try keychain.deleteServiceAPIKey(forService: Key.validationLastFailureAt)
         try keychain.deleteServiceAPIKey(forService: Key.validationLastErrorCode)
         try keychain.deleteServiceAPIKey(forService: Key.validationLastRemoteStatus)
+    }
+
+    func loadVerifiedEntitlement(for credential: DirectLicenseCredential, endpoint: URL, now: Date,
+                                 maxAge: TimeInterval) throws -> ProEntitlement? {
+        guard let raw = try keychain.loadServiceAPIKey(forService: Key.verifiedEntitlement) else { return nil }
+        let verification = try JSONDecoder().decode(VerifiedEntitlement.self, from: Data(raw.utf8))
+        let age = now.timeIntervalSince(verification.checkedAt)
+        guard verification.identity == (try verificationIdentity(for: credential, endpoint: endpoint)),
+              (0..<maxAge).contains(age), verification.expiresAt.map({ $0 > now }) ?? true else { return nil }
+        return .init(isActive: true, productID: credential.productID, expirationDate: verification.expiresAt,
+                     verifiedAt: verification.verifiedAt, source: .directLicense)
+    }
+
+    func storeVerifiedEntitlement(_ snapshot: DirectLicenseSnapshot, for credential: DirectLicenseCredential,
+                                  endpoint: URL, checkedAt: Date) throws {
+        let identity = try verificationIdentity(for: credential, endpoint: endpoint)
+        let verification = VerifiedEntitlement(identity: identity, checkedAt: checkedAt, verifiedAt: snapshot.validatedAt,
+                                               expiresAt: snapshot.expiresAt)
+        let data = try JSONEncoder().encode(verification)
+        try keychain.storeServiceAPIKey(String(decoding: data, as: UTF8.self), forService: Key.verifiedEntitlement)
+    }
+
+    private func verificationIdentity(for credential: DirectLicenseCredential, endpoint: URL) throws -> Data {
+        let fields = [endpoint.absoluteString, credential.licenseKey, credential.instanceID]
+        return Data(SHA256.hash(data: try JSONEncoder().encode(fields)))
     }
 
     /// 返回本机 Direct 授权安装 ID。

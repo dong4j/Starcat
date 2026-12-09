@@ -63,6 +63,21 @@ struct ICloudSyncRuntimeTests {
         #expect(ICloudSyncRuntime.failurePhase(for: URLError(.notConnectedToInternet)) == .offline)
     }
 
+    @Test("已开启的同步在启动取回 Pro 权益后自动续传")
+    func resumesSyncWhenEntitlementBecomesAvailable() async throws {
+        let fixture = try Fixture()
+        try await fixture.bind()
+        fixture.pro = false
+        await #expect(throws: ICloudSyncRuntime.Failure.requiresPro) { try await fixture.runtime.retry() }
+        #expect(fixture.runtime.status.phase == .requiresPro && fixture.runtime.status.enabled)
+        #expect(await fixture.transport.calls.isEmpty)
+
+        fixture.pro = true
+        await fixture.runtime.entitlementChanged()
+        try await waitUntil { fixture.runtime.status.phase == .idle && fixture.runtime.status.lastSuccess != nil }
+        #expect(await fixture.transport.userPulls == 1)
+    }
+
     @Test("会话、前台、网络恢复互通；只有独立同意才访问历史区")
     func lifecycleAndHistoryOptIn() async throws {
         let fixture = try Fixture()

@@ -175,27 +175,32 @@ struct DirectLicenseManagerTests {
         #expect(restoredManager.validationRecord == .empty)
     }
 
-    @Test("月订阅 24 小时内启动校验不重复请求后端")
-    func monthlyValidationIsThrottledWithinOneDay() async throws {
+    @Test("旧月订阅记录启动时自动补验，下一次重启恢复未到期的已校验权益")
+    func restoresVerifiedMonthlyEntitlementAfterLoadingLegacyRecord() async throws {
         URLProtocolStub.reset()
+        defer { URLProtocolStub.reset() }
         URLProtocolStub.requestHandler = { request in
             Self.jsonResponse(for: request, body: """
             {
               "status": "active",
               "provider": "creem",
+              "plan": "monthly",
               "productID": "prod_monthly",
               "instanceID": "inst_123",
+              "expiresAt": "2026-08-08T00:00:00Z",
               "validatedAt": "2026-07-08T00:00:00Z"
             }
             """)
         }
 
+        let lastSuccess = try #require(ISO8601DateFormatter().date(from: "2026-07-08T00:00:00Z"))
+        let startup = lastSuccess.addingTimeInterval(3_600)
         let store = try Self.seededStore(plan: .monthly)
         try store.storeValidationRecord(DirectLicenseValidationRecord(
             plan: .monthly,
             runtimeState: .verifiedActive,
-            lastAttemptAt: Date(timeIntervalSince1970: 1_000),
-            lastSuccessAt: Date(timeIntervalSince1970: 1_000),
+            lastAttemptAt: lastSuccess,
+            lastSuccessAt: lastSuccess,
             lastFailureAt: nil,
             lastErrorCode: nil,
             lastRemoteStatus: .active
@@ -203,23 +208,74 @@ struct DirectLicenseManagerTests {
         let manager = DirectLicenseManager(
             api: Self.testAPI(),
             store: store,
-            nowProvider: { Date(timeIntervalSince1970: 1_000 + 60 * 60) }
+            nowProvider: { startup }
         )
 
-        let result = await manager.validateStoredLicenseIfNeeded()
+        #expect(manager.entitlement.isActive)
+        #expect(manager.entitlement.verifiedAt == nil)
+        #expect(await manager.validateStoredLicenseIfNeeded())
+        #expect(URLProtocolStub.receivedRequests.count == 1)
+        #expect(manager.entitlement.verifiedAt == lastSuccess)
+        let gate = EntitlementGate(entitlementProvider: manager, userIDProvider: { 1 })
+        try gate.requireCloudSyncPro(for: .direct, now: startup)
 
-        #expect(result)
-        #expect(URLProtocolStub.receivedRequests.isEmpty)
+        let restart = startup.addingTimeInterval(60)
+        let restored = DirectLicenseManager(api: Self.testAPI(), store: store, nowProvider: { restart })
+        let restoredGate = EntitlementGate(entitlementProvider: restored, userIDProvider: { 1 })
+        try restoredGate.requireCloudSyncPro(for: .direct, now: restart)
+        #expect(restored.entitlement == manager.entitlement)
+        #expect(await restored.validateStoredLicenseIfNeeded())
+        #expect(URLProtocolStub.receivedRequests.count == 1)
+    }
+
+    @Test("启动时拒绝已过期或其他许可证的校验结果", arguments: [false, true])
+    func doesNotRestoreExpiredOrReplacedLicense(changedKey: Bool) async throws {
+        URLProtocolStub.reset()
+        defer { URLProtocolStub.reset() }
+        URLProtocolStub.requestHandler = { request in
+            Self.jsonResponse(for: request, body: """
+            {
+              "status": "active", "provider": "creem", "plan": "monthly",
+              "productID": "prod_monthly", "instanceID": "inst_123",
+              "expiresAt": "2026-07-08T01:00:00Z", "validatedAt": "2026-07-08T00:00:00Z"
+            }
+            """)
+        }
+        let activatedAt = try #require(ISO8601DateFormatter().date(from: "2026-07-08T00:00:00Z"))
+        let store = DirectLicenseStore(keychain: InMemoryKeychain())
+        let manager = DirectLicenseManager(api: Self.testAPI(), store: store, nowProvider: { activatedAt })
+        #expect(await manager.activate(licenseKey: "STARCAT-TEST-KEY"))
+
+        let withinValidity = activatedAt.addingTimeInterval(30)
+        let restored = DirectLicenseManager(api: Self.testAPI(), store: store, nowProvider: { withinValidity })
+        #expect(restored.entitlement == manager.entitlement)
+        let otherAPI = DirectLicenseAPI(baseURL: URL(string: "https://other-license.test.invalid")!)
+        let otherEnvironment = DirectLicenseManager(api: otherAPI, store: store, nowProvider: { withinValidity })
+        #expect(otherEnvironment.entitlement.verifiedAt == nil)
+
+        if changedKey {
+            var changedCredential = try #require(try store.loadCredential())
+            changedCredential.licenseKey = "OTHER-TEST-KEY"
+            try store.storeCredential(changedCredential)
+        }
+        let restart = changedKey ? withinValidity : activatedAt.addingTimeInterval(3_600)
+        let invalidated = DirectLicenseManager(api: Self.testAPI(), store: store, nowProvider: { restart })
+        let gate = EntitlementGate(entitlementProvider: invalidated, userIDProvider: { 1 })
+        #expect(throws: EntitlementGateError.requiresPro(feature: .cloudSync)) {
+            try gate.requireCloudSyncPro(for: .direct, now: restart)
+        }
     }
 
     @Test("终身授权 7 天后启动校验会请求后端")
     func lifetimeValidationRunsAfterSevenDays() async throws {
         URLProtocolStub.reset()
+        defer { URLProtocolStub.reset() }
         URLProtocolStub.requestHandler = { request in
             Self.jsonResponse(for: request, body: """
             {
               "status": "active",
               "provider": "creem",
+              "plan": "lifetime",
               "productID": "prod_lifetime",
               "instanceID": "inst_123",
               "validatedAt": "2026-07-08T00:00:00Z"
@@ -228,25 +284,21 @@ struct DirectLicenseManagerTests {
         }
 
         let store = try Self.seededStore(plan: .lifetime, productID: "prod_lifetime")
-        try store.storeValidationRecord(DirectLicenseValidationRecord(
-            plan: .lifetime,
-            runtimeState: .verifiedActive,
-            lastAttemptAt: Date(timeIntervalSince1970: 1_000),
-            lastSuccessAt: Date(timeIntervalSince1970: 1_000),
-            lastFailureAt: nil,
-            lastErrorCode: nil,
-            lastRemoteStatus: .active
-        ))
+        let checkedAt = try #require(ISO8601DateFormatter().date(from: "2026-07-08T00:00:00Z"))
+        let original = DirectLicenseManager(api: Self.testAPI(), store: store, nowProvider: { checkedAt })
+        #expect(await original.validateStoredLicense())
+        let restart = checkedAt.addingTimeInterval(7 * 24 * 60 * 60)
         let manager = DirectLicenseManager(
             api: Self.testAPI(),
             store: store,
-            nowProvider: { Date(timeIntervalSince1970: 1_000 + 7 * 24 * 60 * 60 + 1) }
+            nowProvider: { restart }
         )
 
+        #expect(manager.entitlement.verifiedAt == nil)
         let result = await manager.validateStoredLicenseIfNeeded()
 
         #expect(result)
-        #expect(URLProtocolStub.receivedRequests.count == 1)
+        #expect(URLProtocolStub.receivedRequests.count == 2)
         #expect(manager.runtimeState == DirectLicenseRuntimeState.verifiedActive)
     }
 

@@ -54,6 +54,92 @@ struct ICloudSyncRuntimeTests {
         #expect(!runtime.status.historyEnabled)
     }
 
+    #if DEBUG
+    @Test("切换模拟 Pro 不覆盖已经验证的 StoreKit 权益")
+    func keepsVerifiedStoreKitEntitlementWhenTogglingDebugPro() async throws {
+        let verified = ProEntitlement(isActive: true, productID: ProProductID.yearly.rawValue,
+                                      expirationDate: Date().addingTimeInterval(3600), verifiedAt: Date(), source: .storeKit)
+        let (manager, defaultsDomain) = try makeSubscriptionManager { verified }
+        defer { UserDefaults.standard.removePersistentDomain(forName: defaultsDomain) }
+
+        await manager.refreshEntitlements()
+        try #require(manager.entitlement == verified)
+        manager.applyDebugProOverride(active: true)
+        #expect(manager.entitlement == verified)
+        manager.applyDebugProOverride(active: false)
+        #expect(manager.entitlement == verified)
+    }
+    #endif
+
+    @Test("商品目录为空时，首次开启等待 StoreKit，并在必要时补查一次", arguments: [true, false])
+    func firstEnableReadsStoreKitWithoutProducts(firstReadIsActive: Bool) async throws {
+        let fixture = try Fixture()
+        let verified = ProEntitlement(isActive: true, productID: ProProductID.yearly.rawValue,
+                                      expirationDate: Date().addingTimeInterval(3600), verifiedAt: Date(), source: .storeKit)
+        var reads = 0
+        var releaseFirstRead = false
+        var preparing = false
+        let (manager, defaultsDomain) = try makeSubscriptionManager {
+            reads += 1
+            if reads == 1 {
+                try? await waitUntil { releaseFirstRead }
+                return firstReadIsActive ? verified : .inactive
+            }
+            return verified
+        }
+        defer {
+            releaseFirstRead = true
+            UserDefaults.standard.removePersistentDomain(forName: defaultsDomain)
+        }
+        #if DEBUG
+        manager.applyDebugProOverride(active: true)
+        #expect(manager.entitlement.source == .debugOverride)
+        #endif
+        let gate = EntitlementGate(entitlementProvider: manager, userIDProvider: { fixture.githubID })
+        let runtime = fixture.makeRuntime(hasCloudPro: { (try? gate.requireCloudSyncPro(for: .appStore)) != nil },
+                                          refreshCloudProBeforeEnable: {
+            preparing = true
+            await manager.refreshEntitlementsIfNeeded()
+        })
+
+        let startup = Task { await manager.refreshEntitlements() }
+        try await waitUntil { reads == 1 }
+        let confirmedEnable = Task { try await runtime.enable(.sync(.current), confirmedAt: runtime.accountRevision) }
+        try await waitUntil { preparing }
+        #expect(!runtime.status.enabled && fixture.githubChecks == 0 && fixture.appleChecks == 0)
+
+        releaseFirstRead = true
+        await startup.value
+        try await confirmedEnable.value
+        #expect(manager.products.isEmpty && manager.entitlement == verified)
+        #expect(runtime.status.enabled && !runtime.status.historyEnabled)
+        #expect(reads == (firstReadIsActive ? 1 : 2))
+    }
+
+    @Test("等待 StoreKit 期间切换账号，旧确认不会开启同步")
+    func accountSwitchInvalidatesEnableWaitingForStoreKit() async throws {
+        let fixture = try Fixture()
+        var preparing = false
+        var releaseRead = false
+        defer { releaseRead = true }
+        let runtime = fixture.makeRuntime(refreshCloudProBeforeEnable: {
+            preparing = true
+            try? await waitUntil { releaseRead }
+        })
+        let originalRevision = runtime.accountRevision
+        let confirmedEnable = Task { try await runtime.enable(.sync(.current), confirmedAt: originalRevision) }
+        try await waitUntil { preparing }
+
+        await runtime.beginAccountChange()
+        try await fixture.database.reopen(userId: 2)
+        fixture.githubID = 2
+        runtime.finishAccountChange()
+        releaseRead = true
+
+        await #expect(throws: CancellationError.self) { try await confirmedEnable.value }
+        #expect(!runtime.status.enabled && fixture.githubChecks == 0 && fixture.appleChecks == 0)
+    }
+
     @Test("开启弹窗和后台状态共享 GitHub、Pro、iCloud 和连接错误分类")
     func failuresHaveSpecificPhases() {
         #expect(ICloudSyncRuntime.failurePhase(for: NetworkError.unauthorized) == .signedOut)
@@ -223,6 +309,16 @@ struct ICloudSyncRuntimeTests {
             try await Task.sleep(for: .milliseconds(15))
         }
     }
+
+    /// 只替换 StoreKit 读取，实际权益状态机与本机设置镜像仍走生产路径。
+    private func makeSubscriptionManager(
+        read: @escaping @MainActor () async -> ProEntitlement
+    ) throws -> (SubscriptionManager, String) {
+        let defaultsDomain = "ICloudSyncRuntimeTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: defaultsDomain))
+        let settings = AppSettings(defaults: defaults, keychain: InMemoryKeychain())
+        return (SubscriptionManager(settings: settings, startTransactionListener: false, readCurrentEntitlement: read), defaultsDomain)
+    }
 }
 
 private enum FixtureFailure: Error { case timedOut }
@@ -248,19 +344,21 @@ private final class Fixture {
         }
     }
 
-    func makeRuntime(configured: Bool = true) -> ICloudSyncRuntime {
+    func makeRuntime(configured: Bool = true, hasCloudPro: (@MainActor () -> Bool)? = nil,
+                     refreshCloudProBeforeEnable: @escaping @MainActor () async -> Void = {}) -> ICloudSyncRuntime {
         // Fixture 结束后，App 拥有的唤醒仍可能在排队；与生产装配一样用弱引用结束回调。
         let client = ICloudSyncRuntime.Client(identity: { [weak self] id in
             guard let self else { throw CancellationError() }
             self.appleChecks += 1
             return try #require(ICloudSyncScope(githubUserID: id, container: "fixture", iCloudRecordName: self.appleID))
-        }, transport: transport)
+        }, transport: transport, isDevelopment: false)
         return .init(database: database, client: configured ? client : nil,
             currentGitHubID: { [weak self] in self?.githubID }, verifyGitHubID: { [weak self] in
                 guard let self else { throw CancellationError() }
                 self.githubChecks += 1
                 return try #require(self.githubID)
-            }, hasCloudPro: { [weak self] in self?.pro == true }, repository: { _ in nil }, activate: { [database] scope, startingData in
+            }, hasCloudPro: hasCloudPro ?? { [weak self] in self?.pro == true },
+            refreshCloudProBeforeEnable: refreshCloudProBeforeEnable, repository: { _ in nil }, activate: { [database] scope, startingData in
                 let id = database.currentUserId
                 try await database.writer.write { db in
                     try ICloudLocalBusinessScope.activateAndEnable(scope, startingData: startingData, currentGitHubID: id, in: db)

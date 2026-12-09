@@ -134,6 +134,39 @@ struct ICloudSyncLocalTests {
         #expect(throws: cloudError) { try gate.requireCloudSyncPro(for: .appStore) }
     }
 
+    @MainActor
+    @Test("模拟 Pro 只允许 App Store Debug 连接已验签的 Development")
+    func debugProRequiresSignedAppStoreDevelopment() throws {
+        let provider = EntitlementFixture()
+        let gate = EntitlementGate(entitlementProvider: provider, userIDProvider: { 100 })
+        let cloudError = EntitlementGateError.requiresPro(feature: .cloudSync)
+        let container = "iCloud.fixture"
+
+        provider.entitlement = ProEntitlement(isActive: true, productID: "debug.starcat.pro", expirationDate: nil,
+                                              verifiedAt: .now, source: .debugOverride)
+        let signedDevelopment = ICloudBusinessConfiguration.matches(
+            container: container, expected: "Development", signedEnvironment: "Development", signedContainers: [container]
+        )
+        #if DEBUG
+        #expect(signedDevelopment)
+        try gate.requireCloudSyncPro(for: .appStore, isSignedDevelopment: signedDevelopment)
+        #else
+        #expect(!signedDevelopment)
+        #expect(throws: cloudError) { try gate.requireCloudSyncPro(for: .appStore, isSignedDevelopment: true) }
+        #endif
+        #expect(throws: cloudError) { try gate.requireCloudSyncPro(for: .appStore, isSignedDevelopment: false) }
+        #expect(throws: cloudError) { try gate.requireCloudSyncPro(for: .direct, isSignedDevelopment: true) }
+        #expect(!ICloudBusinessConfiguration.matches(
+            container: container, expected: "Development", signedEnvironment: "Production", signedContainers: [container]
+        ))
+        #expect(!ICloudBusinessConfiguration.matches(
+            container: container, expected: "Development", signedEnvironment: "Development", signedContainers: ["iCloud.other"]
+        ))
+
+        provider.entitlement = .testEnvironment
+        #expect(throws: cloudError) { try gate.requireCloudSyncPro(for: .appStore, isSignedDevelopment: true) }
+    }
+
     @Test("实际 JSON 只含领域白名单，历史独立同意，私有、内部、身份不符或可见性未知均拒绝")
     func payloadProjection() throws {
         let tag = Tag(id: "allowed-tag", name: "Synthetic tag", color: "#123456", icon: "flag",

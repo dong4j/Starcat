@@ -32,6 +32,7 @@ final class ICloudSyncRuntime {
     struct Client {
         let identity: @MainActor (Int64) async throws -> ICloudSyncScope
         let transport: any ICloudSyncTransport
+        let isDevelopment: Bool
     }
     enum EnableAction {
         case sync(ICloudLocalBusinessScope.StartingData)
@@ -44,6 +45,7 @@ final class ICloudSyncRuntime {
     private let currentGitHubID: @MainActor () -> Int64?
     private let verifyGitHubID: @MainActor () async throws -> Int64
     private let hasCloudPro: @MainActor () -> Bool
+    private let refreshCloudProBeforeEnable: @MainActor () async -> Void
     private let repository: @MainActor (Int64) async throws -> ICloudSyncProjection.PublicRepository?
     private let activate: @MainActor (ICloudSyncScope, ICloudLocalBusinessScope.StartingData) async throws -> Void
     private let deviceID: @MainActor () -> String
@@ -71,6 +73,7 @@ final class ICloudSyncRuntime {
 
     init(database: any DatabaseManaging, client: Client?, currentGitHubID: @escaping @MainActor () -> Int64?,
          verifyGitHubID: @escaping @MainActor () async throws -> Int64, hasCloudPro: @escaping @MainActor () -> Bool,
+         refreshCloudProBeforeEnable: @escaping @MainActor () async -> Void = {},
          repository: @escaping @MainActor (Int64) async throws -> ICloudSyncProjection.PublicRepository?,
          activate: @escaping @MainActor (ICloudSyncScope, ICloudLocalBusinessScope.StartingData) async throws -> Void,
          deviceID: @escaping @MainActor () -> String,
@@ -80,6 +83,7 @@ final class ICloudSyncRuntime {
         self.currentGitHubID = currentGitHubID
         self.verifyGitHubID = verifyGitHubID
         self.hasCloudPro = hasCloudPro
+        self.refreshCloudProBeforeEnable = refreshCloudProBeforeEnable
         self.repository = repository
         self.activate = activate
         self.deviceID = deviceID
@@ -283,8 +287,12 @@ final class ICloudSyncRuntime {
 
     func disable() async throws { try await changeConsent { try await self.performDisable() } }
 
-    /// 许可证校验可能跨越账号切换，在实际执行同意的任务里核对原确认所属账号。
+    /// 商店权益读取不持有切库屏障。实际写入前再核对原确认所属账号。
     func enable(_ action: EnableAction, confirmedAt revision: Int) async throws {
+        try Task.checkCancellation()
+        guard revision == accountRevision, !accountBarrier else { throw CancellationError() }
+        if canConfigure { await refreshCloudProBeforeEnable() }
+        try Task.checkCancellation()
         try await changeConsent {
             guard self.accountRevision == revision else { throw CancellationError() }
             switch action {

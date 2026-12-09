@@ -2321,8 +2321,10 @@ final class AppDependencies {
         let api = GitHubAPIClient()
         let channel = distributionGate.channel
         let gate = entitlementGate
+        let client = ICloudBusinessConfiguration.liveClient()
+        let isSignedDevelopment = client?.isDevelopment == true
         return ICloudSyncRuntime(
-            database: database, client: ICloudBusinessConfiguration.liveClient(),
+            database: database, client: client,
             currentGitHubID: { [weak authSession] in authSession?.state.user?.id },
             verifyGitHubID: {
                 let response: APIResponse<GitHubUserDTO> = try await api.get(
@@ -2331,7 +2333,11 @@ final class AppDependencies {
                 )
                 return response.value.id
             },
-            hasCloudPro: { (try? gate.requireCloudSyncPro(for: channel)) != nil },
+            hasCloudPro: { (try? gate.requireCloudSyncPro(for: channel, isSignedDevelopment: isSignedDevelopment)) != nil },
+            refreshCloudProBeforeEnable: { [subscriptionManager] in
+                guard channel.isAppStore else { return }
+                await subscriptionManager.refreshEntitlementsIfNeeded()
+            },
             repository: { id in
                 do {
                     let response = try await api.repo(id: id, owner: "", name: "")
@@ -2342,7 +2348,7 @@ final class AppDependencies {
             },
             activate: { [weak self] scope, startingData in
                 guard let self else { throw CancellationError() }
-                try await self.activateICloudBusinessScope(scope, startingData: startingData)
+                try await self.activateICloudBusinessScope(scope, startingData: startingData, isSignedDevelopment: isSignedDevelopment)
             },
             deviceID: {
                 // 每个安装单独产生，仅作为版本排序依据，不用硬件标识或账号标识。
@@ -2390,7 +2396,8 @@ final class AppDependencies {
     /// 同 GitHub 用户换 iCloud 时只切整理范围，不走 GitHub 切库或关闭云外会话。
     /// 调用方必须已经完成系统账号识别、用户确认，并暂停旧云任务。
     func activateICloudBusinessScope(_ scope: ICloudSyncScope,
-                                     startingData: ICloudLocalBusinessScope.StartingData) async throws {
+                                     startingData: ICloudLocalBusinessScope.StartingData,
+                                     isSignedDevelopment: Bool) async throws {
         await knowledgeRAGIndexBuilder.suspendForUserDatabaseChange()
         defer { knowledgeRAGIndexBuilder.resumeAfterUserDatabaseChange() }
         await knowledgeBaseMetadataSnapshotCache.removeAll()
@@ -2398,7 +2405,7 @@ final class AppDependencies {
         let revision = databaseScopeRevision
         try Task.checkCancellation()
         guard authSession.state.user?.id == userID else { throw CancellationError() }
-        try entitlementGate.requireCloudSyncPro(for: distributionGate.channel)
+        try entitlementGate.requireCloudSyncPro(for: distributionGate.channel, isSignedDevelopment: isSignedDevelopment)
         try await database.writer.write { db in
             try ICloudLocalBusinessScope.activateAndEnable(scope, startingData: startingData, currentGitHubID: userID, in: db)
         }

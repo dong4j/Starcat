@@ -130,13 +130,17 @@ final class EntitlementGate {
         throw EntitlementGateError.requiresPro(feature: feature)
     }
 
-    /// 云写入会跨设备持久化；不能沿用给纯本地测试和 Debug 界面使用的 Pro 兜底。
-    /// 不改变其它功能的权益行为，也不接受另一分发渠道的购买。
-    func requireCloudSyncPro(for channel: DistributionChannel, now: Date = Date()) throws {
+    /// 云同步需要本渠道已验证的权益。模拟 Pro 仅供 App Store Debug 在已验签的 Development 容器联调。
+    func requireCloudSyncPro(for channel: DistributionChannel, isSignedDevelopment: Bool = false, now: Date = Date()) throws {
         try requirePro(.cloudSync)
         let entitlement = entitlementProvider.entitlement
         let expectedSource: ProEntitlement.Source = channel.isAppStore ? .storeKit : .directLicense
-        guard entitlement.source == expectedSource, entitlement.verifiedAt != nil,
+        #if DEBUG
+        let allowsDebugPro = channel.isAppStore && isSignedDevelopment && entitlement.source == .debugOverride
+        #else
+        let allowsDebugPro = false
+        #endif
+        guard entitlement.source == expectedSource || allowsDebugPro, entitlement.verifiedAt != nil,
               entitlement.expirationDate.map({ $0 > now }) ?? true else {
             throw EntitlementGateError.requiresPro(feature: .cloudSync)
         }

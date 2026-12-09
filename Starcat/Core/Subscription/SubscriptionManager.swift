@@ -23,8 +23,13 @@ final class SubscriptionManager: ProEntitlementProviding {
 
     private let productIDs: [String]
     private let settings: AppSettings
+    private let readCurrentEntitlement: (@MainActor () async -> ProEntitlement)?
     private var updatesTask: Task<Void, Never>?
     private var productsLoadTask: Task<Void, Never>?
+    @ObservationIgnored private var entitlementRefreshTask: Task<Void, Never>?
+    #if DEBUG
+    @ObservationIgnored private var debugProEnabled = false
+    #endif
 
     private(set) var products: [Product] = []
     private(set) var entitlement: ProEntitlement = .inactive {
@@ -51,14 +56,18 @@ final class SubscriptionManager: ProEntitlementProviding {
     init(
         settings: AppSettings,
         productIDs: [String] = ProProductID.allIDs,
-        startTransactionListener: Bool = true
+        startTransactionListener: Bool = true,
+        readCurrentEntitlement: (@MainActor () async -> ProEntitlement)? = nil
     ) {
         self.settings = settings
         self.productIDs = productIDs
+        self.readCurrentEntitlement = readCurrentEntitlement
 
         if TestEnvironment.isRunning {
-            entitlement = .testEnvironment
-            settings.updateProEntitlementMirror(isPro: true)
+            if readCurrentEntitlement == nil {
+                entitlement = .testEnvironment
+                settings.updateProEntitlementMirror(isPro: true)
+            }
             return
         }
 
@@ -227,22 +236,46 @@ final class SubscriptionManager: ProEntitlementProviding {
         }
     }
 
-    /// 重新计算当前有效权益。
-    ///
-    /// `Transaction.currentEntitlements` 只返回当前仍授予权益的交易，但这里仍显式检查
-    /// product ID、revocation 和 expiration，避免未来新增商品时误把非 Pro 商品当成 Pro。
+    /// 购买、恢复和交易更新后的显式刷新必须读到本次调用之后的交易状态。
     func refreshEntitlements() async {
-        guard !TestEnvironment.isRunning else {
-            entitlement = .testEnvironment
-            return
-        }
+        await entitlementRefreshTask?.value
+        await readAndApplyEntitlement()
+    }
 
-        #if DEBUG
-        guard !DebugFlags.debugProOverride else {
-            applyDebugProOverride(active: true)
+    /// 开启 iCloud 时先等已有读取。若仍无有效交易，本次确认只发起一次补查。
+    func refreshEntitlementsIfNeeded() async {
+        await entitlementRefreshTask?.value
+        guard !Task.isCancelled, !hasVerifiedStoreKitEntitlement else { return }
+        await readAndApplyEntitlement()
+    }
+
+    private var hasVerifiedStoreKitEntitlement: Bool {
+        entitlement.isActive && entitlement.source == .storeKit && entitlement.verifiedAt != nil
+            && (entitlement.expirationDate.map { $0 > .now } ?? true)
+    }
+
+    /// 校验任务由订阅管理器持有，关闭设置窗口也能发布结果并唤醒已有的同步。
+    private func readAndApplyEntitlement() async {
+        if let entitlementRefreshTask {
+            await entitlementRefreshTask.value
             return
         }
-        #endif
+        let task = Task { [weak self] in
+            guard let self else { return }
+            defer { self.entitlementRefreshTask = nil }
+            let refreshed = await self.readEntitlement()
+            self.applyRefreshedEntitlement(refreshed)
+        }
+        entitlementRefreshTask = task
+        await task.value
+    }
+
+    /// 已验证的当前交易还须匹配 Pro 商品 ID，且未撤销、未过期。此处无需加载商品目录。
+    private func readEntitlement() async -> ProEntitlement {
+        if let readCurrentEntitlement {
+            return await readCurrentEntitlement()
+        }
+        guard !TestEnvironment.isRunning else { return .testEnvironment }
 
         let diagnostic = DiagnosticOperation(category: "subscription", name: "entitlements")
         var observedCount = 0
@@ -264,8 +297,8 @@ final class SubscriptionManager: ProEntitlementProviding {
             }
         }
 
-        if let best {
-            entitlement = ProEntitlement(
+        let refreshed: ProEntitlement = if let best {
+            ProEntitlement(
                 isActive: true,
                 productID: best.productID,
                 expirationDate: best.expirationDate,
@@ -273,10 +306,23 @@ final class SubscriptionManager: ProEntitlementProviding {
                 source: .storeKit
             )
         } else {
-            entitlement = .inactive
+            .inactive
         }
-        diagnostic.finish(fields: ["entitlementActive": .boolean(entitlement.isActive),
+        diagnostic.finish(fields: ["entitlementActive": .boolean(refreshed.isActive),
             "itemCount": .integer(observedCount), "rejectedCount": .integer(rejectedCount)])
+        return refreshed
+    }
+
+    private func applyRefreshedEntitlement(_ refreshed: ProEntitlement) {
+        #if DEBUG
+        if debugProEnabled, !refreshed.isActive {
+            guard entitlement.source != .debugOverride else { return }
+            entitlement = ProEntitlement(isActive: true, productID: "debug.starcat.pro", expirationDate: nil,
+                                         verifiedAt: Date(), source: .debugOverride)
+            return
+        }
+        #endif
+        entitlement = refreshed
     }
 
     /// 处理系统兑换结果：新系统先验证并完成交易，旧系统在面板关闭后重新读取权益。
@@ -355,18 +401,11 @@ final class SubscriptionManager: ProEntitlementProviding {
     }
 
     #if DEBUG
-    /// DEBUG 专用：把 Pro 权益切到 `debugOverride`，让 `EntitlementGate` 与 StoreKit 真相源一致。
-    /// 不要只改 `AppSettings.isProUser` 镜像——MCP 等门控读的是本类 `entitlement`。
+    /// 有效 StoreKit 权益始终优先。窗口重建也会调用此方法，必须保留已验证交易。
     func applyDebugProOverride(active: Bool) {
-        entitlement = active
-            ? ProEntitlement(
-                isActive: true,
-                productID: "debug.starcat.pro",
-                expirationDate: nil,
-                verifiedAt: Date(),
-                source: .debugOverride
-            )
-            : .inactive
+        debugProEnabled = active
+        guard !hasVerifiedStoreKitEntitlement, entitlement.source != .testEnvironment else { return }
+        applyRefreshedEntitlement(.inactive)
     }
     #endif
 }

@@ -19,7 +19,7 @@ enum ICloudBusinessConfiguration {
               let environment = entitlement("com.apple.developer.icloud-container-environment") as? String,
               matches(container: container, expected: expected, signedEnvironment: environment, signedContainers: containers) else { return nil }
         let adapter = ICloudKitBusinessTransport(containerID: container)
-        return .init(identity: { try await adapter.identity(for: $0) }, transport: adapter)
+        return .init(identity: { try await adapter.identity(for: $0) }, transport: adapter, isDevelopment: environment == "Development")
     }
 
     static func matches(container: String, expected: String, signedEnvironment: String, signedContainers: [String]) -> Bool {

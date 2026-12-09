@@ -200,12 +200,17 @@ struct AccountSettingsView: View {
             identity(account, size: 31, nameFont: .body.weight(.medium))
             Spacer(minLength: 4)
             if isActive {
-                Label("settings.account.active", systemImage: "checkmark")
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+                HStack(spacing: 5) {
+                    Text("settings.account.active")
+                        .foregroundStyle(.primary)
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                        .accessibilityHidden(true)
+                }
+                .font(.body)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
             } else {
                 if switchingID == account.id {
                     ProgressView()

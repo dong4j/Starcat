@@ -127,10 +127,20 @@ struct ProfileAccountPopover: View {
         let cornerRadius = interfaceScale.scaled(8)
 
         let label = VStack(spacing: interfaceScale.scaled(4)) {
-            accountAvatar(account, isActive: isActive, isSwitching: isSwitching)
-            Text(verbatim: handle)
-                .font(interfaceScale.font(size: 11, weight: isActive ? .semibold : .regular))
-                .lineLimit(1)
+            accountAvatar(account, isSwitching: isSwitching)
+            HStack(spacing: interfaceScale.scaled(3)) {
+                if isActive {
+                    Image(systemName: "checkmark")
+                        .font(interfaceScale.font(size: 6, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .frame(width: interfaceScale.scaled(10), height: interfaceScale.scaled(10))
+                        .background(.green, in: Circle())
+                        .accessibilityHidden(true)
+                }
+                Text(verbatim: handle)
+                    .font(interfaceScale.font(size: 11, weight: isActive ? .semibold : .regular))
+                    .lineLimit(1)
+            }
             if needsSignIn {
                 Text("settings.account.reauthorize")
                     .font(interfaceScale.font(size: 10))
@@ -172,24 +182,19 @@ struct ProfileAccountPopover: View {
         .help(Text(verbatim: "\(handle) · \(String.l10n(actionKey))"))
     }
 
-    private func accountAvatar(_ account: SavedGitHubAccount, isActive: Bool, isSwitching: Bool) -> some View {
+    private func accountAvatar(_ account: SavedGitHubAccount, isSwitching: Bool) -> some View {
         let size = interfaceScale.scaled(36)
         let badgeSize = max(19, interfaceScale.scaled(19))
         return ZStack(alignment: .bottomTrailing) {
             RemoteAvatar(urlString: account.avatarURL, size: size, cacheVersion: account.avatarVersion)
                 .accessibilityHidden(true)
-            if isActive || isSwitching {
+            if isSwitching {
                 Group {
-                    if isSwitching {
-                        if reduceMotion {
-                            Image(systemName: "hourglass")
-                                .font(interfaceScale.font(size: 9, weight: .semibold))
-                        } else {
-                            ProgressView().controlSize(.mini)
-                        }
+                    if reduceMotion {
+                        Image(systemName: "hourglass")
+                            .font(interfaceScale.font(size: 9, weight: .semibold))
                     } else {
-                        Image(systemName: "checkmark")
-                            .font(interfaceScale.font(size: 9, weight: .bold))
+                        ProgressView().controlSize(.mini)
                     }
                 }
                 .foregroundStyle(.primary)
@@ -360,17 +365,24 @@ struct ProfileAccountPopover: View {
     }
 
     private var accountActions: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+        // 固定图标占位，让刷新与管理账号的文字起点一致。
+        let iconSize = interfaceScale.scaled(18)
+        let iconSpacing = interfaceScale.scaled(4)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: iconSpacing) {
                 SyncIconButton(
                     isRefreshing: service.isLoading,
                     disabled: service.isLoading,
+                    font: .system(size: interfaceScale.scaled(12)),
+                    frameSize: iconSize,
+                    idleColor: .primary,
                     tooltip: String.l10n("sidebar.account.refresh"),
                     action: onRefresh
                 )
                 Button("sidebar.account.refresh", action: onRefresh)
                     .buttonStyle(.plain)
                     .focusEffectDisabled()
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                     .disabled(service.isLoading)
@@ -387,19 +399,30 @@ struct ProfileAccountPopover: View {
             }
             .disabled(isSwitchingAccount)
             Button(action: onManageAccounts) {
-                Label("settings.account.manage", systemImage: "person.crop.circle")
-                    .foregroundStyle(.primary)
+                HStack(spacing: iconSpacing) {
+                    Image(systemName: "person.crop.circle")
+                        .frame(width: iconSize, height: iconSize)
+                        .accessibilityHidden(true)
+                    Text("settings.account.manage")
+                }
+                .foregroundStyle(.primary)
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()
             .disabled(isSwitchingAccount)
             Button(role: .destructive, action: onSignOut) {
-                Label("auth.signOut", systemImage: "rectangle.portrait.and.arrow.right")
-                    .foregroundStyle(.secondary)
+                HStack(spacing: iconSpacing) {
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                        .frame(width: iconSize, height: iconSize)
+                        .accessibilityHidden(true)
+                    Text("auth.signOut")
+                }
+                .foregroundStyle(.primary)
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()
             .disabled(isSwitchingAccount)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .font(.system(size: interfaceScale.scaled(12)))
         .padding(16)

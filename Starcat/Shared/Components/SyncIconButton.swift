@@ -97,6 +97,9 @@ struct SyncIconButton: View {
     /// 视觉割裂，统一收口到 18×18 + .caption。
     let frameSize: CGFloat
 
+    /// 静止时默认使用次要色；账号操作行需要与同级文字保持一致。
+    let idleColor: Color
+
     /// **最短可见旋转时长**。
     ///
     /// 即使 `isRefreshing` 极快变 false（本地后端 5ms 返回，或冷却拒绝后的确认脉冲），
@@ -133,6 +136,7 @@ struct SyncIconButton: View {
         showsStop: Bool = false,
         font: Font = Self.defaultFont,
         frameSize: CGFloat = Self.defaultFrameSize,
+        idleColor: Color = .secondary,
         minVisibleDuration: TimeInterval = 1.0,
         tooltip: String,
         action: @escaping () -> Void
@@ -142,6 +146,7 @@ struct SyncIconButton: View {
         self.showsStop = showsStop
         self.font = font
         self.frameSize = frameSize
+        self.idleColor = idleColor
         self.minVisibleDuration = minVisibleDuration
         self.tooltip = tooltip
         self.action = action
@@ -154,7 +159,7 @@ struct SyncIconButton: View {
             // 保留同一个 Button，悬停 / 焦点切换图标时不销毁命中区或丢失键盘焦点。
             ZStack {
                 Image(systemName: "arrow.triangle.2.circlepath")
-                    .foregroundStyle(enforcedRefreshing ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(enforcedRefreshing ? Color.accentColor : idleColor)
                     .rotationEffect(.degrees(rotation))
                     .opacity(showsStop ? 0 : 1)
                 Image(systemName: "stop.fill")

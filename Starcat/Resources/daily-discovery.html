@@ -168,7 +168,9 @@
     #starcat-refined .sd-button svg { width: calc(16px * var(--sd-scale)); height: calc(16px * var(--sd-scale)); flex: 0 0 auto; }
     #starcat-refined .sd-star { gap: 6px; padding-inline: 12px; border-color: light-dark(#cb976c, #eac7a5); color: var(--sd-on-button); background: linear-gradient(140deg, light-dark(#f0c59c, #f3caa8), var(--sd-button)); box-shadow: inset 0 1px #fff5e957, 0 3px 10px rgb(150 96 54 / 10%); }
     #starcat-refined .sd-star:hover { background: var(--sd-button); }
-    #starcat-refined .sd-star[aria-pressed="true"] { color: light-dark(#285944, #bfe5cf); background: light-dark(#dfede4, #30473b); border-color: light-dark(#b2cdbe, #5d7868); box-shadow: none; }
+    #starcat-refined .sd-star[aria-busy="true"] { opacity: 1; color: var(--sd-on-button); background: light-dark(#ffdcb8, #f3caa8); box-shadow: 0 0 12px rgb(240 158 77 / 28%); }
+    #starcat-refined .sd-tilt.sd-starring { transform: none; transition: none; }
+    #starcat-refined .sd-star-prism { position: absolute; z-index: 7; pointer-events: none; }
     #starcat-refined .sd-button.sd-dismiss { flex: 0 0 auto; width: max(36px, calc(36px * var(--sd-scale))); height: max(36px, calc(36px * var(--sd-scale))); margin-inline-start: auto; padding: 0; }
     #starcat-refined .sd-peek {
       position: absolute; z-index: 0; top: 50%; width: 180px; height: calc(100% - 44px); max-height: 360px; padding: 0;
@@ -306,6 +308,7 @@
         <button type="button" class="sd-button" data-action="details"><svg viewBox="0 0 128 128" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M64 5.103c-33.347 0-60.388 27.035-60.388 60.388 0 26.682 17.303 49.317 41.297 57.303 3.017.56 4.125-1.31 4.125-2.905 0-1.44-.056-6.197-.082-11.243-16.8 3.653-20.345-7.125-20.345-7.125-2.747-6.98-6.705-8.836-6.705-8.836-5.48-3.748.413-3.67.413-3.67 6.063.425 9.257 6.223 9.257 6.223 5.386 9.23 14.127 6.562 17.573 5.02.542-3.903 2.107-6.568 3.834-8.076-13.413-1.525-27.514-6.704-27.514-29.843 0-6.593 2.36-11.98 6.223-16.21-.628-1.52-2.695-7.662.584-15.98 0 0 5.07-1.623 16.61 6.19C53.7 35 58.867 34.327 64 34.304c5.13.023 10.3.694 15.127 2.033 11.526-7.813 16.59-6.19 16.59-6.19 3.287 8.317 1.22 14.46.593 15.98 3.872 4.23 6.215 9.617 6.215 16.21 0 23.194-14.127 28.3-27.574 29.796 2.167 1.874 4.097 5.55 4.097 11.183 0 8.08-.07 14.583-.07 16.572 0 1.607 1.088 3.49 4.148 2.897 23.98-7.994 41.263-30.622 41.263-57.294C124.388 32.14 97.35 5.104 64 5.104z"/></svg><span data-label="details"></span></button>
         <button type="button" class="sd-button sd-dismiss" data-action="dismiss"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8ZM3 3l18 18"/></svg></button>
       </div>
+      <canvas class="sd-star-prism" width="1" height="1" hidden aria-hidden="true"></canvas>
     </article></div></div>
     <button type="button" class="sd-peek sd-peek-right" data-action="next"></button>
   </div>
@@ -322,16 +325,21 @@
   const q = selector => root.querySelector(selector);
   const field = name => q(`[data-field="${name}"]`);
   const main = q(".sd-main"), card = q(".sd-card"), tilt = q(".sd-tilt");
+  const content = q(".sd-content");
+  const starButton = q('[data-action="star"]'), starPrism = q(".sd-star-prism");
   const listeners = new AbortController();
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let snapshot = null, currentID = null, summary = false, moving = false, destroyed = false;
   let navigationRevision = 0, pointerFrame = 0, presentationFrame = 0, presented = "";
+  let starRequest = null, starRevision = 0;
   let compactNumber = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
   let plainNumber = new Intl.NumberFormat("en");
   const index = () => snapshot?.items.findIndex(item => item.id === currentID) ?? -1;
   const active = () => snapshot?.items[index()];
   // 翻页只做内部防重入；控件的 disabled 仅跟随业务忙碌，避免整页在动画首尾反复置灰。
-  const busy = () => moving || snapshot?.busy;
-  const canAnimate = () => !snapshot?.reduceMotion && typeof main.animate === "function";
+  const controlsBusy = () => Boolean(snapshot?.busy || starRequest);
+  const busy = () => moving || controlsBusy();
+  const canAnimate = () => !snapshot?.reduceMotion && !reduceMotion.matches && typeof main.animate === "function";
 
   // Native validates context and IDs again. Sending an action never mutates the business snapshot.
   function send(type, extra = {}) {
@@ -406,7 +414,7 @@
     const target = snapshot.items[index() + delta];
     const button = q(`.sd-peek-${side === "previous" ? "left" : "right"}`);
     button.hidden = !target;
-    button.disabled = Boolean(snapshot.busy) || !target;
+    button.disabled = controlsBusy() || !target;
     button.setAttribute("aria-label", target ? `${snapshot.labels[side]}: ${target.fullName}` : "");
     button.title = target?.fullName || "";
   }
@@ -416,7 +424,7 @@
     root.style.setProperty("--sd-scale", String(snapshot.scale));
     root.classList.toggle("sd-reduced", snapshot.reduceMotion);
     document.documentElement.lang = snapshot.locale;
-    q(".sd-page").setAttribute("aria-busy", String(Boolean(snapshot.loading || moving)));
+    q(".sd-page").setAttribute("aria-busy", String(Boolean(snapshot.loading || moving || starRequest)));
     root.querySelectorAll("[data-label]").forEach(element => {
       element.textContent = snapshot.labels[element.dataset.label] || "";
     });
@@ -437,7 +445,7 @@
     q(".sd-status").hidden = !snapshot.message;
     q(".sd-status [data-action=retry]").hidden = !snapshot.message || !snapshot.canRetry || snapshot.loading;
     root.querySelectorAll("button[data-action]").forEach(button => {
-      button.disabled = Boolean(snapshot.busy && button.dataset.action !== "close");
+      button.disabled = controlsBusy() && button.dataset.action !== "close";
       if (button.dataset.action === "nextBatch") {
         button.hidden = !snapshot.canChangeBatch;
         button.setAttribute("aria-busy", String(Boolean(snapshot.loading)));
@@ -447,9 +455,10 @@
         button.hidden = empty || summary || snapshot.items.every(candidate => candidate.revealed);
       }
     });
+    starButton.setAttribute("aria-busy", String(Boolean(starRequest && !starRequest.completed)));
     const toggle = q("input[data-action=autoShow]");
     toggle.checked = snapshot.showsOnLaunch;
-    toggle.disabled = !snapshot.canSetAutoShow || Boolean(snapshot.busy);
+    toggle.disabled = !snapshot.canSetAutoShow || controlsBusy();
     q(".sd-preferences").hidden = !snapshot.canSetAutoShow && !snapshot.canChangeBatch;
     if (empty) { renderCover(null); return; }
     if (summary) {
@@ -472,7 +481,7 @@
         name.className = "sd-summary-name";
         name.textContent = candidate.fullName;
         button.append(avatar, name);
-        button.disabled = Boolean(snapshot.busy);
+        button.disabled = controlsBusy();
         return button;
       }));
       return;
@@ -513,11 +522,11 @@
         button.classList.add("sd-current");
         button.setAttribute("aria-current", "true");
       }
-      button.disabled = Boolean(snapshot.busy);
+      button.disabled = controlsBusy();
       return button;
     }));
     root.querySelectorAll('[data-action="previous"]').forEach(button => {
-      button.disabled = Boolean(snapshot.busy) || index() === 0;
+      button.disabled = controlsBusy() || index() === 0;
     });
     q(".sd-next").textContent = index() === snapshot.items.length - 1 ? snapshot.labels.done : snapshot.labels.next;
     updatePreview("previous", -1);
@@ -525,9 +534,221 @@
     reportPresentation();
   }
 
-  // A failed native refresh leaves context unchanged, keeping the current card and reading position.
+  // 单次加星借用真实卡面的纹理。窄波峰短暂分离 RGB，余光随弧线恢复清晰。
+  const starVertex = `#version 300 es
+    out vec2 uv;
+    void main() {
+      const vec2 vertices[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+      vec2 position = vertices[gl_VertexID];
+      uv = vec2(position.x + 1.0, 1.0 - position.y) * 0.5;
+      gl_Position = vec4(position, 0.0, 1.0);
+    }`;
+  const starFragment = `#version 300 es
+    precision highp float;
+    uniform sampler2D face;
+    uniform vec2 size, origin;
+    uniform float progress, reach;
+    in vec2 uv;
+    out vec4 color;
+    void main() {
+      vec2 delta = uv * size - origin;
+      delta.x *= 0.78;
+      float distanceFromOrigin = length(delta);
+      vec2 ray = delta / max(distanceFromOrigin, 1.0);
+      float radius = mix(-35.0, reach + 95.0, 1.0 - pow(1.0 - progress, 1.35));
+      float distanceToWave = distanceFromOrigin - radius;
+      float crest = exp(-pow(abs(distanceToWave) / 25.0, 2.0));
+      float wake = exp(-pow(abs(distanceToWave + 31.0) / 43.0, 2.0));
+      vec2 shift = (vec2(ray.x / 0.78, ray.y) * 13.0 + vec2(4.0, -3.0)) * crest / size;
+      vec2 samplePoint = uv - shift * 0.6;
+      vec3 glass = vec3(texture(face, samplePoint - shift * 0.42).r,
+                        texture(face, samplePoint).g,
+                        texture(face, samplePoint + shift * 0.42).b);
+      float hue = atan(ray.y, ray.x) * 2.2 + distanceToWave * 0.026;
+      vec3 spectrum = 0.55 + 0.45 * cos(hue + vec3(0.0, 2.1, 4.2));
+      glass = mix(glass, vec3(0.97), crest * 0.23);
+      glass = mix(glass, spectrum, crest * 0.24 + wake * 0.08);
+      float fade = smoothstep(0.0, 0.09, progress) * (1.0 - smoothstep(0.85, 1.0, progress));
+      color = vec4(glass, clamp(crest + wake * 0.30, 0.0, 1.0) * fade);
+    }`;
+
+  function playStarPrism(request) {
+    if (!request.image?.naturalWidth) return false;
+    const gl = starPrism.getContext("webgl2", { antialias: false, depth: false, premultipliedAlpha: false });
+    if (!gl || gl.isContextLost()) return false;
+    const shaders = [];
+    const program = gl.createProgram(), texture = gl.createTexture();
+    const release = () => {
+      gl.useProgram(null);
+      gl.deleteTexture(texture);
+      gl.deleteProgram(program);
+      starPrism.width = starPrism.height = 1;
+    };
+    try {
+      for (const [type, source] of [[gl.VERTEX_SHADER, starVertex], [gl.FRAGMENT_SHADER, starFragment]]) {
+        const shader = gl.createShader(type);
+        shaders.push(shader);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+        gl.attachShader(program, shader);
+      }
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+      starPrism.width = request.image.naturalWidth;
+      starPrism.height = request.image.naturalHeight;
+      gl.viewport(0, 0, starPrism.width, starPrism.height);
+      gl.useProgram(program);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) {
+        gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
+      }
+      for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) {
+        gl.texParameteri(gl.TEXTURE_2D, filter, gl.LINEAR);
+      }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, request.image);
+      if (gl.getError() !== gl.NO_ERROR) throw new Error("Cannot use Star card texture");
+      const { width, height } = request.rect, { x, y } = request.origin;
+      gl.uniform2f(gl.getUniformLocation(program, "size"), width, height);
+      gl.uniform2f(gl.getUniformLocation(program, "origin"), x, y);
+      const reach = Math.hypot(Math.max(x, width - x) * 0.78, Math.max(y, height - y));
+      gl.uniform1f(gl.getUniformLocation(program, "reach"), reach);
+      const progressUniform = gl.getUniformLocation(program, "progress");
+      let frame = 0;
+      const started = performance.now();
+      starPrism.hidden = false;
+      request.stopAnimation = () => {
+        cancelAnimationFrame(frame);
+        starPrism.hidden = true;
+        release();
+      };
+      const draw = timestamp => {
+        if (gl.isContextLost() || timestamp - started >= 400) {
+          finishStar(request);
+          return;
+        }
+        gl.uniform1f(progressUniform, Math.max(0, timestamp - started) / 400);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        frame = requestAnimationFrame(draw);
+      };
+      frame = requestAnimationFrame(draw);
+      return true;
+    } catch {
+      release();
+      starPrism.hidden = true;
+      return false;
+    } finally {
+      shaders.forEach(shader => gl.deleteShader(shader));
+    }
+  }
+
+  // 暂存的只是出场卡面。原生数据已更新，任何迟到的动画或纹理都不能跨账号、批次或重试回填。
+  function finishStar(request, next = request.next || snapshot) {
+    if (starRequest !== request) return;
+    starRequest = null;
+    request.stopAnimation?.();
+    tilt.classList.remove("sd-starring");
+    if (!destroyed) applySnapshot(next);
+  }
+
+  function showStarSuccess(request) {
+    if (starRequest !== request) return;
+    const next = request.next;
+    if (document.hidden || next.reduceMotion || !canAnimate() || next.items.some(item => item.id === request.id)) {
+      finishStar(request);
+      return;
+    }
+    try {
+      if (playStarPrism(request)) return;
+    } catch {
+      starPrism.hidden = true;
+    }
+    const fade = card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out", fill: "forwards" });
+    request.stopAnimation = () => fade.cancel();
+    void fade.finished.then(() => finishStar(request), () => finishStar(request));
+  }
+
+  function matchesStar(context, id, requestID) {
+    return starRequest && starRequest.context === context && starRequest.id === id &&
+      starRequest.requestID === requestID;
+  }
+
+  async function prepareStarImage(context, id, requestID, source) {
+    if (!matchesStar(context, id, requestID) || starRequest.completed || !starRequest.rect) return;
+    const request = starRequest;
+    const image = new Image();
+    image.src = source;
+    try {
+      await image.decode();
+      if (starRequest === request && !request.completed && request.rect) request.image = image;
+    } catch {
+      // 纹理解码失败时沿用淡化交接。
+    }
+  }
+
+  function rejectStar(context, id, requestID) {
+    if (matchesStar(context, id, requestID)) finishStar(starRequest);
+  }
+
+  function startStar(item) {
+    const requestID = String(++starRevision);
+    starRequest = { context: snapshot.context, id: item.id, requestID };
+    const cardRect = canAnimate() ? measureStarCard(starRequest) : undefined;
+    send("star", { id: item.id, requestID, cardRect });
+    render();
+  }
+
+  // 窄窗口可能只显示卡片的一段。只截图可见内侧，再将纹理对回同一位置。
+  function measureStarCard(request) {
+    resetTilt();
+    tilt.classList.add("sd-starring");
+    const face = card.getBoundingClientRect(), visible = content.getBoundingClientRect();
+    const x = Math.ceil(Math.max(face.left + card.clientLeft, visible.left));
+    const y = Math.ceil(Math.max(face.top + card.clientTop, visible.top));
+    const width = Math.floor(Math.min(face.left + card.clientLeft + card.clientWidth, visible.right)) - x;
+    const height = Math.floor(Math.min(face.top + card.clientTop + card.clientHeight, visible.bottom)) - y;
+    if (width <= 0 || height <= 0) return undefined;
+    const button = starButton.getBoundingClientRect();
+    request.origin = {
+      x: Math.min(width, Math.max(0, button.left + button.width / 2 - x)),
+      y: Math.min(height, Math.max(0, button.top + button.height / 2 - y)),
+    };
+    request.rect = { x, y, width, height };
+    Object.assign(starPrism.style, {
+      left: `${x - face.left - card.clientLeft}px`, top: `${y - face.top - card.clientTop}px`,
+      width: `${width}px`, height: `${height}px`,
+    });
+    return request.rect;
+  }
+
   function update(next) {
     if (destroyed) return;
+    const request = starRequest;
+    if (!request) {
+      applySnapshot(next);
+    } else if (next.context !== request.context || next.dark !== snapshot.dark ||
+               next.scale !== snapshot.scale || next.locale !== snapshot.locale) {
+      finishStar(request, next);
+    } else {
+      request.next = next;
+      if (request.completed) {
+        if (next.reduceMotion) finishStar(request, next);
+      } else if (next.starFeedback && matchesStar(
+        next.starFeedback.context, next.starFeedback.id, next.starFeedback.requestID
+      )) {
+        if (next.starFeedback.phase === "failed") {
+          finishStar(request, next);
+        } else if (next.starFeedback.phase === "succeeded") {
+          request.completed = true;
+          starButton.setAttribute("aria-busy", "false");
+          showStarSuccess(request);
+        }
+      }
+    }
+  }
+
+  // A failed native refresh leaves context unchanged, keeping the current card and reading position.
+  function applySnapshot(next) {
     const old = snapshot;
     const changed = !old || old.context !== next.context;
     const itemsChanged = changed || old.items.map(item => item.id).join(",") !== next.items.map(item => item.id).join(",");
@@ -591,7 +812,9 @@
     if (type === "close") { send(type); return; }
     if (!snapshot || busy()) return;
     if (type === "next" || type === "previous") { void go(type === "next" ? 1 : -1); return; }
-    if (type === "star" || type === "details" || type === "dismiss") {
+    if (type === "star") {
+      if (active() && !summary) startStar(active());
+    } else if (type === "details" || type === "dismiss") {
       if (active()) send(type, { id: active().id });
     } else if (type === "revealAll") {
       send(type);
@@ -615,7 +838,7 @@
   }, { signal: listeners.signal });
   document.addEventListener("keydown", event => {
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if (event.target.closest("input, textarea, select, [contenteditable]")) return;
+    if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
     const type = event.key === "ArrowRight" ? "next" : event.key === "ArrowLeft" ? "previous"
       : event.key.toLowerCase() === "s" ? "star" : event.key === "Escape" ? "close" : null;
     if (type) { event.preventDefault(); act(type); }
@@ -635,12 +858,29 @@
     });
   }, { signal: listeners.signal });
   card.addEventListener("pointerleave", resetTilt, { signal: listeners.signal });
-  document.addEventListener("visibilitychange", reportPresentation, { signal: listeners.signal });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && starRequest?.completed) finishStar(starRequest);
+    reportPresentation();
+  }, { signal: listeners.signal });
+  window.addEventListener("resize", () => {
+    if (!starRequest) return;
+    if (starRequest.completed) finishStar(starRequest);
+    else {
+      starRequest.image = null;
+      starRequest.rect = null;
+    }
+  }, { signal: listeners.signal });
+  reduceMotion.addEventListener("change", () => {
+    if (reduceMotion.matches && starRequest?.completed) finishStar(starRequest);
+  }, { signal: listeners.signal });
   window.addEventListener("error", () => send("error"), { signal: listeners.signal });
   window.starcatDiscovery = {
     update,
+    prepareStarImage,
+    rejectStar,
     destroy() {
       destroyed = true;
+      if (starRequest) finishStar(starRequest);
       stopMotion();
       cancelAnimationFrame(presentationFrame);
       listeners.abort();

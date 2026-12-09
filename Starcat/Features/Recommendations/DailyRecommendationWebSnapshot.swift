@@ -10,6 +10,18 @@ import Foundation
 
 /// 完整快照适合最多十张卡；比较快照后再发送，避免本地保存触发重复网页更新。
 struct DailyRecommendationWebSnapshot: Encodable, Equatable {
+    /// 原生确认本次 Star 的实际结果；候选先消失也不能被网页当成成功。
+    struct StarFeedback: Encodable, Equatable {
+        enum Phase: String, Encodable {
+            case pending, succeeded, failed
+        }
+
+        let context: String
+        let id: String
+        let requestID: String
+        let phase: Phase
+    }
+
     struct Item: Encodable, Equatable {
         let id: String
         let fullName: String
@@ -62,6 +74,7 @@ struct DailyRecommendationWebSnapshot: Encodable, Equatable {
     let canChangeBatch: Bool
     let canSetAutoShow: Bool
     let showsOnLaunch: Bool
+    let starFeedback: StarFeedback?
 
     /// 账号、数据库或冻结批次改变后，旧页面的延迟点击不能作用于新批次。
     static func context(accountID: Int64?, revision: UInt64, state: DailyRecommendationState) -> String {
@@ -94,7 +107,7 @@ struct DailyRecommendationWebSnapshot: Encodable, Equatable {
 /// 网页只能引用当前原生快照中的 ID，不能提交任意仓库或直接调用业务接口。
 enum DailyRecommendationWebAction: Equatable {
     case presented(Int64)
-    case star(Int64)
+    case star(Int64, requestID: String, context: String)
     case details(Int64)
     case dismiss(Int64)
     case revealAll
@@ -113,7 +126,9 @@ enum DailyRecommendationWebAction: Equatable {
                   let id = Int64(rawID), allowedIDs.contains(id) else { return nil }
             switch type {
             case "presented": self = .presented(id)
-            case "star": self = .star(id)
+            case "star":
+                guard let requestID = body["requestID"] as? String, !requestID.isEmpty else { return nil }
+                self = .star(id, requestID: requestID, context: context)
             case "details": self = .details(id)
             default: self = .dismiss(id)
             }

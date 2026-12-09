@@ -6,13 +6,14 @@
 //  不复用 README 导航，也不让网页加载外部文档或持久化另一份业务状态。
 //
 
+import AppKit
 import SwiftUI
 import WebKit
 
 /// WebKit 生命周期独立于推荐 Store；更新内容不能重新加载页面或丢失当前阅读位置。
 struct DailyRecommendationWebView: NSViewRepresentable {
     let snapshot: DailyRecommendationWebSnapshot
-    let onAction: (DailyRecommendationWebAction) -> Void
+    let onAction: (DailyRecommendationWebAction) -> Bool
     let onFailure: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -40,15 +41,21 @@ struct DailyRecommendationWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ web: WKWebView, context: Context) {
-        context.coordinator.snapshot = snapshot
-        context.coordinator.onAction = onAction
-        context.coordinator.onFailure = onFailure
-        context.coordinator.flush()
+        let coordinator = context.coordinator
+        let captureContextChanged = coordinator.snapshot.context != snapshot.context
+            || coordinator.snapshot.dark != snapshot.dark || coordinator.snapshot.scale != snapshot.scale
+            || coordinator.snapshot.locale != snapshot.locale || snapshot.reduceMotion
+        if captureContextChanged { coordinator.cancelStarCapture() }
+        coordinator.snapshot = snapshot
+        coordinator.onAction = onAction
+        coordinator.onFailure = onFailure
+        coordinator.flush()
     }
 
     static func dismantleNSView(_ web: WKWebView, coordinator: Coordinator) {
         coordinator.ready = false
         coordinator.sendTask?.cancel()
+        coordinator.cancelStarCapture()
         web.configuration.userContentController.removeScriptMessageHandler(forName: "dailyDiscovery")
         web.evaluateJavaScript("window.starcatDiscovery?.destroy()")
         web.stopLoading()
@@ -61,17 +68,18 @@ struct DailyRecommendationWebView: NSViewRepresentable {
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         weak var web: WKWebView?
         var snapshot: DailyRecommendationWebSnapshot
-        var onAction: (DailyRecommendationWebAction) -> Void
+        var onAction: (DailyRecommendationWebAction) -> Bool
         var onFailure: () -> Void
         var initialURL: URL?
         var ready = false
         var sendTask: Task<Void, Never>?
+        private var starCaptureTask: Task<Void, Never>?
         private var sentSnapshot: DailyRecommendationWebSnapshot?
         private var sending = false
         private var initialNavigationAllowed = false
 
         init(snapshot: DailyRecommendationWebSnapshot,
-             onAction: @escaping (DailyRecommendationWebAction) -> Void,
+             onAction: @escaping (DailyRecommendationWebAction) -> Bool,
              onFailure: @escaping () -> Void) {
             self.snapshot = snapshot
             self.onAction = onAction
@@ -90,11 +98,67 @@ struct DailyRecommendationWebView: NSViewRepresentable {
             }
             guard ready else { return }
             if body["type"] as? String == "error" { onFailure(); return }
-            guard let action = DailyRecommendationWebAction(
+            let action = DailyRecommendationWebAction(
                 body: body, context: snapshot.context,
                 allowedIDs: Set(snapshot.items.compactMap { Int64($0.id) })
-            ) else { return }
-            onAction(action)
+            )
+            if body["type"] as? String == "star" {
+                if let action, case let .star(id, requestID, context) = action, onAction(action) {
+                    captureStarCard(id: id, requestID: requestID, context: context, body: body)
+                } else {
+                    rejectStar(body)
+                }
+            } else if let action {
+                _ = onAction(action)
+            }
+        }
+
+        /// 桥接消息可能在同步筛掉候选后才到达。用原请求身份让网页解除该次点击的忙碌态。
+        private func rejectStar(_ body: [String: Any]) {
+            guard let web, let context = body["context"] as? String, let id = body["id"] as? String,
+                  let requestID = body["requestID"] as? String else { return }
+            Task { @MainActor [weak web] in
+                _ = try? await web?.callAsyncJavaScript(
+                    "window.starcatDiscovery?.rejectStar(context, id, requestID)",
+                    arguments: ["context": context, "id": id, "requestID": requestID],
+                    in: nil, contentWorld: .page
+                )
+            }
+        }
+
+        /// 只取当前卡面作折射纹理。取图与 Star 请求并行，结果来不及也能照常切卡。
+        private func captureStarCard(id: Int64, requestID: String, context: String, body: [String: Any]) {
+            guard !snapshot.reduceMotion, let web,
+                  let bounds = body["cardRect"] as? [String: Double],
+                  let x = bounds["x"], let y = bounds["y"],
+                  let width = bounds["width"], let height = bounds["height"],
+                  x.isFinite, y.isFinite, width.isFinite, height.isFinite, width > 0, height > 0 else { return }
+            let rect = CGRect(x: x, y: y, width: width, height: height)
+            guard web.bounds.contains(rect.integral) else { return }
+
+            cancelStarCapture()
+            let configuration = WKSnapshotConfiguration()
+            configuration.rect = rect
+            configuration.snapshotWidth = NSNumber(value: min(width, 820))
+            starCaptureTask = Task { @MainActor [weak self, weak web] in
+                guard let web, !Task.isCancelled,
+                      let image = try? await web.takeSnapshot(configuration: configuration),
+                      !Task.isCancelled, let self, ready, snapshot.context == context,
+                      let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                      let data = NSBitmapImageRep(cgImage: bitmap).representation(using: .png, properties: [:])
+                else { return }
+                _ = try? await web.callAsyncJavaScript(
+                    "window.starcatDiscovery?.prepareStarImage(context, id, requestID, source)",
+                    arguments: ["context": context, "id": String(id), "requestID": requestID,
+                                "source": "data:image/png;base64,\(data.base64EncodedString())"],
+                    in: nil, contentWorld: .page
+                )
+            }
+        }
+
+        func cancelStarCapture() {
+            starCaptureTask?.cancel()
+            starCaptureTask = nil
         }
 
         /// 通过结构化参数传值，仓库简介中的引号、HTML 或脚本片段都只是文本。

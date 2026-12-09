@@ -14,9 +14,14 @@ static float colorDotWaveRoundedDistance(float2 point, float2 halfSize, float ra
 
 static float colorDotWaveDistance(float2 point, float2 size, float2 origin, float progress) {
     float reach = length(max(origin, size - origin));
-    float travel = clamp((progress - 0.045) / 0.54, 0.0, 1.0);
-    float radius = mix(5.0, reach + 64.0, travel * (0.67 + 0.33 * travel));
+    // 2.2 秒里有约 1.4 秒用来扫到最远角。之后波前继续向外走，让边缘余光独立消退。
+    float travel = max((progress - 0.04) / 0.64, 0.0);
+    float radius = 5.0 + max(reach - 5.0, 0.0) * travel * (0.72 + 0.28 * travel);
     return length(point - origin) - radius;
+}
+
+static float colorDotWaveSweep(float progress) {
+    return smoothstep(0.02, 0.09, progress) * (1.0 - smoothstep(0.66, 0.88, progress));
 }
 
 static float colorDotWaveFalloff(float distance, float width) {
@@ -30,22 +35,26 @@ static half4 colorDotWaveColor(
 ) {
     float2 origin = source.xy + source.zw * 0.5;
     float distance = colorDotWaveDistance(point, size, origin, progress);
-    float sweep = smoothstep(0.0, 0.08, progress) * (1.0 - smoothstep(0.54, 0.77, progress));
-    float crest = colorDotWaveFalloff(distance, 48.0) * sweep;
-    float wake = colorDotWaveFalloff(distance + 39.0, 78.0) * sweep;
+    float sweep = colorDotWaveSweep(progress);
+    float crest = colorDotWaveFalloff(distance, 62.0) * sweep;
+    float ripple = 0.5 + 0.5 * cos(distance * 0.12);
+    float wake = colorDotWaveFalloff(distance + 51.0, 74.0) * sweep * mix(0.32, 0.59, ripple);
     float edge = -colorDotWaveRoundedDistance(point - size * 0.5, size * 0.5, radius);
-    float rim = exp(-abs(edge - 2.0) / 7.0)
+    float rim = exp(-abs(edge - 2.0) / 6.0)
         * (1.0 - smoothstep(-22.0, 18.0, distance))
-        * smoothstep(0.09, 0.28, progress)
-        * (1.0 - smoothstep(0.58, 1.0, progress));
+        * smoothstep(0.10, 0.28, progress)
+        * (1.0 - smoothstep(0.69, 1.0, progress));
 
-    float2 grid = point / 4.2;
+    const float gridSpacing = 3.1;
+    float2 grid = point / gridSpacing;
     float2 cell = floor(grid);
     float grain = fract(dot(cell, float2(0.38197, 0.61803)));
-    float strength = max(crest, max(wake * 0.52, rim * 0.8));
-    float dotRadius = 0.54 + strength * 0.68 + grain * 0.20;
-    float dotDistance = length((fract(grid) - 0.5) * 4.2);
-    float dots = 1.0 - smoothstep(dotRadius - 0.35, dotRadius + 0.35, dotDistance);
+    float strength = max(crest, max(wake, rim * 0.9));
+    float dotRadius = 0.42 + strength * 0.82 + grain * 0.10;
+    // 细密的圆角方点保留点与点之间的空隙，波峰压过时仍能看见网格。
+    float2 cellOffset = abs((fract(grid) - 0.5) * gridSpacing);
+    float dotDistance = mix(length(cellOffset), max(cellOffset.x, cellOffset.y), 0.72);
+    float dots = 1.0 - smoothstep(dotRadius - 0.28, dotRadius + 0.28, dotDistance);
 
     float2 uv = point / size;
     float hue = 0.96 + 0.43 * uv.x - 0.26 * uv.y + progress * 0.34;
@@ -59,14 +68,14 @@ static half4 colorDotWaveColor(
         seed = mix(float3(0.60, 0.15, 0.30), float3(1.0, 0.83, 0.87), dark);
     }
     float3 color = mix(spectrum * 0.68, mix(spectrum, float3(1.0), 0.15), dark);
-    float colorAlpha = dots * strength * mix(0.70, 0.91, dark) * (0.65 + grain * 0.35)
-        + (crest * 0.065 + wake * 0.04) * dark;
+    float colorAlpha = dots * strength * mix(0.76, 0.94, dark) * (0.70 + grain * 0.30)
+        + (crest * 0.035 + wake * 0.03) * dark;
 
     // 先点亮波源的胶囊区域，让彩色波有明确的视觉起点。
     float sourceEdge = colorDotWaveRoundedDistance(point - origin, source.zw * 0.5, source.w * 0.5);
-    float ignition = smoothstep(0.0, 0.028, progress) * (1.0 - smoothstep(0.07, 0.19, progress));
+    float ignition = smoothstep(0.0, 0.025, progress) * (1.0 - smoothstep(0.055, 0.145, progress));
     float seedAlpha = ignition * (1.0 - smoothstep(-0.5, 0.5, sourceEdge))
-        * (1.0 - smoothstep(1.00, 1.38, dotDistance)) * 0.78;
+        * (1.0 - smoothstep(0.95, 1.27, dotDistance)) * 0.78;
     float remaining = 1.0 - seedAlpha;
     return half4(half3(seed * seedAlpha + color * colorAlpha * remaining),
                  half(seedAlpha + colorAlpha * remaining));
@@ -81,10 +90,11 @@ static half4 colorDotWaveColor(
 static float2 colorDotWaveRefractionVector(float2 point, float2 size, float4 source, float progress) {
     float2 origin = source.xy + source.zw * 0.5;
     float distance = colorDotWaveDistance(point, size, origin, progress);
-    float strength = colorDotWaveFalloff(distance - 13.0, 56.0)
-        * smoothstep(0.0, 0.08, progress) * (1.0 - smoothstep(0.54, 0.77, progress));
+    float strength = colorDotWaveFalloff(distance - 20.0, 62.0) * colorDotWaveSweep(progress);
     float2 ray = (point - origin) / max(length(point - origin), 1.0);
-    return (ray + float2(0.32, -0.13)) * strength;
+    // 折射略领先点阵波峰。沿横向给不同高度一点相位差，让字形局部弯折后恢复。
+    float shear = sin(distance * 0.12 + point.y * 0.06) * 0.22;
+    return (ray + float2(0.32 + shear, -0.13)) * strength;
 }
 
 static half4 colorDotWaveSplit(half4 warm, half4 center, half4 cool) {
@@ -103,8 +113,8 @@ static half4 colorDotWaveSplit(half4 warm, half4 center, half4 cool) {
         return layer.sample(position);
     }
     return colorDotWaveSplit(
-        layer.sample(position + drift * 5.5),
-        layer.sample(position + drift * 1.75),
-        layer.sample(position - drift * 2.6)
+        layer.sample(position + drift * 8.0),
+        layer.sample(position + drift * 2.4),
+        layer.sample(position - drift * 3.9)
     );
 }

@@ -44,7 +44,7 @@ struct ColorDotWave<Trigger: Equatable, Content: View>: View {
                 }
         } keyframes: { _ in
             MoveKeyframe(0)
-            LinearKeyframe(1, duration: 1.6)
+            LinearKeyframe(1, duration: 2.2)
         }
         .overlayPreferenceValue(ColorDotWaveSourceKey.self) { sources in
             GeometryReader { geometry in
@@ -141,7 +141,8 @@ private struct ColorDotWaveRefraction: ViewModifier {
             let origin = frame?.coordinateSpace.map { geometry.frame(in: .named($0)).origin } ?? .zero
             return effect.layerEffect(
                 (frame ?? .idle).refraction(layerOrigin: origin),
-                maxSampleOffset: CGSize(width: 8, height: 8),
+                // Metal 最远的 RGB 采样在水平 12.32pt、垂直 9.04pt 以内。
+                maxSampleOffset: CGSize(width: 13, height: 10),
                 isEnabled: frame != nil
             )
         }

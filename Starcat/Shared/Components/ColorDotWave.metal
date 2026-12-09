@@ -36,9 +36,12 @@ static half4 colorDotWaveColor(
     float2 origin = source.xy + source.zw * 0.5;
     float distance = colorDotWaveDistance(point, size, origin, progress);
     float sweep = colorDotWaveSweep(progress);
-    float crest = colorDotWaveFalloff(distance, 62.0) * sweep;
+    float crest = colorDotWaveFalloff(distance, 88.0) * sweep;
     float ripple = 0.5 + 0.5 * cos(distance * 0.12);
-    float wake = colorDotWaveFalloff(distance + 51.0, 74.0) * sweep * mix(0.32, 0.59, ripple);
+    // 波峰身后留一片较宽的点阵，单独衰减，让波扫到边缘时内侧仍有低亮度尾迹。
+    float wakeSweep = smoothstep(0.06, 0.18, progress) * (1.0 - smoothstep(0.70, 0.98, progress));
+    float wake = colorDotWaveFalloff(distance + 90.0, 122.0) * wakeSweep
+        * (1.0 - smoothstep(-24.0, 0.0, distance)) * mix(0.43, 0.66, ripple);
     float edge = -colorDotWaveRoundedDistance(point - size * 0.5, size * 0.5, radius);
     float rim = exp(-abs(edge - 2.0) / 6.0)
         * (1.0 - smoothstep(-22.0, 18.0, distance))
@@ -50,11 +53,11 @@ static half4 colorDotWaveColor(
     float2 cell = floor(grid);
     float grain = fract(dot(cell, float2(0.38197, 0.61803)));
     float strength = max(crest, max(wake, rim * 0.9));
-    float dotRadius = 0.42 + strength * 0.82 + grain * 0.10;
+    float dotRadius = 0.42 + strength * 0.82 + crest * 0.08 + grain * 0.10;
     // 细密的圆角方点保留点与点之间的空隙，波峰压过时仍能看见网格。
     float2 cellOffset = abs((fract(grid) - 0.5) * gridSpacing);
     float dotDistance = mix(length(cellOffset), max(cellOffset.x, cellOffset.y), 0.72);
-    float dots = 1.0 - smoothstep(dotRadius - 0.28, dotRadius + 0.28, dotDistance);
+    float dots = 1.0 - smoothstep(dotRadius - 0.24, dotRadius + 0.24, dotDistance);
 
     float2 uv = point / size;
     float hue = 0.96 + 0.43 * uv.x - 0.26 * uv.y + progress * 0.34;

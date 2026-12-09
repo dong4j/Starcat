@@ -459,9 +459,13 @@ final class ICloudSyncRuntime {
             guard scope == verified else { throw Failure.accountChanged }
             let engine = makeEngine()
             status = try await readStatus(phase: .syncing)
-            try await engine.run(scope: scope, zone: .userData, writer: writer)
-            try requireCurrent(id, request)
-            if consent.syncSearchHistory { try await engine.run(scope: scope, zone: .searchHistory, writer: writer) }
+            do {
+                // 推拉结束时先取消并等待采样，避免旧读数覆盖随后发布的最终状态。
+                async let _: Void = refreshPendingCount(id: id, request: request)
+                try await engine.run(scope: scope, zone: .userData, writer: writer)
+                try requireCurrent(id, request)
+                if consent.syncSearchHistory { try await engine.run(scope: scope, zone: .searchHistory, writer: writer) }
+            }
             try requireCurrent(id, request)
             status = try await readStatus(phase: .idle)
             nextServerAttempt = nil
@@ -472,6 +476,25 @@ final class ICloudSyncRuntime {
             }
             try? await publish(error)
             throw error
+        }
+    }
+
+    /// 队列表是 WITHOUT ROWID，GRDB 观察无法收到逐条回执通知。按秒读账本可合并密集变化。
+    private func refreshPendingCount(id: Int64, request: UInt64) async {
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(for: .seconds(1))
+                try requireCurrent(id, request)
+                // 读数暂不可用时保留已显示的值，下一次采样再试。
+                guard let snapshot = try? await readStatus() else { continue }
+                try requireCurrent(id, request)
+                guard status.phase == .syncing else { return }
+                if snapshot.pendingCount != status.pendingCount {
+                    status.pendingCount = snapshot.pendingCount
+                }
+            } catch {
+                return
+            }
         }
     }
 

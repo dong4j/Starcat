@@ -127,6 +127,30 @@ struct ICloudSyncRuntimeTests {
         #expect(oldRows == 0 && oldCursor == nil && newRows == 0)
     }
 
+    @Test("逐条确认后在同一轮显示待同步数，完成时立即显示最终值")
+    func pendingCountUpdatesDuringSync() async throws {
+        let fixture = try Fixture()
+        try await fixture.bind()
+        let runtime = fixture.runtime
+        let tags = GRDBTagRepository(database: fixture.database)
+        for tagID in ["first-tag", "second-tag"] {
+            try await tags.create(Starcat.Tag(id: tagID, name: tagID, color: nil, icon: nil, sortOrder: 0,
+                                             isPreset: false, parentId: nil, createdAt: "fixture", updatedAt: "fixture"))
+        }
+        #expect(try await runtime.readStatus().pendingCount == 2)
+
+        await fixture.transport.holdSaveAfterFirst()
+        let run = Task { try await runtime.retry() }
+        await #expect(throws: Never.self) {
+            // 第二条上传暂停时，引擎已将第一条的回执提交到账本。
+            try await waitUntil { await fixture.transport.hasHeldSave }
+            try await waitUntil { runtime.status.phase == .syncing && runtime.status.pendingCount == 1 }
+        }
+        await fixture.transport.releaseHeldSave()
+        try await run.value
+        #expect(runtime.status.phase == .idle && runtime.status.pendingCount == 0)
+    }
+
     @Test("iCloud 切号不触碰旧队列；公共预览只读、显式重试返回任务句柄")
     func appleAccountAndPublicRetry() async throws {
         let fixture = try Fixture()
@@ -236,10 +260,14 @@ private actor RuntimeTransport: ICloudSyncTransport {
     private(set) var userPulls = 0
     var historyCalls: Int { calls.filter { $0 == .searchHistory }.count }
     var hasHeldPage: Bool { heldPage != nil }
+    var hasHeldSave: Bool { heldSave != nil }
     private var failure: CKError.Code?
     private var retryAfter: Double?
     private var hold = false
     private var heldPage: CheckedContinuation<Void, Never>?
+    private var shouldHoldSecondSave = false
+    private var saveCount = 0
+    private var heldSave: CheckedContinuation<Void, Never>?
 
     func setFailure(_ code: CKError.Code?, retryAfter: Double? = nil) {
         failure = code
@@ -247,6 +275,14 @@ private actor RuntimeTransport: ICloudSyncTransport {
     }
     func holdNextPage() { hold = true }
     func releaseHeldPage() { heldPage?.resume(); heldPage = nil }
+
+    func holdSaveAfterFirst() { shouldHoldSecondSave = true }
+
+    func releaseHeldSave() {
+        shouldHoldSecondSave = false
+        heldSave?.resume()
+        heldSave = nil
+    }
 
     func pull(scope: ICloudSyncScope, zone: ICloudSyncZone, cursor: Data?) async throws -> ICloudSyncPage {
         calls.append(zone)
@@ -267,5 +303,9 @@ private actor RuntimeTransport: ICloudSyncTransport {
 
     func save(_ mutation: ICloudSyncMutation, expected: ICloudSyncRevision?, scope: ICloudSyncScope, zone: ICloudSyncZone) async throws {
         calls.append(zone)
+        saveCount += 1
+        if shouldHoldSecondSave, saveCount == 2 {
+            await withCheckedContinuation { heldSave = $0 }
+        }
     }
 }

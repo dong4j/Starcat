@@ -48,6 +48,8 @@ struct GistFileIconTile: View {
     let fileName: String
     let size: CGFloat
     let accent: Color
+    /// 中栏用标题首字辨认未知类型的条目，详情中的图标仍代表当前文件。
+    var fallbackTitle: String? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.starcatInterfaceScale) private var scale
@@ -60,12 +62,22 @@ struct GistFileIconTile: View {
         } else {
             glyphSize = size * 0.55
         }
-        return RepoFileIcon(source: source, size: glyphSize)
-            .frame(width: scale.scaled(size), height: scale.scaled(size))
-            .background(
-                accent.opacity(colorScheme == .dark ? 0.18 : 0.12),
-                in: RoundedRectangle(cornerRadius: scale.scaled(size * 0.25))
-            )
+        return Group {
+            if source == .business(.file), let fallbackTitle {
+                let initial = fallbackTitle.first { $0.isLetter || $0.isNumber }
+                Text(verbatim: String((initial?.uppercased() ?? "–").prefix(1)))
+                    .font(scale.font(.workspaceTitle, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.primary)
+                    .accessibilityHidden(true)
+            } else {
+                RepoFileIcon(source: source, size: glyphSize)
+            }
+        }
+        .frame(width: scale.scaled(size), height: scale.scaled(size))
+        .background(
+            accent.opacity(colorScheme == .dark ? 0.18 : 0.12),
+            in: RoundedRectangle(cornerRadius: scale.scaled(size * 0.25))
+        )
     }
 }
 

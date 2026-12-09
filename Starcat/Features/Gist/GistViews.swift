@@ -192,13 +192,14 @@ struct GistCollectionView: View {
 
     private func row(_ document: GistDocument) -> some View {
         let first = document.fileNames.first
+        let title = document.title
         let language = first.flatMap { document.files[$0]?.language }
         let accent = GistFileIcon.accent(fileName: first ?? "", language: language)
         let content = HStack(spacing: 12) {
-            GistFileIconTile(fileName: first ?? "", size: 40, accent: accent)
+            GistFileIconTile(fileName: first ?? "", size: 40, accent: accent, fallbackTitle: title)
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text(verbatim: document.title)
+                    Text(verbatim: title)
                         .font(scale.font(.body, weight: .semibold))
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -210,7 +211,7 @@ struct GistCollectionView: View {
                             .fixedSize()
                     }
                 }
-                if let first, first != document.title {
+                if let first, first != title {
                     Text(verbatim: first).font(scale.font(.caption)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 HStack(spacing: 5) {

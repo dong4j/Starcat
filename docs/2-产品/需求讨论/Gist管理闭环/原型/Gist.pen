@@ -7920,7 +7920,8 @@
                   "textAlign": "right",
                   "textAlignVertical": "middle",
                   "fontFamily": "Noto Sans SC",
-                  "fontSize": 11.5
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
                 }
               ]
             },
@@ -59468,6 +59469,3483 @@
                   ]
                 }
               ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "xHpFW",
+      "x": 4628,
+      "y": 0,
+      "name": "Gist 中栏卡片 · 紧凑版",
+      "clip": true,
+      "width": 924,
+      "height": 716,
+      "fill": "#ECEEF2",
+      "layout": "vertical",
+      "gap": 16,
+      "padding": [
+        23,
+        24,
+        18,
+        24
+      ],
+      "children": [
+        {
+          "type": "frame",
+          "id": "sZf62",
+          "name": "画板标题",
+          "width": "fill_container",
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "zrkjf",
+              "name": "标题",
+              "fill": "#20242D",
+              "content": "Gist 中栏卡片",
+              "lineHeight": 1.27,
+              "fontFamily": "Noto Sans SC",
+              "fontSize": 24,
+              "fontWeight": "650"
+            },
+            {
+              "type": "text",
+              "id": "KSs4r",
+              "name": "规格",
+              "fill": "#626A79",
+              "content": "Starcat   /   中栏 420 pt",
+              "lineHeight": 1.27,
+              "fontFamily": "Noto Sans SC",
+              "fontSize": 12,
+              "fontWeight": "500"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "hfGvE",
+          "name": "中栏对照",
+          "width": "fill_container",
+          "gap": 36,
+          "children": [
+            {
+              "type": "frame",
+              "id": "jrk0x",
+              "name": "我的 · 深色",
+              "width": 420,
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "h2iuJi",
+                  "name": "画板说明",
+                  "fill": "#545D6B",
+                  "content": "我的 · 深色",
+                  "lineHeight": 1.27,
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "frame",
+                  "id": "ajvjL",
+                  "name": "我的 · 420 pt 中栏",
+                  "clip": true,
+                  "width": "fill_container",
+                  "fill": "#202124",
+                  "cornerRadius": 11,
+                  "stroke": "#34363E",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "XzVD7",
+                      "name": "标题与工具栏",
+                      "width": "fill_container",
+                      "fill": "#262930",
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": [
+                        12,
+                        14,
+                        10,
+                        14
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mPOkk",
+                          "name": "区域标题",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qXHtV",
+                              "name": "路径",
+                              "fill": "#F5F5F7",
+                              "content": "活动 › Gist › 我的",
+                              "lineHeight": 1.27,
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 15,
+                              "fontWeight": "650"
+                            },
+                            {
+                              "type": "text",
+                              "id": "wye4A",
+                              "name": "集合总数",
+                              "fill": "#ACB0B9",
+                              "content": "共 34 条",
+                              "lineHeight": 1.27,
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "u9Adh",
+                          "name": "工具栏",
+                          "width": "fill_container",
+                          "height": 28,
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "e7kHs",
+                              "name": "搜索",
+                              "width": 28,
+                              "height": 27,
+                              "fill": "#363941",
+                              "cornerRadius": 7,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "ZkBtY",
+                                  "name": "搜索图标",
+                                  "width": 14,
+                                  "height": 14,
+                                  "icon": "search",
+                                  "library": "lucide",
+                                  "fill": "#F5F5F7"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "a1pwx",
+                              "name": "我的／已 Star",
+                              "height": 27,
+                              "fill": "#363941",
+                              "cornerRadius": 7,
+                              "gap": 2,
+                              "padding": 2,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "k5PSQQ",
+                                  "name": "我的 · 选中",
+                                  "width": 44,
+                                  "height": 23,
+                                  "fill": "#0A64CD",
+                                  "cornerRadius": 5,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "eAttd",
+                                      "name": "分段标题",
+                                      "fill": "#FFFFFF",
+                                      "content": "我的",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11,
+                                      "fontWeight": "600"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "GiHI9",
+                                  "name": "已 Star",
+                                  "width": 55,
+                                  "height": 23,
+                                  "cornerRadius": 5,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "JIRva",
+                                      "name": "分段标题",
+                                      "fill": "#F5F5F7",
+                                      "content": "已 Star",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11,
+                                      "fontWeight": "600"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "hwp0W",
+                              "name": "排序",
+                              "height": 27,
+                              "gap": 4,
+                              "padding": [
+                                0,
+                                3
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "gZVTh",
+                                  "name": "当前排序",
+                                  "fill": "#F5F5F7",
+                                  "content": "最新优先",
+                                  "lineHeight": 1.27,
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 11,
+                                  "fontWeight": "550"
+                                },
+                                {
+                                  "type": "icon",
+                                  "id": "XpDpo",
+                                  "name": "排序选择",
+                                  "width": 12,
+                                  "height": 12,
+                                  "icon": "chevrons-up-down",
+                                  "library": "lucide",
+                                  "fill": "#ACB0B9"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "BuXnO",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
+                              "id": "WkZqZ",
+                              "name": "刷新",
+                              "width": 26,
+                              "height": 27,
+                              "cornerRadius": 7,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "XLEuD",
+                                  "name": "工具栏图标",
+                                  "width": 15,
+                                  "height": 15,
+                                  "icon": "refresh-cw",
+                                  "library": "lucide",
+                                  "fill": "#ACB0B9"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "zQQWa",
+                              "name": "打开 Gist",
+                              "width": 26,
+                              "height": 27,
+                              "cornerRadius": 7,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "dUkdP",
+                                  "name": "工具栏图标",
+                                  "width": 15,
+                                  "height": 15,
+                                  "icon": "link",
+                                  "library": "lucide",
+                                  "fill": "#ACB0B9"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "eBfLJ",
+                              "name": "新建",
+                              "width": 26,
+                              "height": 27,
+                              "cornerRadius": 7,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "a9pCxN",
+                                  "name": "工具栏图标",
+                                  "width": 15,
+                                  "height": 15,
+                                  "icon": "plus",
+                                  "library": "lucide",
+                                  "fill": "#ACB0B9"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "J9UhpD",
+                      "name": "工具栏分隔线",
+                      "fill": "#383A41",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "n6bEXc",
+                      "name": "Gist 列表",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 5,
+                      "padding": [
+                        10,
+                        10,
+                        11,
+                        10
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "DXFTj",
+                          "name": "选择排序 · selectSort.java",
+                          "width": "fill_container",
+                          "height": 73,
+                          "fill": "#242529",
+                          "cornerRadius": 8,
+                          "gap": 11,
+                          "padding": [
+                            7,
+                            11
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "oQ28u",
+                              "name": "首文件图标",
+                              "width": 40,
+                              "height": 40,
+                              "fill": "#412D2D",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "nlEdt",
+                                  "name": "项目资源 · Java",
+                                  "width": 25,
+                                  "height": 25,
+                                  "layout": "none",
+                                  "children": [
+                                    {
+                                      "type": "path",
+                                      "id": "W9mccf",
+                                      "x": 0,
+                                      "y": 0,
+                                      "name": "标志路径 1",
+                                      "geometry": "M512 512m-512 0a512 512 0 1 0 1024 0 512 512 0 1 0-1024 0z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        1025,
+                                        1024
+                                      ],
+                                      "fill": "#FF7A83",
+                                      "width": 25,
+                                      "height": 25
+                                    },
+                                    {
+                                      "type": "path",
+                                      "id": "f801cL",
+                                      "x": 0,
+                                      "y": 0,
+                                      "name": "标志路径 2",
+                                      "geometry": "M1020.54054 560.43243l-463.56757-427.24324c32.86487 55.35135-51.89189 128-112.43243 160.86486l-20.75676 41.51352 50.16217 117.62162 32.86486 34.59459 41.51351 25.94595 96.86487-13.83784-159.13514 38.05406h-77.83783l-34.5946 36.32432 57.08108 34.5946-39.78378 48.43243v15.56757h-81.2973l-62.27027 25.94594 10.37838 27.67568 358.05405 285.4054a512 512 0 0 0 404.75676-451.45946z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        1025,
+                                        1024
+                                      ],
+                                      "fill": "#ED6069",
+                                      "width": 25,
+                                      "height": 25
+                                    },
+                                    {
+                                      "type": "path",
+                                      "id": "LN3O0",
+                                      "x": 0,
+                                      "y": 0,
+                                      "name": "标志路径 3",
+                                      "geometry": "M669.4054 250.81081c-19.02703 13.83784-39.78378 25.94595-60.54054 43.24324s-44.97297 31.13513-46.7027 55.35135 53.62162 70.91892 24.21622 117.62163c-12.10811 17.2973-31.13513 25.94595-55.35135 36.32432s6.91892-10.37838 10.37837-15.56757c38.05405-55.35135-39.78378-72.64865-29.4054-140.1081s84.75676-86.48649 157.4054-96.86487z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        1025,
+                                        1024
+                                      ],
+                                      "fill": "#FFFFFF",
+                                      "width": 25,
+                                      "height": 25
+                                    },
+                                    {
+                                      "type": "path",
+                                      "id": "MObaD",
+                                      "x": 0,
+                                      "y": 0,
+                                      "name": "标志路径 4",
+                                      "geometry": "M428.97297 475.67568c-17.2973 8.64865-46.7027 10.37838-60.54054 27.67567a91.67568 91.67568 0 0 0 50.16217 10.37838 1160.64865 1160.64865 0 0 0 226.59459-13.83784c1.72973 5.18919-8.64865 12.10811-15.56757 17.2973-39.78378 29.4054-162.59459 36.32432-245.62162 31.13513-27.67568-1.72973-93.40541-8.64865-93.4054-34.59459s77.83784-34.59459 110.7027-36.32433a122.81081 122.81081 0 0 1 27.67567-1.72972z m-36.32432 77.83783c8.64865 1.72973-5.18919 5.18919-3.45946 12.10811 29.4054 29.4054 122.81081 20.75676 167.78378 12.10811a129.72973 129.72973 0 0 1 25.94595-6.91892c17.2973 1.72973 27.67568 20.75676 43.24324 24.21622-51.89189 24.21622-153.94595 34.59459-228.32432 20.75675-19.02703-3.45946-51.89189-13.83784-53.62162-29.4054s32.86487-29.4054 48.43243-32.86487z m22.48649 70.91892c5.18919 1.72973-1.72973 5.18919-1.72973 6.91892s93.40541 17.2973 133.18919 8.64865c8.64865-1.72973 15.56757-6.91892 22.48648-6.91892s27.67568 22.48649 44.97297 25.94595c-55.35135 32.86487-188.54054 46.7027-243.89189 5.18919-1.72973-31.13513 22.48649-34.59459 44.97297-39.78379z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        1025,
+                                        1024
+                                      ],
+                                      "fill": "#FFFFFF",
+                                      "width": 25,
+                                      "height": 25
+                                    },
+                                    {
+                                      "type": "path",
+                                      "id": "pJfRH",
+                                      "x": 0,
+                                      "y": 0,
+                                      "name": "标志路径 5",
+                                      "geometry": "M364.97297 676.32432c-15.56757 3.45946-58.81081-1.72973-60.54054 20.75676s13.83784 19.02703 24.21622 22.48649c57.08108 20.75676 169.51351 24.21622 262.91892 13.83784 43.24324-5.18919 124.54054-19.02703 114.16216-64a27.67568 27.67568 0 0 1 25.94595 22.48648c5.18919 48.43243-103.78378 67.45946-148.75676 72.64865-96.86486 10.37838-216.21622 8.64865-290.5946-17.2973-24.21622-8.64865-53.62162-24.21622-51.89189-46.7027s95.13514-50.16216 124.54054-24.21622z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        1025,
+                                        1024
+                                      ],
+                                      "fill": "#FFFFFF",
+                                      "width": 25,
+                                      "height": 25
+                                    },
+                                    {
+                                      "type": "path",
+                                      "id": "tcqSW",
+                                      "x": 0,
+                                      "y": 0,
+                                      "name": "标志路径 6",
+                                      "geometry": "M512 819.89189a619.24324 619.24324 0 0 1-179.89189-39.78378c136.64865 32.86487 337.2973 31.13513 434.16216-39.78379 5.18919-3.45946 10.37838-10.37838 17.2973-10.37837-24.21622 72.64865-117.62162 77.83784-197.18919 89.94594h-74.37838z m44.97297-686.7027a77.83784 77.83784 0 0 1 20.75676 55.35135c0 67.45946-70.91892 105.51351-105.51351 150.48649a72.64865 72.64865 0 0 0-17.2973 41.51351c0 36.32432 38.05405 77.83784 51.89189 107.24324a340.75676 340.75676 0 0 1-74.37838-62.27027c-20.75676-24.21622-41.51351-65.72973-22.48648-100.32432s112.43243-83.02703 143.56756-140.10811a55.35135 55.35135 0 0 0 3.45946-51.89189z m102.05406 359.78378c36.32432-31.13513 95.13514-19.02703 98.59459 32.86487s-62.27027 93.40541-110.7027 96.86486c22.48649-20.75676 81.2973-55.35135 69.18919-103.78378-5.18919-19.02703-29.4054-31.13513-57.08108-25.94595z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        1025,
+                                        1024
+                                      ],
+                                      "fill": "#FFFFFF",
+                                      "width": 25,
+                                      "height": 25
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "RhnTu",
+                              "name": "卡片信息",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 1,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "M6RNS7",
+                                  "name": "标题与更新时间",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "DtDYc",
+                                      "name": "Gist 标题",
+                                      "fill": "#F5F5F7",
+                                      "content": "选择排序",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 15,
+                                      "fontWeight": "650"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "fzfJl",
+                                      "name": "更新时间",
+                                      "fill": "#ACB0B9",
+                                      "content": "11月30日",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "t4Kjqj",
+                                  "name": "文件名与可见性",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "b9yLdy",
+                                      "name": "首文件名",
+                                      "fill": "#ACB0B9",
+                                      "content": "selectSort.java",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "JetBrains Mono",
+                                      "fontSize": 12,
+                                      "fontWeight": "450"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "n2aeK",
+                                      "name": "可见性 · Secret",
+                                      "height": 19,
+                                      "fill": "#3C2D24",
+                                      "cornerRadius": 5,
+                                      "gap": 4,
+                                      "padding": [
+                                        0,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "syRBZ",
+                                          "name": "可见性图标",
+                                          "width": 10,
+                                          "height": 10,
+                                          "icon": "lock",
+                                          "library": "lucide",
+                                          "fill": "#F4B77F"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "js5Sb",
+                                          "name": "可见性文字",
+                                          "fill": "#F4B77F",
+                                          "content": "Secret",
+                                          "lineHeight": 1.27,
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "byNrN",
+                                  "name": "文件元信息",
+                                  "width": "fill_container",
+                                  "height": 15,
+                                  "gap": 7,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "Y8bEvJ",
+                                      "name": "语言或类型",
+                                      "fill": "#ACB0B9",
+                                      "content": "Java",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "CVkfO",
+                                      "name": "元信息分隔点",
+                                      "fill": "#ACB0B9",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "MrfyJ",
+                                      "name": "文件数",
+                                      "fill": "#ACB0B9",
+                                      "content": "1 个文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "yuIin",
+                                      "name": "元信息分隔点",
+                                      "fill": "#ACB0B9",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "j0rJIN",
+                                      "name": "总大小",
+                                      "fill": "#ACB0B9",
+                                      "content": "6.3 KB",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "kiPpz",
+                          "name": "Auto Generated Sub-Store Backup · Sub-Store",
+                          "width": "fill_container",
+                          "height": 73,
+                          "fill": "#292A2E",
+                          "cornerRadius": 8,
+                          "gap": 11,
+                          "padding": [
+                            7,
+                            11
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "Ycdaj",
+                              "name": "首文件图标",
+                              "width": 40,
+                              "height": 40,
+                              "fill": "#35373D",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "hgV4K",
+                                  "name": "文件类型符号",
+                                  "width": 19,
+                                  "height": 19,
+                                  "icon": "file",
+                                  "library": "lucide",
+                                  "fill": "#C9CBD2"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "KAzuX",
+                              "name": "卡片信息",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 1,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "SVMBb",
+                                  "name": "标题与更新时间",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "RmIVY",
+                                      "name": "Gist 标题",
+                                      "fill": "#F5F5F7",
+                                      "content": "Auto Generated Sub-Store Backup",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Inter",
+                                      "fontSize": 15,
+                                      "fontWeight": "650"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "GGplC",
+                                      "name": "更新时间",
+                                      "fill": "#ACB0B9",
+                                      "content": "11月26日",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "gcX9T",
+                                  "name": "文件名与可见性",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "Km5VZ",
+                                      "name": "首文件名",
+                                      "fill": "#ACB0B9",
+                                      "content": "Sub-Store",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "JetBrains Mono",
+                                      "fontSize": 12,
+                                      "fontWeight": "450"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "uMs9f",
+                                      "name": "可见性 · Secret",
+                                      "height": 19,
+                                      "fill": "#3C2D24",
+                                      "cornerRadius": 5,
+                                      "gap": 4,
+                                      "padding": [
+                                        0,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "DrlwV",
+                                          "name": "可见性图标",
+                                          "width": 10,
+                                          "height": 10,
+                                          "icon": "lock",
+                                          "library": "lucide",
+                                          "fill": "#F4B77F"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "I3H33K",
+                                          "name": "可见性文字",
+                                          "fill": "#F4B77F",
+                                          "content": "Secret",
+                                          "lineHeight": 1.27,
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "D9JI8L",
+                                  "name": "文件元信息",
+                                  "width": "fill_container",
+                                  "height": 15,
+                                  "gap": 7,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "FExJ7",
+                                      "name": "文件数",
+                                      "fill": "#ACB0B9",
+                                      "content": "1 个文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "x4RC6",
+                                      "name": "元信息分隔点",
+                                      "fill": "#ACB0B9",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "bIILm",
+                                      "name": "总大小",
+                                      "fill": "#ACB0B9",
+                                      "content": "104.8 KB",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "OtriV",
+                          "name": "Surge Configs ( for 2.x ) · surge.conf",
+                          "width": "fill_container",
+                          "height": 73,
+                          "fill": "#26384F",
+                          "cornerRadius": 8,
+                          "stroke": "#4C6D9A",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "gap": 11,
+                          "padding": [
+                            7,
+                            11
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "P5dFm",
+                              "name": "首文件图标",
+                              "width": 40,
+                              "height": 40,
+                              "fill": "#3D4261",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "Cxt3L",
+                                  "name": "文件类型符号",
+                                  "width": 19,
+                                  "height": 19,
+                                  "icon": "sliders-horizontal",
+                                  "library": "lucide",
+                                  "fill": "#C2C6FF"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "l4QaP",
+                              "name": "卡片信息",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 1,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "GXxf1",
+                                  "name": "标题与更新时间",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "tMXFX",
+                                      "name": "Gist 标题",
+                                      "fill": "#F5F5F7",
+                                      "content": "Surge Configs ( for 2.x )",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Inter",
+                                      "fontSize": 15,
+                                      "fontWeight": "650"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "hw4QC",
+                                      "name": "更新时间",
+                                      "fill": "#ACB0B9",
+                                      "content": "10月14日",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "VL86K",
+                                  "name": "文件名与可见性",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "y2T8g",
+                                      "name": "首文件名",
+                                      "fill": "#ACB0B9",
+                                      "content": "surge.conf",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "JetBrains Mono",
+                                      "fontSize": 12,
+                                      "fontWeight": "450"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "UwmVJ",
+                                      "name": "可见性 · 公开",
+                                      "height": 19,
+                                      "fill": "#23392F",
+                                      "cornerRadius": 5,
+                                      "gap": 4,
+                                      "padding": [
+                                        0,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "egQLw",
+                                          "name": "可见性图标",
+                                          "width": 10,
+                                          "height": 10,
+                                          "icon": "globe",
+                                          "library": "lucide",
+                                          "fill": "#8ADCB0"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "D17Dv",
+                                          "name": "可见性文字",
+                                          "fill": "#8ADCB0",
+                                          "content": "公开",
+                                          "lineHeight": 1.27,
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "fqQCX",
+                                  "name": "文件元信息",
+                                  "width": "fill_container",
+                                  "height": 15,
+                                  "gap": 7,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "Jmwzi",
+                                      "name": "语言或类型",
+                                      "fill": "#ACB0B9",
+                                      "content": "配置文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "I3Umy",
+                                      "name": "元信息分隔点",
+                                      "fill": "#ACB0B9",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "TzCpF",
+                                      "name": "文件数",
+                                      "fill": "#ACB0B9",
+                                      "content": "1 个文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "WhVmj",
+                                      "name": "元信息分隔点",
+                                      "fill": "#ACB0B9",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "l5eIvx",
+                                      "name": "总大小",
+                                      "fill": "#ACB0B9",
+                                      "content": "56.2 KB",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "zudaZ",
+                          "name": "闭包 · create_a_counter.lua",
+                          "width": "fill_container",
+                          "height": 73,
+                          "fill": "#292A2E",
+                          "cornerRadius": 8,
+                          "gap": 11,
+                          "padding": [
+                            7,
+                            11
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "bzboD",
+                              "name": "首文件图标",
+                              "width": 40,
+                              "height": 40,
+                              "fill": "#303149",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "h8LNyz",
+                                  "name": "项目资源 · Lua",
+                                  "width": 25,
+                                  "height": 25,
+                                  "fill": "#E8E8FF",
+                                  "cornerRadius": 5,
+                                  "layout": "none",
+                                  "children": [
+                                    {
+                                      "type": "path",
+                                      "id": "O7FJNS",
+                                      "x": 2,
+                                      "y": 2,
+                                      "name": "标志路径 1",
+                                      "geometry": "M112.956 0.708c-7.912 0-14.335 6.424-14.335 14.336s6.424 14.335 14.335 14.335 14.335-6.41 14.335-14.335c0-7.912-6.424-14.336-14.335-14.336z m-48.956 14.35c-27.02 0-48.956 21.935-48.956 48.955s21.935 48.957 48.956 48.957c27.02 0 48.956-21.935 48.956-48.956 0-27.02-21.936-48.956-48.956-48.956z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        128,
+                                        128
+                                      ],
+                                      "fill": "#000080",
+                                      "width": 21,
+                                      "height": 21
+                                    },
+                                    {
+                                      "type": "path",
+                                      "id": "ncNR9",
+                                      "x": 2,
+                                      "y": 2,
+                                      "name": "标志路径 2",
+                                      "geometry": "M84.285 29.392c-7.91 0-14.335 6.424-14.335 14.335s6.424 14.336 14.335 14.336 14.336-6.424 14.336-14.336-6.424-14.335-14.335-14.335z m-53.512 26.968v32.119h19.961v-3.611h-15.864v-28.509z m57.584 8.37c-3.354 0-6.126 0.975-7.668 2.692-1.055 1.19-1.488 2.516-1.582 4.801h3.705c0.311-2.826 1.988-4.098 5.423-4.098 3.3 0 5.153 1.231 5.153 3.435v0.974c0 1.542-0.92 2.205-3.827 2.556-5.193 0.663-5.991 0.839-7.398 1.407-2.69 1.095-4.057 3.164-4.057 6.166 0 4.193 2.908 6.83 7.574 6.83 2.907 0 5.247-1.014 7.843-3.395 0.257 2.34 1.407 3.395 3.787 3.395 0.757 0 1.325-0.081 2.515-0.392v-2.773a2.917 2.917 0 0 1-0.798 0.095c-1.284 0-1.988-0.663-1.988-1.812v-13.579c0-4.098-3.002-6.302-8.682-6.302z m-33.742 0.664v17.796c0 3.84 2.867 6.302 7.357 6.302 3.395 0 5.545-1.19 7.709-4.233v3.219h3.3v-23.085h-3.652v13.09c0 4.72-2.475 7.804-6.302 7.804-2.907 0-4.76-1.772-4.76-4.544v-16.35z m38.773 11.67v4.139c0 1.244-0.365 1.988-1.46 3.002-1.502 1.366-3.3 2.07-5.464 2.07-2.867 0-4.544-1.367-4.544-3.706 0-2.42 1.636-3.665 5.558-4.233 3.881-0.528 4.68-0.703 5.91-1.271z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        128,
+                                        128
+                                      ],
+                                      "fill": "#fff",
+                                      "width": 21,
+                                      "height": 21
+                                    },
+                                    {
+                                      "type": "path",
+                                      "id": "FvTWZ",
+                                      "x": 2,
+                                      "y": 2,
+                                      "name": "标志路径 3",
+                                      "geometry": "M61.733 0a64.06 64.06 0 0 0-5.57 0.436l0.179 1.458a62.596 62.596 0 0 1 5.442-0.426z m5.585 0.046l-0.075 1.468a62.432 62.432 0 0 1 5.433 0.52l0.204-1.456a63.91 63.91 0 0 0-5.561-0.532z m-16.665 1.31a63.301 63.301 0 0 0-5.409 1.398l0.43 1.405a61.835 61.835 0 0 1 5.284-1.367z m27.72 0.237l-0.33 1.431a62.536 62.536 0 0 1 5.262 1.455l0.452-1.397a63.998 63.998 0 0 0-5.384-1.489z m-38.393 3.03a63.447 63.447 0 0 0-5.081 2.323l0.668 1.308a61.98 61.98 0 0 1 4.964-2.27z m49.012 0.41l-0.573 1.353a62.539 62.539 0 0 1 4.929 2.346l0.688-1.298a64.012 64.012 0 0 0-5.044-2.4z m-58.952 4.673a63.95 63.95 0 0 0-4.6 3.17l0.886 1.173a62.484 62.484 0 0 1 4.494-3.098z m-8.906 6.728a64.247 64.247 0 0 0-3.983 3.918l1.075 1.001a62.774 62.774 0 0 1 3.891-3.827z m-7.61 8.165a64.04 64.04 0 0 0-3.247 4.546l1.231 0.8a62.571 62.571 0 0 1 3.172-4.44z m-6.086 9.357a63.459 63.459 0 0 0-2.408 5.042l1.352 0.574a61.99 61.99 0 0 1 2.352-4.925z m113.623 0.973l-1.31 0.667a62.616 62.616 0 0 1 2.263 4.967l1.362-0.55a64.073 64.073 0 0 0-2.315-5.083z m-117.986 9.301a63.382 63.382 0 0 0-1.49 5.385l1.432 0.328a61.91 61.91 0 0 1 1.455-5.26z m122.166 1.049l-1.404 0.429a62.513 62.513 0 0 1 1.366 5.285l1.437-0.306a63.983 63.983 0 0 0-1.399-5.409z m-124.667 9.829a64.093 64.093 0 0 0-0.528 5.561l1.467 0.075a62.622 62.622 0 0 1 0.516-5.434z m126.988 1.088l-1.458 0.179a62.465 62.465 0 0 1 0.428 5.441l1.468-0.05a63.916 63.916 0 0 0-0.438-5.57z m-126.094 10.009l-1.468 0.05a64.082 64.082 0 0 0 0.435 5.57l1.458-0.179a62.61 62.61 0 0 1-0.425-5.441z m125.018 1.071a62.63 62.63 0 0 1-0.518 5.434l1.455 0.203a64.16 64.16 0 0 0 0.53-5.561z m-123.696 9.755l-1.437 0.304a63.332 63.332 0 0 0 1.398 5.41l1.405-0.43a61.864 61.864 0 0 1-1.366-5.285z m122.188 1.046a61.966 61.966 0 0 1-1.457 5.26l1.397 0.454a63.43 63.43 0 0 0 1.492-5.384z m-118.997 9.382l-1.362 0.551a63.434 63.434 0 0 0 2.323 5.082l1.307-0.669a61.968 61.968 0 0 1-2.268-4.964z m115.627 0.99a61.98 61.98 0 0 1-2.354 4.925l1.296 0.69a63.447 63.447 0 0 0 2.41-5.04z m-110.664 8.721l-1.245 0.78a63.949 63.949 0 0 0 3.17 4.6l1.172-0.885a62.481 62.481 0 0 1-3.097-4.495z m105.534 0.904a62.546 62.546 0 0 1-3.173 4.44l1.156 0.906a64.024 64.024 0 0 0 3.249-4.545z m-98.96 7.8l-1.092 0.983a64.235 64.235 0 0 0 3.917 3.983l1.002-1.074a62.77 62.77 0 0 1-3.827-3.892z m92.24 0.79a62.76 62.76 0 0 1-3.893 3.826l0.983 1.092a64.221 64.221 0 0 0 3.984-3.916z m-84.263 6.648l-0.906 1.157a64.026 64.026 0 0 0 4.546 3.248l0.8-1.232a62.554 62.554 0 0 1-4.44-3.173z m76.16 0.654a62.475 62.475 0 0 1-4.495 3.096l0.78 1.245a63.945 63.945 0 0 0 4.6-3.17z m-67.018 5.294l-0.691 1.296a63.45 63.45 0 0 0 5.04 2.409l0.575-1.352a61.984 61.984 0 0 1-4.924-2.353z m57.775 0.496a61.956 61.956 0 0 1-4.964 2.268l0.551 1.362a63.425 63.425 0 0 0 5.082-2.322z m-47.74 3.77l-0.453 1.396a63.419 63.419 0 0 0 5.385 1.49l0.329-1.43a61.949 61.949 0 0 1-5.26-1.456z m37.632 0.322a62.05 62.05 0 0 1-5.284 1.365l0.304 1.437a63.361 63.361 0 0 0 5.41-1.398z m-27.003 2.122l-0.203 1.455a64.093 64.093 0 0 0 5.561 0.529l0.075-1.467a62.605 62.605 0 0 1-5.433-0.517z m16.335 0.139a62.635 62.635 0 0 1-5.442 0.424l0.05 1.468a64.114 64.114 0 0 0 5.57-0.434z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        128,
+                                        128
+                                      ],
+                                      "fill": "#808080",
+                                      "width": 21,
+                                      "height": 21
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "G75D0",
+                              "name": "卡片信息",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 1,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "Y6HsIl",
+                                  "name": "标题与更新时间",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "V5UH3",
+                                      "name": "Gist 标题",
+                                      "fill": "#F5F5F7",
+                                      "content": "闭包",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 15,
+                                      "fontWeight": "650"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "phjyX",
+                                      "name": "更新时间",
+                                      "fill": "#ACB0B9",
+                                      "content": "10月10日",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "PoPMl",
+                                  "name": "文件名与可见性",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "PcAJp",
+                                      "name": "首文件名",
+                                      "fill": "#ACB0B9",
+                                      "content": "create_a_counter.lua",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "JetBrains Mono",
+                                      "fontSize": 12,
+                                      "fontWeight": "450"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "L26jau",
+                                      "name": "可见性 · Secret",
+                                      "height": 19,
+                                      "fill": "#3C2D24",
+                                      "cornerRadius": 5,
+                                      "gap": 4,
+                                      "padding": [
+                                        0,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "PCKQn",
+                                          "name": "可见性图标",
+                                          "width": 10,
+                                          "height": 10,
+                                          "icon": "lock",
+                                          "library": "lucide",
+                                          "fill": "#F4B77F"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "M1Dufw",
+                                          "name": "可见性文字",
+                                          "fill": "#F4B77F",
+                                          "content": "Secret",
+                                          "lineHeight": 1.27,
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "xPRRc",
+                                  "name": "文件元信息",
+                                  "width": "fill_container",
+                                  "height": 15,
+                                  "gap": 7,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "LiOsc",
+                                      "name": "语言或类型",
+                                      "fill": "#ACB0B9",
+                                      "content": "Lua",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "J1s0w9",
+                                      "name": "元信息分隔点",
+                                      "fill": "#ACB0B9",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "WA40W",
+                                      "name": "文件数",
+                                      "fill": "#ACB0B9",
+                                      "content": "1 个文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "yLoXN",
+                                      "name": "元信息分隔点",
+                                      "fill": "#ACB0B9",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "t0ZACy",
+                                      "name": "总大小",
+                                      "fill": "#ACB0B9",
+                                      "content": "1.2 KB",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "VRRF9",
+                          "name": "函数 · maximum.lua",
+                          "width": "fill_container",
+                          "height": 73,
+                          "fill": "#242529",
+                          "cornerRadius": 8,
+                          "gap": 11,
+                          "padding": [
+                            7,
+                            11
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "lZ559",
+                              "name": "首文件图标",
+                              "width": 40,
+                              "height": 40,
+                              "fill": "#303149",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "GmvRL",
+                                  "name": "项目资源 · Lua",
+                                  "width": 25,
+                                  "height": 25,
+                                  "fill": "#E8E8FF",
+                                  "cornerRadius": 5,
+                                  "layout": "none",
+                                  "children": [
+                                    {
+                                      "type": "path",
+                                      "id": "k6Vgw",
+                                      "x": 2,
+                                      "y": 2,
+                                      "name": "标志路径 1",
+                                      "geometry": "M112.956 0.708c-7.912 0-14.335 6.424-14.335 14.336s6.424 14.335 14.335 14.335 14.335-6.41 14.335-14.335c0-7.912-6.424-14.336-14.335-14.336z m-48.956 14.35c-27.02 0-48.956 21.935-48.956 48.955s21.935 48.957 48.956 48.957c27.02 0 48.956-21.935 48.956-48.956 0-27.02-21.936-48.956-48.956-48.956z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        128,
+                                        128
+                                      ],
+                                      "fill": "#000080",
+                                      "width": 21,
+                                      "height": 21
+                                    },
+                                    {
+                                      "type": "path",
+                                      "id": "dySCT",
+                                      "x": 2,
+                                      "y": 2,
+                                      "name": "标志路径 2",
+                                      "geometry": "M84.285 29.392c-7.91 0-14.335 6.424-14.335 14.335s6.424 14.336 14.335 14.336 14.336-6.424 14.336-14.336-6.424-14.335-14.335-14.335z m-53.512 26.968v32.119h19.961v-3.611h-15.864v-28.509z m57.584 8.37c-3.354 0-6.126 0.975-7.668 2.692-1.055 1.19-1.488 2.516-1.582 4.801h3.705c0.311-2.826 1.988-4.098 5.423-4.098 3.3 0 5.153 1.231 5.153 3.435v0.974c0 1.542-0.92 2.205-3.827 2.556-5.193 0.663-5.991 0.839-7.398 1.407-2.69 1.095-4.057 3.164-4.057 6.166 0 4.193 2.908 6.83 7.574 6.83 2.907 0 5.247-1.014 7.843-3.395 0.257 2.34 1.407 3.395 3.787 3.395 0.757 0 1.325-0.081 2.515-0.392v-2.773a2.917 2.917 0 0 1-0.798 0.095c-1.284 0-1.988-0.663-1.988-1.812v-13.579c0-4.098-3.002-6.302-8.682-6.302z m-33.742 0.664v17.796c0 3.84 2.867 6.302 7.357 6.302 3.395 0 5.545-1.19 7.709-4.233v3.219h3.3v-23.085h-3.652v13.09c0 4.72-2.475 7.804-6.302 7.804-2.907 0-4.76-1.772-4.76-4.544v-16.35z m38.773 11.67v4.139c0 1.244-0.365 1.988-1.46 3.002-1.502 1.366-3.3 2.07-5.464 2.07-2.867 0-4.544-1.367-4.544-3.706 0-2.42 1.636-3.665 5.558-4.233 3.881-0.528 4.68-0.703 5.91-1.271z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        128,
+                                        128
+                                      ],
+                                      "fill": "#fff",
+                                      "width": 21,
+                                      "height": 21
+                                    },
+                                    {
+                                      "type": "path",
+                                      "id": "Wq3fY",
+                                      "x": 2,
+                                      "y": 2,
+                                      "name": "标志路径 3",
+                                      "geometry": "M61.733 0a64.06 64.06 0 0 0-5.57 0.436l0.179 1.458a62.596 62.596 0 0 1 5.442-0.426z m5.585 0.046l-0.075 1.468a62.432 62.432 0 0 1 5.433 0.52l0.204-1.456a63.91 63.91 0 0 0-5.561-0.532z m-16.665 1.31a63.301 63.301 0 0 0-5.409 1.398l0.43 1.405a61.835 61.835 0 0 1 5.284-1.367z m27.72 0.237l-0.33 1.431a62.536 62.536 0 0 1 5.262 1.455l0.452-1.397a63.998 63.998 0 0 0-5.384-1.489z m-38.393 3.03a63.447 63.447 0 0 0-5.081 2.323l0.668 1.308a61.98 61.98 0 0 1 4.964-2.27z m49.012 0.41l-0.573 1.353a62.539 62.539 0 0 1 4.929 2.346l0.688-1.298a64.012 64.012 0 0 0-5.044-2.4z m-58.952 4.673a63.95 63.95 0 0 0-4.6 3.17l0.886 1.173a62.484 62.484 0 0 1 4.494-3.098z m-8.906 6.728a64.247 64.247 0 0 0-3.983 3.918l1.075 1.001a62.774 62.774 0 0 1 3.891-3.827z m-7.61 8.165a64.04 64.04 0 0 0-3.247 4.546l1.231 0.8a62.571 62.571 0 0 1 3.172-4.44z m-6.086 9.357a63.459 63.459 0 0 0-2.408 5.042l1.352 0.574a61.99 61.99 0 0 1 2.352-4.925z m113.623 0.973l-1.31 0.667a62.616 62.616 0 0 1 2.263 4.967l1.362-0.55a64.073 64.073 0 0 0-2.315-5.083z m-117.986 9.301a63.382 63.382 0 0 0-1.49 5.385l1.432 0.328a61.91 61.91 0 0 1 1.455-5.26z m122.166 1.049l-1.404 0.429a62.513 62.513 0 0 1 1.366 5.285l1.437-0.306a63.983 63.983 0 0 0-1.399-5.409z m-124.667 9.829a64.093 64.093 0 0 0-0.528 5.561l1.467 0.075a62.622 62.622 0 0 1 0.516-5.434z m126.988 1.088l-1.458 0.179a62.465 62.465 0 0 1 0.428 5.441l1.468-0.05a63.916 63.916 0 0 0-0.438-5.57z m-126.094 10.009l-1.468 0.05a64.082 64.082 0 0 0 0.435 5.57l1.458-0.179a62.61 62.61 0 0 1-0.425-5.441z m125.018 1.071a62.63 62.63 0 0 1-0.518 5.434l1.455 0.203a64.16 64.16 0 0 0 0.53-5.561z m-123.696 9.755l-1.437 0.304a63.332 63.332 0 0 0 1.398 5.41l1.405-0.43a61.864 61.864 0 0 1-1.366-5.285z m122.188 1.046a61.966 61.966 0 0 1-1.457 5.26l1.397 0.454a63.43 63.43 0 0 0 1.492-5.384z m-118.997 9.382l-1.362 0.551a63.434 63.434 0 0 0 2.323 5.082l1.307-0.669a61.968 61.968 0 0 1-2.268-4.964z m115.627 0.99a61.98 61.98 0 0 1-2.354 4.925l1.296 0.69a63.447 63.447 0 0 0 2.41-5.04z m-110.664 8.721l-1.245 0.78a63.949 63.949 0 0 0 3.17 4.6l1.172-0.885a62.481 62.481 0 0 1-3.097-4.495z m105.534 0.904a62.546 62.546 0 0 1-3.173 4.44l1.156 0.906a64.024 64.024 0 0 0 3.249-4.545z m-98.96 7.8l-1.092 0.983a64.235 64.235 0 0 0 3.917 3.983l1.002-1.074a62.77 62.77 0 0 1-3.827-3.892z m92.24 0.79a62.76 62.76 0 0 1-3.893 3.826l0.983 1.092a64.221 64.221 0 0 0 3.984-3.916z m-84.263 6.648l-0.906 1.157a64.026 64.026 0 0 0 4.546 3.248l0.8-1.232a62.554 62.554 0 0 1-4.44-3.173z m76.16 0.654a62.475 62.475 0 0 1-4.495 3.096l0.78 1.245a63.945 63.945 0 0 0 4.6-3.17z m-67.018 5.294l-0.691 1.296a63.45 63.45 0 0 0 5.04 2.409l0.575-1.352a61.984 61.984 0 0 1-4.924-2.353z m57.775 0.496a61.956 61.956 0 0 1-4.964 2.268l0.551 1.362a63.425 63.425 0 0 0 5.082-2.322z m-47.74 3.77l-0.453 1.396a63.419 63.419 0 0 0 5.385 1.49l0.329-1.43a61.949 61.949 0 0 1-5.26-1.456z m37.632 0.322a62.05 62.05 0 0 1-5.284 1.365l0.304 1.437a63.361 63.361 0 0 0 5.41-1.398z m-27.003 2.122l-0.203 1.455a64.093 64.093 0 0 0 5.561 0.529l0.075-1.467a62.605 62.605 0 0 1-5.433-0.517z m16.335 0.139a62.635 62.635 0 0 1-5.442 0.424l0.05 1.468a64.114 64.114 0 0 0 5.57-0.434z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        128,
+                                        128
+                                      ],
+                                      "fill": "#808080",
+                                      "width": 21,
+                                      "height": 21
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "s7N47",
+                              "name": "卡片信息",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 1,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "LOB54",
+                                  "name": "标题与更新时间",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "EsF5X",
+                                      "name": "Gist 标题",
+                                      "fill": "#F5F5F7",
+                                      "content": "函数",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 15,
+                                      "fontWeight": "650"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "Q6AXJc",
+                                      "name": "更新时间",
+                                      "fill": "#ACB0B9",
+                                      "content": "10月10日",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "L0DimX",
+                                  "name": "文件名与可见性",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "b51PzP",
+                                      "name": "首文件名",
+                                      "fill": "#ACB0B9",
+                                      "content": "maximum.lua",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "JetBrains Mono",
+                                      "fontSize": 12,
+                                      "fontWeight": "450"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "dzAIM",
+                                      "name": "可见性 · Secret",
+                                      "height": 19,
+                                      "fill": "#3C2D24",
+                                      "cornerRadius": 5,
+                                      "gap": 4,
+                                      "padding": [
+                                        0,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "PR8Ob",
+                                          "name": "可见性图标",
+                                          "width": 10,
+                                          "height": 10,
+                                          "icon": "lock",
+                                          "library": "lucide",
+                                          "fill": "#F4B77F"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "eEKKc",
+                                          "name": "可见性文字",
+                                          "fill": "#F4B77F",
+                                          "content": "Secret",
+                                          "lineHeight": 1.27,
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "TCbii",
+                                  "name": "文件元信息",
+                                  "width": "fill_container",
+                                  "height": 15,
+                                  "gap": 7,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "U2RdG",
+                                      "name": "语言或类型",
+                                      "fill": "#ACB0B9",
+                                      "content": "Lua",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "JtajO",
+                                      "name": "元信息分隔点",
+                                      "fill": "#ACB0B9",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "gaX6L",
+                                      "name": "文件数",
+                                      "fill": "#ACB0B9",
+                                      "content": "1 个文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "pkdHO",
+                                      "name": "元信息分隔点",
+                                      "fill": "#ACB0B9",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "H4pqd",
+                                      "name": "总大小",
+                                      "fill": "#ACB0B9",
+                                      "content": "186 B",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "ZtHWg",
+                          "name": "函数 · function_demo.lua",
+                          "width": "fill_container",
+                          "height": 73,
+                          "fill": "#292A2E",
+                          "cornerRadius": 8,
+                          "gap": 11,
+                          "padding": [
+                            7,
+                            11
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "rvVnA",
+                              "name": "首文件图标",
+                              "width": 40,
+                              "height": 40,
+                              "fill": "#303149",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "zhkSj",
+                                  "name": "项目资源 · Lua",
+                                  "width": 25,
+                                  "height": 25,
+                                  "fill": "#E8E8FF",
+                                  "cornerRadius": 5,
+                                  "layout": "none",
+                                  "children": [
+                                    {
+                                      "type": "path",
+                                      "id": "A0PGLg",
+                                      "x": 2,
+                                      "y": 2,
+                                      "name": "标志路径 1",
+                                      "geometry": "M112.956 0.708c-7.912 0-14.335 6.424-14.335 14.336s6.424 14.335 14.335 14.335 14.335-6.41 14.335-14.335c0-7.912-6.424-14.336-14.335-14.336z m-48.956 14.35c-27.02 0-48.956 21.935-48.956 48.955s21.935 48.957 48.956 48.957c27.02 0 48.956-21.935 48.956-48.956 0-27.02-21.936-48.956-48.956-48.956z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        128,
+                                        128
+                                      ],
+                                      "fill": "#000080",
+                                      "width": 21,
+                                      "height": 21
+                                    },
+                                    {
+                                      "type": "path",
+                                      "id": "mnCnK",
+                                      "x": 2,
+                                      "y": 2,
+                                      "name": "标志路径 2",
+                                      "geometry": "M84.285 29.392c-7.91 0-14.335 6.424-14.335 14.335s6.424 14.336 14.335 14.336 14.336-6.424 14.336-14.336-6.424-14.335-14.335-14.335z m-53.512 26.968v32.119h19.961v-3.611h-15.864v-28.509z m57.584 8.37c-3.354 0-6.126 0.975-7.668 2.692-1.055 1.19-1.488 2.516-1.582 4.801h3.705c0.311-2.826 1.988-4.098 5.423-4.098 3.3 0 5.153 1.231 5.153 3.435v0.974c0 1.542-0.92 2.205-3.827 2.556-5.193 0.663-5.991 0.839-7.398 1.407-2.69 1.095-4.057 3.164-4.057 6.166 0 4.193 2.908 6.83 7.574 6.83 2.907 0 5.247-1.014 7.843-3.395 0.257 2.34 1.407 3.395 3.787 3.395 0.757 0 1.325-0.081 2.515-0.392v-2.773a2.917 2.917 0 0 1-0.798 0.095c-1.284 0-1.988-0.663-1.988-1.812v-13.579c0-4.098-3.002-6.302-8.682-6.302z m-33.742 0.664v17.796c0 3.84 2.867 6.302 7.357 6.302 3.395 0 5.545-1.19 7.709-4.233v3.219h3.3v-23.085h-3.652v13.09c0 4.72-2.475 7.804-6.302 7.804-2.907 0-4.76-1.772-4.76-4.544v-16.35z m38.773 11.67v4.139c0 1.244-0.365 1.988-1.46 3.002-1.502 1.366-3.3 2.07-5.464 2.07-2.867 0-4.544-1.367-4.544-3.706 0-2.42 1.636-3.665 5.558-4.233 3.881-0.528 4.68-0.703 5.91-1.271z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        128,
+                                        128
+                                      ],
+                                      "fill": "#fff",
+                                      "width": 21,
+                                      "height": 21
+                                    },
+                                    {
+                                      "type": "path",
+                                      "id": "xxgQi",
+                                      "x": 2,
+                                      "y": 2,
+                                      "name": "标志路径 3",
+                                      "geometry": "M61.733 0a64.06 64.06 0 0 0-5.57 0.436l0.179 1.458a62.596 62.596 0 0 1 5.442-0.426z m5.585 0.046l-0.075 1.468a62.432 62.432 0 0 1 5.433 0.52l0.204-1.456a63.91 63.91 0 0 0-5.561-0.532z m-16.665 1.31a63.301 63.301 0 0 0-5.409 1.398l0.43 1.405a61.835 61.835 0 0 1 5.284-1.367z m27.72 0.237l-0.33 1.431a62.536 62.536 0 0 1 5.262 1.455l0.452-1.397a63.998 63.998 0 0 0-5.384-1.489z m-38.393 3.03a63.447 63.447 0 0 0-5.081 2.323l0.668 1.308a61.98 61.98 0 0 1 4.964-2.27z m49.012 0.41l-0.573 1.353a62.539 62.539 0 0 1 4.929 2.346l0.688-1.298a64.012 64.012 0 0 0-5.044-2.4z m-58.952 4.673a63.95 63.95 0 0 0-4.6 3.17l0.886 1.173a62.484 62.484 0 0 1 4.494-3.098z m-8.906 6.728a64.247 64.247 0 0 0-3.983 3.918l1.075 1.001a62.774 62.774 0 0 1 3.891-3.827z m-7.61 8.165a64.04 64.04 0 0 0-3.247 4.546l1.231 0.8a62.571 62.571 0 0 1 3.172-4.44z m-6.086 9.357a63.459 63.459 0 0 0-2.408 5.042l1.352 0.574a61.99 61.99 0 0 1 2.352-4.925z m113.623 0.973l-1.31 0.667a62.616 62.616 0 0 1 2.263 4.967l1.362-0.55a64.073 64.073 0 0 0-2.315-5.083z m-117.986 9.301a63.382 63.382 0 0 0-1.49 5.385l1.432 0.328a61.91 61.91 0 0 1 1.455-5.26z m122.166 1.049l-1.404 0.429a62.513 62.513 0 0 1 1.366 5.285l1.437-0.306a63.983 63.983 0 0 0-1.399-5.409z m-124.667 9.829a64.093 64.093 0 0 0-0.528 5.561l1.467 0.075a62.622 62.622 0 0 1 0.516-5.434z m126.988 1.088l-1.458 0.179a62.465 62.465 0 0 1 0.428 5.441l1.468-0.05a63.916 63.916 0 0 0-0.438-5.57z m-126.094 10.009l-1.468 0.05a64.082 64.082 0 0 0 0.435 5.57l1.458-0.179a62.61 62.61 0 0 1-0.425-5.441z m125.018 1.071a62.63 62.63 0 0 1-0.518 5.434l1.455 0.203a64.16 64.16 0 0 0 0.53-5.561z m-123.696 9.755l-1.437 0.304a63.332 63.332 0 0 0 1.398 5.41l1.405-0.43a61.864 61.864 0 0 1-1.366-5.285z m122.188 1.046a61.966 61.966 0 0 1-1.457 5.26l1.397 0.454a63.43 63.43 0 0 0 1.492-5.384z m-118.997 9.382l-1.362 0.551a63.434 63.434 0 0 0 2.323 5.082l1.307-0.669a61.968 61.968 0 0 1-2.268-4.964z m115.627 0.99a61.98 61.98 0 0 1-2.354 4.925l1.296 0.69a63.447 63.447 0 0 0 2.41-5.04z m-110.664 8.721l-1.245 0.78a63.949 63.949 0 0 0 3.17 4.6l1.172-0.885a62.481 62.481 0 0 1-3.097-4.495z m105.534 0.904a62.546 62.546 0 0 1-3.173 4.44l1.156 0.906a64.024 64.024 0 0 0 3.249-4.545z m-98.96 7.8l-1.092 0.983a64.235 64.235 0 0 0 3.917 3.983l1.002-1.074a62.77 62.77 0 0 1-3.827-3.892z m92.24 0.79a62.76 62.76 0 0 1-3.893 3.826l0.983 1.092a64.221 64.221 0 0 0 3.984-3.916z m-84.263 6.648l-0.906 1.157a64.026 64.026 0 0 0 4.546 3.248l0.8-1.232a62.554 62.554 0 0 1-4.44-3.173z m76.16 0.654a62.475 62.475 0 0 1-4.495 3.096l0.78 1.245a63.945 63.945 0 0 0 4.6-3.17z m-67.018 5.294l-0.691 1.296a63.45 63.45 0 0 0 5.04 2.409l0.575-1.352a61.984 61.984 0 0 1-4.924-2.353z m57.775 0.496a61.956 61.956 0 0 1-4.964 2.268l0.551 1.362a63.425 63.425 0 0 0 5.082-2.322z m-47.74 3.77l-0.453 1.396a63.419 63.419 0 0 0 5.385 1.49l0.329-1.43a61.949 61.949 0 0 1-5.26-1.456z m37.632 0.322a62.05 62.05 0 0 1-5.284 1.365l0.304 1.437a63.361 63.361 0 0 0 5.41-1.398z m-27.003 2.122l-0.203 1.455a64.093 64.093 0 0 0 5.561 0.529l0.075-1.467a62.605 62.605 0 0 1-5.433-0.517z m16.335 0.139a62.635 62.635 0 0 1-5.442 0.424l0.05 1.468a64.114 64.114 0 0 0 5.57-0.434z",
+                                      "viewBox": [
+                                        0,
+                                        0,
+                                        128,
+                                        128
+                                      ],
+                                      "fill": "#808080",
+                                      "width": 21,
+                                      "height": 21
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rY1tL",
+                              "name": "卡片信息",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 1,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "YYi5U",
+                                  "name": "标题与更新时间",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "i3T0Xr",
+                                      "name": "Gist 标题",
+                                      "fill": "#F5F5F7",
+                                      "content": "函数",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 15,
+                                      "fontWeight": "650"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "vCGqx",
+                                      "name": "更新时间",
+                                      "fill": "#ACB0B9",
+                                      "content": "10月10日",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "Yxtt6",
+                                  "name": "文件名与可见性",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "Ybsh3",
+                                      "name": "首文件名",
+                                      "fill": "#ACB0B9",
+                                      "content": "function_demo.lua",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "JetBrains Mono",
+                                      "fontSize": 12,
+                                      "fontWeight": "450"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "RbTVE",
+                                      "name": "可见性 · Secret",
+                                      "height": 19,
+                                      "fill": "#3C2D24",
+                                      "cornerRadius": 5,
+                                      "gap": 4,
+                                      "padding": [
+                                        0,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "rUurQ",
+                                          "name": "可见性图标",
+                                          "width": 10,
+                                          "height": 10,
+                                          "icon": "lock",
+                                          "library": "lucide",
+                                          "fill": "#F4B77F"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "t78wrK",
+                                          "name": "可见性文字",
+                                          "fill": "#F4B77F",
+                                          "content": "Secret",
+                                          "lineHeight": 1.27,
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "VgPBP",
+                                  "name": "文件元信息",
+                                  "width": "fill_container",
+                                  "height": 15,
+                                  "gap": 7,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "G06Re9",
+                                      "name": "语言或类型",
+                                      "fill": "#ACB0B9",
+                                      "content": "Lua",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "oOZxJ",
+                                      "name": "元信息分隔点",
+                                      "fill": "#ACB0B9",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "T504V",
+                                      "name": "文件数",
+                                      "fill": "#ACB0B9",
+                                      "content": "1 个文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "Q6ZKl8",
+                                      "name": "元信息分隔点",
+                                      "fill": "#ACB0B9",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "itnsb",
+                                      "name": "总大小",
+                                      "fill": "#ACB0B9",
+                                      "content": "320 B",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "CjBJ6",
+              "name": "已 Star · 浅色",
+              "width": 420,
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "h8xeb",
+                  "name": "画板说明",
+                  "fill": "#545D6B",
+                  "content": "已 Star · 浅色",
+                  "lineHeight": 1.27,
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "frame",
+                  "id": "oiPIJ",
+                  "name": "已 Star · 420 pt 中栏",
+                  "clip": true,
+                  "width": "fill_container",
+                  "fill": "#F9F9FB",
+                  "cornerRadius": 11,
+                  "stroke": "#D9DBE2",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "aPEWb",
+                      "name": "标题与工具栏",
+                      "width": "fill_container",
+                      "fill": "#FDFDFE",
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": [
+                        12,
+                        14,
+                        10,
+                        14
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "Z7fxjy",
+                          "name": "区域标题",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "F3kkK",
+                              "name": "路径",
+                              "fill": "#1D1D1F",
+                              "content": "活动 › Gist › 已 Star",
+                              "lineHeight": 1.27,
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 15,
+                              "fontWeight": "650"
+                            },
+                            {
+                              "type": "text",
+                              "id": "uHfae",
+                              "name": "集合总数",
+                              "fill": "#5C626E",
+                              "content": "共 12 条",
+                              "lineHeight": 1.27,
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "H2wRwL",
+                          "name": "工具栏",
+                          "width": "fill_container",
+                          "height": 28,
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "Ngbzy",
+                              "name": "搜索",
+                              "width": 28,
+                              "height": 27,
+                              "fill": "#EBEDF2",
+                              "cornerRadius": 7,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "AwVvS",
+                                  "name": "搜索图标",
+                                  "width": 14,
+                                  "height": 14,
+                                  "icon": "search",
+                                  "library": "lucide",
+                                  "fill": "#1D1D1F"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "bk9lg",
+                              "name": "我的／已 Star",
+                              "height": 27,
+                              "fill": "#EBEDF2",
+                              "cornerRadius": 7,
+                              "gap": 2,
+                              "padding": 2,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "kMIxu",
+                                  "name": "我的",
+                                  "width": 44,
+                                  "height": 23,
+                                  "cornerRadius": 5,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "RcNnR",
+                                      "name": "分段标题",
+                                      "fill": "#1D1D1F",
+                                      "content": "我的",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11,
+                                      "fontWeight": "600"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "DbeEF",
+                                  "name": "已 Star · 选中",
+                                  "width": 55,
+                                  "height": 23,
+                                  "fill": "#0565CB",
+                                  "cornerRadius": 5,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "rhoE2",
+                                      "name": "分段标题",
+                                      "fill": "#FFFFFF",
+                                      "content": "已 Star",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11,
+                                      "fontWeight": "600"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "j7FvBn",
+                              "name": "排序",
+                              "height": 27,
+                              "gap": 4,
+                              "padding": [
+                                0,
+                                3
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "n5fky",
+                                  "name": "当前排序",
+                                  "fill": "#1D1D1F",
+                                  "content": "最新优先",
+                                  "lineHeight": 1.27,
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 11,
+                                  "fontWeight": "550"
+                                },
+                                {
+                                  "type": "icon",
+                                  "id": "z4gNM",
+                                  "name": "排序选择",
+                                  "width": 12,
+                                  "height": 12,
+                                  "icon": "chevrons-up-down",
+                                  "library": "lucide",
+                                  "fill": "#5C626E"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "aLKgb",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
+                              "id": "bw0Dc",
+                              "name": "刷新",
+                              "width": 26,
+                              "height": 27,
+                              "cornerRadius": 7,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "JqSe8",
+                                  "name": "工具栏图标",
+                                  "width": 15,
+                                  "height": 15,
+                                  "icon": "refresh-cw",
+                                  "library": "lucide",
+                                  "fill": "#5C626E"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Gi15E",
+                              "name": "打开 Gist",
+                              "width": 26,
+                              "height": 27,
+                              "cornerRadius": 7,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "lcqMs",
+                                  "name": "工具栏图标",
+                                  "width": 15,
+                                  "height": 15,
+                                  "icon": "link",
+                                  "library": "lucide",
+                                  "fill": "#5C626E"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "sTFQD",
+                              "name": "新建",
+                              "width": 26,
+                              "height": 27,
+                              "cornerRadius": 7,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "N28YlV",
+                                  "name": "工具栏图标",
+                                  "width": 15,
+                                  "height": 15,
+                                  "icon": "plus",
+                                  "library": "lucide",
+                                  "fill": "#5C626E"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "Yvb5S",
+                      "name": "工具栏分隔线",
+                      "fill": "#E5E6EA",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dtgDx",
+                      "name": "Gist 列表",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 5,
+                      "padding": [
+                        10,
+                        10,
+                        11,
+                        10
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "I9Wm2F",
+                          "name": "Swift 并发重试 · Retry.swift",
+                          "width": "fill_container",
+                          "height": 73,
+                          "fill": "#EAF3FF",
+                          "cornerRadius": 8,
+                          "stroke": "#A6C7F1",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "gap": 11,
+                          "padding": [
+                            7,
+                            11
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "y2cUH",
+                              "name": "首文件图标",
+                              "width": 40,
+                              "height": 40,
+                              "fill": "#ECECFB",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "bfchH",
+                                  "name": "文件类型符号",
+                                  "width": 19,
+                                  "height": 19,
+                                  "icon": "code-xml",
+                                  "library": "lucide",
+                                  "fill": "#555DA2"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qb5bB",
+                              "name": "卡片信息",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 1,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "JW1id",
+                                  "name": "标题与更新时间",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "u3XPm",
+                                      "name": "Gist 标题",
+                                      "fill": "#1D1D1F",
+                                      "content": "Swift 并发重试",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 15,
+                                      "fontWeight": "650"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "Pe9UM",
+                                      "name": "更新时间",
+                                      "fill": "#5C626E",
+                                      "content": "12月5日",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "nPAoc",
+                                  "name": "文件名与可见性",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "e3DNh",
+                                      "name": "首文件名",
+                                      "fill": "#5C626E",
+                                      "content": "Retry.swift",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "JetBrains Mono",
+                                      "fontSize": 12,
+                                      "fontWeight": "450"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "vmbhm",
+                                      "name": "可见性 · 公开",
+                                      "height": 19,
+                                      "fill": "#E3F2EA",
+                                      "cornerRadius": 5,
+                                      "gap": 4,
+                                      "padding": [
+                                        0,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "Jkeov",
+                                          "name": "可见性图标",
+                                          "width": 10,
+                                          "height": 10,
+                                          "icon": "globe",
+                                          "library": "lucide",
+                                          "fill": "#216346"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "L39sg",
+                                          "name": "可见性文字",
+                                          "fill": "#216346",
+                                          "content": "公开",
+                                          "lineHeight": 1.27,
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "bOi28",
+                                  "name": "文件元信息",
+                                  "width": "fill_container",
+                                  "height": 15,
+                                  "gap": 7,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "z1cLvR",
+                                      "name": "作者",
+                                      "fill": "#5C626E",
+                                      "content": "@example-dev",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11,
+                                      "fontWeight": "550"
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "SpJSO",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "Zq6Xi",
+                                      "name": "语言或类型",
+                                      "fill": "#5C626E",
+                                      "content": "Swift",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "ksXBI",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "VCcPS",
+                                      "name": "文件数",
+                                      "fill": "#5C626E",
+                                      "content": "2 个文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "o9rxg",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "AhFTa",
+                                      "name": "总大小",
+                                      "fill": "#5C626E",
+                                      "content": "4.8 KB",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "MvzXw",
+                          "name": "SQL 窗口函数笔记 · window.sql",
+                          "width": "fill_container",
+                          "height": 73,
+                          "fill": "#F0F1F5",
+                          "cornerRadius": 8,
+                          "gap": 11,
+                          "padding": [
+                            7,
+                            11
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "R0WjUR",
+                              "name": "首文件图标",
+                              "width": 40,
+                              "height": 40,
+                              "fill": "#E8EAF0",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "zKzW7",
+                                  "name": "文件类型符号",
+                                  "width": 19,
+                                  "height": 19,
+                                  "icon": "database",
+                                  "library": "lucide",
+                                  "fill": "#505866"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "ZblpT",
+                              "name": "卡片信息",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 1,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "YgSo8",
+                                  "name": "标题与更新时间",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "SxflO",
+                                      "name": "Gist 标题",
+                                      "fill": "#1D1D1F",
+                                      "content": "SQL 窗口函数笔记",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 15,
+                                      "fontWeight": "650"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "CwRLl",
+                                      "name": "更新时间",
+                                      "fill": "#5C626E",
+                                      "content": "12月2日",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "aZLgR",
+                                  "name": "文件名与可见性",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "abvK1",
+                                      "name": "首文件名",
+                                      "fill": "#5C626E",
+                                      "content": "window.sql",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "JetBrains Mono",
+                                      "fontSize": 12,
+                                      "fontWeight": "450"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "aawxI",
+                                      "name": "可见性 · 公开",
+                                      "height": 19,
+                                      "fill": "#E3F2EA",
+                                      "cornerRadius": 5,
+                                      "gap": 4,
+                                      "padding": [
+                                        0,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "Fib44",
+                                          "name": "可见性图标",
+                                          "width": 10,
+                                          "height": 10,
+                                          "icon": "globe",
+                                          "library": "lucide",
+                                          "fill": "#216346"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "nQKtn",
+                                          "name": "可见性文字",
+                                          "fill": "#216346",
+                                          "content": "公开",
+                                          "lineHeight": 1.27,
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "Z7CTw",
+                                  "name": "文件元信息",
+                                  "width": "fill_container",
+                                  "height": 15,
+                                  "gap": 7,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "hxM0T",
+                                      "name": "作者",
+                                      "fill": "#5C626E",
+                                      "content": "@sample-lab",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11,
+                                      "fontWeight": "550"
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "BpPwk",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "i7sWlz",
+                                      "name": "语言或类型",
+                                      "fill": "#5C626E",
+                                      "content": "SQL",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "DHntK",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "F1MQN",
+                                      "name": "文件数",
+                                      "fill": "#5C626E",
+                                      "content": "1 个文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "G1oVG",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "fqz4H",
+                                      "name": "总大小",
+                                      "fill": "#5C626E",
+                                      "content": "2.6 KB",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "u8XL5W",
+                          "name": "本地开发环境初始化 · bootstrap.sh",
+                          "width": "fill_container",
+                          "height": 73,
+                          "fill": "#F9F9FB",
+                          "cornerRadius": 8,
+                          "gap": 11,
+                          "padding": [
+                            7,
+                            11
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "J0VS3L",
+                              "name": "首文件图标",
+                              "width": 40,
+                              "height": 40,
+                              "fill": "#E8EAF0",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "g8UCK",
+                                  "name": "文件类型符号",
+                                  "width": 19,
+                                  "height": 19,
+                                  "icon": "terminal",
+                                  "library": "lucide",
+                                  "fill": "#505866"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "KbtWA",
+                              "name": "卡片信息",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 1,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "SneXj",
+                                  "name": "标题与更新时间",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "dcEup",
+                                      "name": "Gist 标题",
+                                      "fill": "#1D1D1F",
+                                      "content": "本地开发环境初始化",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 15,
+                                      "fontWeight": "650"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "QrEYG",
+                                      "name": "更新时间",
+                                      "fill": "#5C626E",
+                                      "content": "11月28日",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "Io6nI",
+                                  "name": "文件名与可见性",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "MZsPu",
+                                      "name": "首文件名",
+                                      "fill": "#5C626E",
+                                      "content": "bootstrap.sh",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "JetBrains Mono",
+                                      "fontSize": 12,
+                                      "fontWeight": "450"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "X5XLT",
+                                      "name": "可见性 · 公开",
+                                      "height": 19,
+                                      "fill": "#E3F2EA",
+                                      "cornerRadius": 5,
+                                      "gap": 4,
+                                      "padding": [
+                                        0,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "aP4K3",
+                                          "name": "可见性图标",
+                                          "width": 10,
+                                          "height": 10,
+                                          "icon": "globe",
+                                          "library": "lucide",
+                                          "fill": "#216346"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "G3KTHL",
+                                          "name": "可见性文字",
+                                          "fill": "#216346",
+                                          "content": "公开",
+                                          "lineHeight": 1.27,
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "LRTvH",
+                                  "name": "文件元信息",
+                                  "width": "fill_container",
+                                  "height": 15,
+                                  "gap": 7,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "rOOlZ",
+                                      "name": "作者",
+                                      "fill": "#5C626E",
+                                      "content": "@example-dev",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11,
+                                      "fontWeight": "550"
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "MQX9o",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "IInVu",
+                                      "name": "语言或类型",
+                                      "fill": "#5C626E",
+                                      "content": "Shell",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "Rv3M8",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "GXqA0",
+                                      "name": "文件数",
+                                      "fill": "#5C626E",
+                                      "content": "3 个文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "YQ8FA",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "crIFr",
+                                      "name": "总大小",
+                                      "fill": "#5C626E",
+                                      "content": "7.2 KB",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "GrkM2",
+                          "name": "Git 常用别名 · aliases.gitconfig",
+                          "width": "fill_container",
+                          "height": 73,
+                          "fill": "#F0F1F5",
+                          "cornerRadius": 8,
+                          "gap": 11,
+                          "padding": [
+                            7,
+                            11
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "oXRwz",
+                              "name": "首文件图标",
+                              "width": 40,
+                              "height": 40,
+                              "fill": "#ECECFB",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "YDGkw",
+                                  "name": "文件类型符号",
+                                  "width": 19,
+                                  "height": 19,
+                                  "icon": "sliders-horizontal",
+                                  "library": "lucide",
+                                  "fill": "#555DA2"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "gcjOa",
+                              "name": "卡片信息",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 1,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "WgNRa",
+                                  "name": "标题与更新时间",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "ft1Rr",
+                                      "name": "Gist 标题",
+                                      "fill": "#1D1D1F",
+                                      "content": "Git 常用别名",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 15,
+                                      "fontWeight": "650"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "QNc7n",
+                                      "name": "更新时间",
+                                      "fill": "#5C626E",
+                                      "content": "11月21日",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "KDRpU",
+                                  "name": "文件名与可见性",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "m22c1M",
+                                      "name": "首文件名",
+                                      "fill": "#5C626E",
+                                      "content": "aliases.gitconfig",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "JetBrains Mono",
+                                      "fontSize": 12,
+                                      "fontWeight": "450"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "wMR57",
+                                      "name": "可见性 · 公开",
+                                      "height": 19,
+                                      "fill": "#E3F2EA",
+                                      "cornerRadius": 5,
+                                      "gap": 4,
+                                      "padding": [
+                                        0,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "FVENW",
+                                          "name": "可见性图标",
+                                          "width": 10,
+                                          "height": 10,
+                                          "icon": "globe",
+                                          "library": "lucide",
+                                          "fill": "#216346"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "R7PUd",
+                                          "name": "可见性文字",
+                                          "fill": "#216346",
+                                          "content": "公开",
+                                          "lineHeight": 1.27,
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "wOi39",
+                                  "name": "文件元信息",
+                                  "width": "fill_container",
+                                  "height": 15,
+                                  "gap": 7,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "kqAXK",
+                                      "name": "作者",
+                                      "fill": "#5C626E",
+                                      "content": "@config-demo",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11,
+                                      "fontWeight": "550"
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "TmlN1",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "jwXYw",
+                                      "name": "语言或类型",
+                                      "fill": "#5C626E",
+                                      "content": "配置文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "Z8kTU",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "jV3B9",
+                                      "name": "文件数",
+                                      "fill": "#5C626E",
+                                      "content": "1 个文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "AEjZG",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "THQET",
+                                      "name": "总大小",
+                                      "fill": "#5C626E",
+                                      "content": "1.8 KB",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "o2EY1",
+                          "name": "正则表达式速查 · README.md",
+                          "width": "fill_container",
+                          "height": 73,
+                          "fill": "#F9F9FB",
+                          "cornerRadius": 8,
+                          "gap": 11,
+                          "padding": [
+                            7,
+                            11
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "hoE17",
+                              "name": "首文件图标",
+                              "width": 40,
+                              "height": 40,
+                              "fill": "#ECECFB",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "fXXRc",
+                                  "name": "文件类型符号",
+                                  "width": 19,
+                                  "height": 19,
+                                  "icon": "file-text",
+                                  "library": "lucide",
+                                  "fill": "#555DA2"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "kk95Y",
+                              "name": "卡片信息",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 1,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "J6XDY",
+                                  "name": "标题与更新时间",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "TeoL8",
+                                      "name": "Gist 标题",
+                                      "fill": "#1D1D1F",
+                                      "content": "正则表达式速查",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 15,
+                                      "fontWeight": "650"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "Fge2z",
+                                      "name": "更新时间",
+                                      "fill": "#5C626E",
+                                      "content": "11月15日",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "GxIJF",
+                                  "name": "文件名与可见性",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "I9I1O",
+                                      "name": "首文件名",
+                                      "fill": "#5C626E",
+                                      "content": "README.md",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "JetBrains Mono",
+                                      "fontSize": 12,
+                                      "fontWeight": "450"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "jRpzQ",
+                                      "name": "可见性 · 公开",
+                                      "height": 19,
+                                      "fill": "#E3F2EA",
+                                      "cornerRadius": 5,
+                                      "gap": 4,
+                                      "padding": [
+                                        0,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "gv42V",
+                                          "name": "可见性图标",
+                                          "width": 10,
+                                          "height": 10,
+                                          "icon": "globe",
+                                          "library": "lucide",
+                                          "fill": "#216346"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "zBfeH",
+                                          "name": "可见性文字",
+                                          "fill": "#216346",
+                                          "content": "公开",
+                                          "lineHeight": 1.27,
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "Tkqih",
+                                  "name": "文件元信息",
+                                  "width": "fill_container",
+                                  "height": 15,
+                                  "gap": 7,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "hym4g",
+                                      "name": "作者",
+                                      "fill": "#5C626E",
+                                      "content": "@docs-example",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11,
+                                      "fontWeight": "550"
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "I5SmN",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "IDlx6",
+                                      "name": "语言或类型",
+                                      "fill": "#5C626E",
+                                      "content": "Markdown",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "hYd4Q",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "Gpczw",
+                                      "name": "文件数",
+                                      "fill": "#5C626E",
+                                      "content": "2 个文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "EF2H1",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "Zfksx",
+                                      "name": "总大小",
+                                      "fill": "#5C626E",
+                                      "content": "3.9 KB",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "l4hhRP",
+                          "name": "终端配色示例 · palette.json",
+                          "width": "fill_container",
+                          "height": 73,
+                          "fill": "#F0F1F5",
+                          "cornerRadius": 8,
+                          "gap": 11,
+                          "padding": [
+                            7,
+                            11
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "meRAo",
+                              "name": "首文件图标",
+                              "width": 40,
+                              "height": 40,
+                              "fill": "#E8EAF0",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "RMHUG",
+                                  "name": "文件类型符号",
+                                  "width": 19,
+                                  "height": 19,
+                                  "icon": "braces",
+                                  "library": "lucide",
+                                  "fill": "#505866"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "i6RJm",
+                              "name": "卡片信息",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 1,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "TuHng",
+                                  "name": "标题与更新时间",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "BlJrO",
+                                      "name": "Gist 标题",
+                                      "fill": "#1D1D1F",
+                                      "content": "终端配色示例",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 15,
+                                      "fontWeight": "650"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "ZgT7j",
+                                      "name": "更新时间",
+                                      "fill": "#5C626E",
+                                      "content": "11月7日",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "BEEbx",
+                                  "name": "文件名与可见性",
+                                  "width": "fill_container",
+                                  "height": 20,
+                                  "gap": 8,
+                                  "justifyContent": "space_between",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "sThDU",
+                                      "name": "首文件名",
+                                      "fill": "#5C626E",
+                                      "content": "palette.json",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "JetBrains Mono",
+                                      "fontSize": 12,
+                                      "fontWeight": "450"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "IqMNK",
+                                      "name": "可见性 · 公开",
+                                      "height": 19,
+                                      "fill": "#E3F2EA",
+                                      "cornerRadius": 5,
+                                      "gap": 4,
+                                      "padding": [
+                                        0,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "yZPQn",
+                                          "name": "可见性图标",
+                                          "width": 10,
+                                          "height": 10,
+                                          "icon": "globe",
+                                          "library": "lucide",
+                                          "fill": "#216346"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "VE8wx",
+                                          "name": "可见性文字",
+                                          "fill": "#216346",
+                                          "content": "公开",
+                                          "lineHeight": 1.27,
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "aU1ZE",
+                                  "name": "文件元信息",
+                                  "width": "fill_container",
+                                  "height": 15,
+                                  "gap": 7,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "BDt4Z",
+                                      "name": "作者",
+                                      "fill": "#5C626E",
+                                      "content": "@sample-lab",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11,
+                                      "fontWeight": "550"
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "DR5SN",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "FxTL0",
+                                      "name": "语言或类型",
+                                      "fill": "#5C626E",
+                                      "content": "JSON",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "J9cQ3t",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "EkSws",
+                                      "name": "文件数",
+                                      "fill": "#5C626E",
+                                      "content": "1 个文件",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "UWz02",
+                                      "name": "元信息分隔点",
+                                      "fill": "#5C626E",
+                                      "width": 3,
+                                      "height": 3
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "q0dl6B",
+                                      "name": "总大小",
+                                      "fill": "#5C626E",
+                                      "content": "930 B",
+                                      "lineHeight": 1.27,
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 11
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "vUUVe",
+          "name": "样例与宽度说明",
+          "width": "fill_container",
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "Z8uPd",
+              "name": "示例说明",
+              "fill": "#5C6472",
+              "content": "文件大小及「已 Star」条目为示例。",
+              "lineHeight": 1.27,
+              "fontFamily": "Noto Sans SC",
+              "fontSize": 11
+            },
+            {
+              "type": "text",
+              "id": "tO5MQ",
+              "name": "可见状态说明",
+              "fill": "#5C6472",
+              "content": "蓝色描边标记当前选中项。",
+              "lineHeight": 1.27,
+              "fontFamily": "Noto Sans SC",
+              "fontSize": 11
             }
           ]
         }

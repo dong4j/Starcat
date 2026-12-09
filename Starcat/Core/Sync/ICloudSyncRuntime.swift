@@ -33,6 +33,10 @@ final class ICloudSyncRuntime {
         let identity: @MainActor (Int64) async throws -> ICloudSyncScope
         let transport: any ICloudSyncTransport
     }
+    enum EnableAction {
+        case sync(ICloudLocalBusinessScope.StartingData)
+        case searchHistory
+    }
     enum Failure: Error, Equatable { case setupUnavailable, signedOut, requiresPro, disabled, accountChanged, deferred }
 
     private let database: any DatabaseManaging
@@ -279,13 +283,22 @@ final class ICloudSyncRuntime {
 
     func disable() async throws { try await changeConsent { try await self.performDisable() } }
 
-    func enable(startingData: ICloudLocalBusinessScope.StartingData) async throws {
-        try await changeConsent { try await self.performEnable(startingData: startingData) }
+    /// 许可证校验可能跨越账号切换，在实际执行同意的任务里核对原确认所属账号。
+    func enable(_ action: EnableAction, confirmedAt revision: Int) async throws {
+        try await changeConsent {
+            guard self.accountRevision == revision else { throw CancellationError() }
+            switch action {
+            case .sync(let startingData):
+                try await self.performEnable(startingData: startingData)
+            case .searchHistory:
+                try await self.performSetHistoryEnabled(true)
+            }
+        }
         wake()
     }
 
-    func setHistoryEnabled(_ enabled: Bool) async throws {
-        try await changeConsent { try await self.performSetHistoryEnabled(enabled) }
+    func disableHistory() async throws {
+        try await changeConsent { try await self.performSetHistoryEnabled(false) }
         wake()
     }
 
@@ -503,12 +516,13 @@ final class ICloudSyncRuntime {
         return scope
     }
 
-    private func publish(_ error: any Error) async throws {
-        let phase: ICloudSyncStatus.Phase = switch error {
+    /// 设置弹窗和后台状态共享分类。弹窗以本次错误为准，避免读取其他任务留下的状态。
+    static func failurePhase(for error: any Error) -> ICloudSyncStatus.Phase {
+        switch error {
         case Failure.setupUnavailable: .unavailable
         case Failure.disabled, ICloudSyncEngine.SyncError.paused: .disabled
         case Failure.signedOut, NetworkError.unauthorized: .signedOut
-        case Failure.requiresPro: .requiresPro
+        case Failure.requiresPro, EntitlementGateError.requiresPro(feature: .cloudSync): .requiresPro
         case Failure.accountChanged, ICloudKitBusinessTransport.Failure.changedAccount: .accountChanged
         case ICloudKitBusinessTransport.Failure.unavailableAccount: .accountUnavailable
         case let cloud as CKError where cloud.code == .notAuthenticated: .accountUnavailable
@@ -519,7 +533,10 @@ final class ICloudSyncRuntime {
         case let url as URLError where Self.isOffline(url): .offline
         default: .failed
         }
-        status = try await readStatus(phase: phase)
+    }
+
+    private func publish(_ error: any Error) async throws {
+        status = try await readStatus(phase: Self.failurePhase(for: error))
     }
 
     private static func isOffline(_ error: any Error) -> Bool {

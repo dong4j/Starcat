@@ -1,17 +1,25 @@
 // 数据与存储中的 iCloud 同意、运行状态和本机笔记冲突处理。
 
 import Foundation
+import GRDB
 import SwiftUI
 
 /// 开关读取已提交的账本状态。确认过程不提前选中，也不由设置窗口直接发起推拉。
 struct ICloudSyncSettingsSection: View {
+    private struct ActionFailure {
+        let message: LocalizedStringKey
+        let accountRevision: Int
+        var enableAction: ICloudSyncRuntime.EnableAction?
+    }
+
     @Environment(AppDependencies.self) private var dependencies
     @Environment(\.locale) private var locale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.starcatReduceMotion) private var reduceMotion
     @State private var showEnable = false
     @State private var allowEmpty = false
     @State private var showHistory = false
-    @State private var actionFailed = false
+    @State private var confirmationRevision: Int?
+    @State private var actionFailure: ActionFailure?
     @State private var busy = false
     @State private var review: ICloudNoteReview?
 
@@ -19,6 +27,10 @@ struct ICloudSyncSettingsSection: View {
     private var status: ICloudSyncStatus { runtime.status }
     private var changing: Bool { busy || runtime.isChangingConsent }
     private var syncing: Bool { status.phase == .syncing || status.phase == .checking }
+    private var validatingLicense: Bool { busy && dependencies.directLicenseManager.isValidating }
+    private var canValidateLicense: Bool {
+        dependencies.distributionGate.channel.isDirect && dependencies.directLicenseManager.storedCredential != nil
+    }
 
     var body: some View {
         Section("settings.icloud.section.title") {
@@ -30,10 +42,12 @@ struct ICloudSyncSettingsSection: View {
             .disabled(changing || !status.enabled || (!status.historyEnabled && (!runtime.canConfigure || status.phase == .accountChanged)))
             LabeledContent("settings.icloud.status.label") {
                 HStack(spacing: 8) {
-                    if syncing { ProgressView().controlSize(.small).accessibilityHidden(true) }
-                    Text(statusLabel)
+                    if (syncing || validatingLicense) && !reduceMotion {
+                        ProgressView().controlSize(.small).accessibilityHidden(true)
+                    }
+                    Text(validatingLicense ? "settings.icloud.action.validatingLicense" : label(for: status.phase))
                 }
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: syncing)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: syncing || validatingLicense)
             }
             if status.enabled || status.lastSuccess != nil {
                 LabeledContent("settings.icloud.lastSuccess.label") {
@@ -65,22 +79,32 @@ struct ICloudSyncSettingsSection: View {
             }
         }
         .confirmationDialog("settings.icloud.sync.confirmTitle", isPresented: $showEnable) {
-            Button("settings.icloud.sync.useExisting") { run { try await runtime.enable(startingData: .current) } }
+            Button("settings.icloud.sync.useExisting") { confirmEnable(.sync(.current)) }
             if allowEmpty {
-                Button("settings.icloud.sync.useSaved") { run { try await runtime.enable(startingData: .savedOrEmpty) } }
+                Button("settings.icloud.sync.useSaved") { confirmEnable(.sync(.savedOrEmpty)) }
             }
             Button("common.cancel", role: .cancel) {}
         } message: {
             Text(allowEmpty ? "settings.icloud.account.confirmMessage" : "settings.icloud.sync.confirmMessage")
         }
         .confirmationDialog("settings.icloud.history.confirmTitle", isPresented: $showHistory) {
-            Button("settings.icloud.history.toggle") { run { try await runtime.setHistoryEnabled(true) } }
+            Button("settings.icloud.history.toggle") { confirmEnable(.searchHistory) }
             Button("common.cancel", role: .cancel) {}
         } message: {
             Text("settings.icloud.history.confirmMessage")
         }
-        .alert("settings.icloud.action.failed", isPresented: $actionFailed) {
+        .alert("settings.icloud.action.failed", isPresented: Binding(
+            get: { actionFailure != nil },
+            set: { if !$0 { actionFailure = nil } }
+        ), presenting: actionFailure) { failure in
+            if let action = failure.enableAction {
+                Button("settings.icloud.action.validateAndContinue") {
+                    validateAndContinue(action, confirmedAt: failure.accountRevision)
+                }
+            }
             Button("common.close", role: .cancel) {}
+        } message: { failure in
+            Text(failure.message)
         }
         .sheet(item: $review) { item in
             ICloudNoteConflictSheet(item: item, runtime: runtime)
@@ -90,12 +114,14 @@ struct ICloudSyncSettingsSection: View {
             // 关闭含旧身份的确认或正文。同步过程中短暂切换状态无需清空审阅草稿。
             showEnable = false
             showHistory = false
+            confirmationRevision = nil
+            actionFailure = nil
             review = nil
         }
     }
 
-    private var statusLabel: LocalizedStringKey {
-        switch status.phase {
+    private func label(for phase: ICloudSyncStatus.Phase) -> LocalizedStringKey {
+        switch phase {
         case .unavailable: "settings.icloud.status.unavailable"
         case .signedOut: "settings.icloud.status.signedOut"
         case .disabled: "settings.icloud.status.disabled"
@@ -117,14 +143,46 @@ struct ICloudSyncSettingsSection: View {
     }
 
     private func setHistory(_ enabled: Bool) {
-        if enabled { showHistory = true }
-        else { run { try await runtime.setHistoryEnabled(false) } }
+        if enabled {
+            confirmationRevision = runtime.accountRevision
+            showHistory = true
+        } else {
+            run { try await runtime.disableHistory() }
+        }
     }
 
     private func prepareEnable() {
+        let revision = runtime.accountRevision
         run {
             allowEmpty = try await runtime.hasLocalScope()
+            confirmationRevision = revision
             showEnable = true
+        }
+    }
+
+    private func confirmEnable(_ action: ICloudSyncRuntime.EnableAction) {
+        guard let revision = confirmationRevision, revision == runtime.accountRevision else { return }
+        run(recovering: action) { try await runtime.enable(action, confirmedAt: revision) }
+    }
+
+    private func validateAndContinue(_ action: ICloudSyncRuntime.EnableAction, confirmedAt revision: Int) {
+        guard revision == runtime.accountRevision else { return }
+        run {
+            guard canValidateLicense else { throw ICloudSyncRuntime.Failure.requiresPro }
+            let license = dependencies.directLicenseManager
+            guard !license.isRequestInFlight else {
+                actionFailure = .init(message: "settings.icloud.action.validatingLicense", accountRevision: revision)
+                return
+            }
+            let isActive = await license.validateStoredLicense()
+            guard revision == runtime.accountRevision else { throw CancellationError() }
+            // 网络失败时校验流程也可能保留本机 Pro。只有本次无校验错误才续接已确认的动作。
+            if let code = license.validationRecord.lastErrorCode {
+                actionFailure = .init(message: DirectValidationFailure(errorCode: code).titleKey, accountRevision: revision)
+                return
+            }
+            guard isActive else { throw ICloudSyncRuntime.Failure.requiresPro }
+            try await runtime.enable(action, confirmedAt: revision)
         }
     }
 
@@ -136,13 +194,34 @@ struct ICloudSyncSettingsSection: View {
         review = ICloudNoteReview(conflict: conflict, repoLabel: repo?.fullName ?? "#\(conflict.repoID)")
     }
 
-    private func run(_ operation: @escaping @MainActor () async throws -> Void) {
+    private func run(recovering action: ICloudSyncRuntime.EnableAction? = nil,
+                     _ operation: @escaping @MainActor () async throws -> Void) {
+        guard !changing else { return }
+        let revision = runtime.accountRevision
         busy = true
         Task {
             defer { busy = false }
+            guard revision == runtime.accountRevision else { return }
             do { try await operation() }
             catch is CancellationError { }
-            catch { actionFailed = true }
+            catch NetworkError.cancelled { }
+            catch {
+                guard revision == runtime.accountRevision else { return }
+                let phase = ICloudSyncRuntime.failurePhase(for: error)
+                if phase == .requiresPro, let action, canValidateLicense {
+                    actionFailure = .init(message: "settings.icloud.action.validationRequired",
+                                          accountRevision: revision, enableAction: action)
+                } else {
+                    let message: LocalizedStringKey = if error is DatabaseError {
+                        "settings.icloud.action.localDataUnavailable"
+                    } else if phase == .failed {
+                        "settings.icloud.action.retryMessage"
+                    } else {
+                        label(for: phase)
+                    }
+                    actionFailure = .init(message: message, accountRevision: revision)
+                }
+            }
         }
     }
 }

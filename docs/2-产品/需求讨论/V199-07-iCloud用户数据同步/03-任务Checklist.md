@@ -81,6 +81,10 @@
 
 最终源码的 8 个相关套件共 55 项通过。`make build-appstore` 与 `make build-direct` 均通过构建、产物校验和只读 Development 签名预检。首轮全量测试因一个合成账号夹具以 `unowned` 引用已释放对象失败，已改为与生产装配一致的弱引用。最终 `make test` 退出 `0`，`5024 tests in 543 suites passed`，其中 `RepoContextPacker` 的 E2E 因缺少既有合成 ZIP 夹具记录一项已知问题。证据见本机 `build/v19907-delivery-focused.log`、`build/v19907-verified-{full,appstore,direct,signing}.log` 和 `build/v19907-runtime-final-test.log`。
 
+2026-12-09 同步设置的弹窗根据当前操作报错。Direct 已保存许可证且开启被 Pro 门控拦截时，可使用「校验后继续」。校验成功后续接同一账号已确认的动作，搜索历史仍单独确认。公共状态与已同意同步的重试沿用现有 CLI / MCP 接口。
+
+`ICloudSyncRuntimeTests`、`ICloudSyncLocalTests`、`DirectLicenseManagerTests` 共 31 项通过。App Store Debug `4526` 和 Direct Debug `202612092041` 均构建通过，签入的 Development 权限和业务配置相符，各核对 85 个新增编译译文。15 种语言的新增译文保留 `needs_review`。界面与真实账号同步待实机验收。
+
 - [ ] 从设置验证默认关闭、从未成功、正在同步、待同步、需选择版本、无账号、权益失效、配额不足与手动重试。用两轮成功之间的一次失败核对成功时间，关开界面验证待办仍在，并检查键盘访问、明暗主题及减少动态效果。
 - [ ] 通过现有 UI、批量、Companion 和 `starcat tools call`／MCP 写同一条记录；相同实际修改只入队一次，`dry_run` 零写入。对拟新增状态和重试动作验证读／写权限、账号、渠道、任务退出及脱敏输出；GitHub Stars 的既有同步命令保持原义。[公共能力规范](../../../5-规范/CLI与MCP能力暴露规范.md)
 - [ ] 以 `AppLocale` 和配套语言清单核对所有新增 key、日期、数量占位符、编译资源和长文案。分别记录翻译覆盖、审核和真实界面结果；按项目入口跑相关 Swift Suite、公共能力契约检查和双渠道构建。[本地化规范](../../../5-规范/国际化-规范.md)

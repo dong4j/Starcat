@@ -11,11 +11,11 @@ import StoreKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 手动校验的用户可见失败分类。
+/// Pro 与 iCloud 设置共用的许可证校验失败分类。
 ///
 /// License API 的诊断码仍保留在 manager / 日志中；设置页只显示短句，避免内部细节
 /// 撑开操作行，也避免把 HTTP 状态码、provider 名称等实现信息暴露给用户。
-private enum DirectValidationFailure {
+enum DirectValidationFailure {
     case network
     case serviceUnavailable
     case invalidLicense

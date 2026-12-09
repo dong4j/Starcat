@@ -29,6 +29,40 @@ struct ICloudSyncRuntimeTests {
         #expect(await fixture.transport.calls.isEmpty)
     }
 
+    @Test("开启失败暴露 Pro 原因，重新校验后只接受当前账号的确认")
+    func enableRequiresProAndCurrentConfirmation() async throws {
+        let fixture = try Fixture()
+        let runtime = fixture.runtime
+        let originalRevision = runtime.accountRevision
+        fixture.pro = false
+        await #expect(throws: ICloudSyncRuntime.Failure.requiresPro) {
+            try await runtime.enable(.sync(.current), confirmedAt: originalRevision)
+        }
+        #expect(runtime.status.phase == .requiresPro && !runtime.status.enabled)
+        #expect(fixture.githubChecks == 0 && fixture.appleChecks == 0)
+
+        await runtime.beginAccountChange()
+        runtime.finishAccountChange()
+        fixture.pro = true
+        await #expect(throws: CancellationError.self) {
+            try await runtime.enable(.sync(.current), confirmedAt: originalRevision)
+        }
+        #expect(!runtime.status.enabled)
+        #expect(fixture.githubChecks == 0 && fixture.appleChecks == 0)
+        try await runtime.enable(.sync(.current), confirmedAt: runtime.accountRevision)
+        #expect(runtime.status.enabled)
+        #expect(!runtime.status.historyEnabled)
+    }
+
+    @Test("开启弹窗和后台状态共享 GitHub、Pro、iCloud 和连接错误分类")
+    func failuresHaveSpecificPhases() {
+        #expect(ICloudSyncRuntime.failurePhase(for: NetworkError.unauthorized) == .signedOut)
+        #expect(ICloudSyncRuntime.failurePhase(for: EntitlementGateError.requiresPro(feature: .cloudSync)) == .requiresPro)
+        #expect(ICloudSyncRuntime.failurePhase(for: CKError(.notAuthenticated)) == .accountUnavailable)
+        #expect(ICloudSyncRuntime.failurePhase(for: CKError(.quotaExceeded)) == .quota)
+        #expect(ICloudSyncRuntime.failurePhase(for: URLError(.notConnectedToInternet)) == .offline)
+    }
+
     @Test("会话、前台、网络恢复互通；只有独立同意才访问历史区")
     func lifecycleAndHistoryOptIn() async throws {
         let fixture = try Fixture()
@@ -52,9 +86,9 @@ struct ICloudSyncRuntimeTests {
 
         let history = GRDBSearchHistoryRepository(database: fixture.database)
         try await history.record("synthetic private phrase")
-        try await fixture.runtime.setHistoryEnabled(true)
+        try await fixture.runtime.enable(.searchHistory, confirmedAt: fixture.runtime.accountRevision)
         try await waitUntil { await fixture.transport.historyCalls >= 2 && fixture.runtime.status.phase == .idle }
-        try await fixture.runtime.setHistoryEnabled(false)
+        try await fixture.runtime.disableHistory()
         let previous = await fixture.transport.historyCalls
         try await history.record("synthetic local only")
         try await fixture.runtime.retry()

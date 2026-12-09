@@ -210,7 +210,7 @@ struct RepoSkillDetailPane: View {
             restartID: aiInstallToastRevision
         )
         .toast(message: $session.exportError, icon: "exclamationmark.triangle.fill", iconColor: .orange)
-        .toast(message: $session.exportNotice, icon: "checkmark.circle.fill")
+        .releaseAssetDownloadToast(message: $session.exportNotice, fileURL: $session.exportFileURL)
         .onChange(of: translationVM.errorMessage) { _, message in
             translationToast = message
         }
@@ -727,7 +727,7 @@ struct RepoSkillDetailPane: View {
                 if session.exportingID == "\(contentSkill.id)|\(file.path)" {
                     ProgressView(value: session.exportProgress).progressViewStyle(.circular).controlSize(.small)
                 } else {
-                    Image(systemName: "arrow.down.to.line")
+                    Image(systemName: "arrow.down.circle")
                 }
             }
             .foregroundStyle(.secondary)
@@ -760,7 +760,7 @@ struct RepoSkillDetailPane: View {
                         if session.exportingID == "\(contentSkill.id)|/" {
                             ProgressView(value: session.exportProgress).progressViewStyle(.circular).controlSize(.small)
                         } else {
-                            Image(systemName: "arrow.down.to.line")
+                            Image(systemName: "arrow.down.circle")
                         }
                     }
                     .foregroundStyle(.secondary)

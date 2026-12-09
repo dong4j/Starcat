@@ -70,6 +70,7 @@ final class RepoSkillSession {
     private(set) var exportProgress = 0.0
     var exportError: String?
     var exportNotice: String?
+    var exportFileURL: URL?
     private(set) var isLoading = false
     private(set) var isCheckingDestination = false
     private(set) var selectedIDs: Set<String> = []
@@ -253,6 +254,7 @@ final class RepoSkillSession {
         exportProgress = 0
         exportError = nil
         exportNotice = nil
+        exportFileURL = nil
         let panel = NSSavePanel()
         panel.nameFieldStringValue = file?.name ?? "\(skill.name).zip"
         panel.canCreateDirectories = true
@@ -286,7 +288,9 @@ final class RepoSkillSession {
                 guard !self.isClosed, self.store.accountRevision == self.accountRevision,
                       !self.store.isChangingAccount else { throw CancellationError() }
                 try await self.exporter.save(artifact, to: destination)
-                self.exportNotice = String(format: String.l10n("repo.files.savedToFormat"), destination.path)
+                let toast = ReleaseAssetDownloadToastSupport.successMessage(forFileURL: destination)
+                self.exportFileURL = toast.fileURL
+                self.exportNotice = toast.message
             } catch {
                 if !Task.isCancelled, !(error is CancellationError) {
                     self.exportError = String.l10n("repo.files.downloadFailed")

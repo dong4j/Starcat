@@ -60,8 +60,8 @@ struct SettingsCategoryIcon: View {
 
         Group {
             if isOverviewMetric {
-                symbolImage(symbol, size: 13)
-                    .foregroundStyle(.primary)
+                overviewArtwork
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.26 : 0.14), radius: 0.5, y: 0.55)
             } else {
                 navigationArtwork(for: material.symbolScheme)
                     .shadow(color: .black.opacity(0.24), radius: 0.5, y: 0.6)
@@ -71,6 +71,15 @@ struct SettingsCategoryIcon: View {
         .background {
             if isOverviewMetric {
                 plate.fill(palette.overviewBackground(for: colorScheme))
+                    .overlay {
+                        plate.fill(
+                            .linearGradient(
+                                colors: [.white.opacity(colorScheme == .dark ? 0.14 : 0.30), .clear, .black.opacity(0.08)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    }
             } else {
                 plate.fill(material.background)
                     .overlay {
@@ -97,6 +106,138 @@ struct SettingsCategoryIcon: View {
         .scaleEffect(size / 23)
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+
+    /// 数据图标沿用导航图标的光向与比例，在较浅的底板上增强主体轮廓。
+    @ViewBuilder
+    private var overviewArtwork: some View {
+        switch symbol {
+        case "star":
+            ZStack {
+                coloredSymbol("star.fill", size: 16.8, highlight: 0xB57826, shade: 0x783C17)
+                starArtwork
+            }
+        case "person.2":
+            overviewFollowersArtwork
+        case "person.crop.circle.badge.checkmark":
+            overviewFollowingArtwork
+        case "books.vertical":
+            overviewBooksArtwork
+        case "note.text":
+            overviewNoteArtwork
+        case "tag":
+            overviewTagArtwork
+        default:
+            symbolImage(symbol, size: 13)
+                .foregroundStyle(.primary)
+        }
+    }
+
+    private var overviewFollowersArtwork: some View {
+        let isDark = colorScheme == .dark
+        return ZStack {
+            coloredSymbol(
+                "person.fill", size: 11.3,
+                highlight: isDark ? 0xEBC4F2 : 0xAE69BA,
+                shade: isDark ? 0xBA8DD4 : 0x805093
+            )
+            .offset(x: -3.7, y: -1.4)
+
+            coloredSymbol(
+                "person.fill", size: 12.4,
+                highlight: isDark ? 0xFFF0FA : 0x8555A2,
+                shade: isDark ? 0xD5AAE9 : 0x523168
+            )
+            .offset(x: 3.0, y: 1.1)
+        }
+    }
+
+    private var overviewFollowingArtwork: some View {
+        let isDark = colorScheme == .dark
+        return coloredSymbol(
+            "person.crop.circle.fill", size: 15.5,
+            highlight: isDark ? 0xFFE4D7 : 0xC35851,
+            shade: isDark ? 0xEFA694 : 0x87333F
+        )
+        .overlay(alignment: .bottomTrailing) {
+            Circle()
+                .fill(artworkGradient(0xFFF4DD, 0xFFCAA7))
+                .overlay {
+                    Circle().strokeBorder(Color.fromHex6(0x8E433E), lineWidth: 0.6)
+                }
+                .frame(width: 7.6, height: 7.6)
+                .overlay {
+                    coloredSymbol("checkmark", size: 4.6, highlight: 0x8F483F, shade: 0x633039)
+                }
+                .offset(x: 1.05, y: 1.05)
+        }
+    }
+
+    private var overviewBooksArtwork: some View {
+        let isDark = colorScheme == .dark
+        return HStack(alignment: .bottom, spacing: 0.9) {
+            bookSpine(
+                width: 4.1, height: 13.4,
+                highlight: isDark ? 0xDDF0AF : 0x7A9E58,
+                shade: isDark ? 0x9BC477 : 0x43673D
+            )
+            bookSpine(
+                width: 4.7, height: 15.7,
+                highlight: isDark ? 0xFFE8B4 : 0xCE9A5C,
+                shade: isDark ? 0xD29F5B : 0x87562B
+            )
+            bookSpine(
+                width: 3.9, height: 12.2,
+                highlight: isDark ? 0xFFC6AD : 0xCF856C,
+                shade: isDark ? 0xE7967A : 0x924E4D
+            )
+        }
+    }
+
+    private var overviewNoteArtwork: some View {
+        ZStack {
+            coloredSymbol("doc.fill", size: 16.8, highlight: 0x867180, shade: 0x554254)
+            coloredSymbol("doc.fill", size: 15.1, highlight: 0xFFFAEF, shade: 0xDEBC94)
+                .overlay {
+                    VStack(alignment: .leading, spacing: 1.35) {
+                        Capsule().frame(width: 6.1, height: 0.95)
+                        Capsule().frame(width: 4.2, height: 0.95)
+                    }
+                    .foregroundStyle(.primary)
+                    .environment(\.colorScheme, .light)
+                    .opacity(0.65)
+                    .offset(x: -0.25, y: 2.15)
+                }
+        }
+    }
+
+    /// 圆角吊牌的孔眼独立着色，避免小尺寸下被表面渐变吞没。
+    private var overviewTagArtwork: some View {
+        let tag = Path { outline in
+            outline.move(to: CGPoint(x: 1.95, y: 9.5))
+            outline.addQuadCurve(to: CGPoint(x: 1.95, y: 8.1), control: CGPoint(x: 1.25, y: 8.8))
+            outline.addLine(to: CGPoint(x: 8.4, y: 1.85))
+            outline.addQuadCurve(to: CGPoint(x: 9.6, y: 1.35), control: CGPoint(x: 8.9, y: 1.35))
+            outline.addLine(to: CGPoint(x: 14.45, y: 1.35))
+            outline.addQuadCurve(to: CGPoint(x: 15.7, y: 2.6), control: CGPoint(x: 15.7, y: 1.35))
+            outline.addLine(to: CGPoint(x: 15.7, y: 7.1))
+            outline.addQuadCurve(to: CGPoint(x: 15.2, y: 8.4), control: CGPoint(x: 15.7, y: 7.9))
+            outline.addLine(to: CGPoint(x: 8.55, y: 15.05))
+            outline.addQuadCurve(to: CGPoint(x: 7.15, y: 15.05), control: CGPoint(x: 7.85, y: 15.75))
+            outline.closeSubpath()
+        }
+        return ZStack {
+            tag.fill(artworkGradient(0xF9A064, 0xB4532E))
+            tag.stroke(artworkGradient(0xBF6B42, 0x843B24), lineWidth: 0.55)
+            Circle()
+                .fill(Color.fromHex6(0x713927))
+                .overlay {
+                    Circle().strokeBorder(Color.fromHex6(0xFFDAB1), lineWidth: 0.55)
+                }
+                .frame(width: 3.65, height: 3.65)
+                .position(x: 12.35, y: 4.7)
+        }
+        .frame(width: 17, height: 17)
     }
 
     /// 为每个菜单分类绘制专属图形。轮廓负责辨识，材质和高光集中在小图形内部。

@@ -82,7 +82,8 @@ final class SearchCenterWindowController: NSWindowController, NSWindowDelegate {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.isMovableByWindowBackground = false
+        // 遮罩和搜索卡片共用这个子窗口，透明标题栏也必须禁止拖动，才能贴合主窗口。
+        panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.level = parent.level
         panel.collectionBehavior = [.fullScreenAuxiliary]

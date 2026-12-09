@@ -272,7 +272,8 @@ final class RepoAIInlineWindowController: NSWindowController, NSWindowDelegate {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.isMovableByWindowBackground = false
+        // 内嵌面板由详情区锚点定位，只有通过分离按钮打开的独立 AI 窗口才允许拖动。
+        panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.level = parentWindow.level
         panel.collectionBehavior = [.fullScreenAuxiliary]

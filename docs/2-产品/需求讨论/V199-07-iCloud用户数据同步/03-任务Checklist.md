@@ -93,6 +93,8 @@ Production 仍是独立门禁：当前两套 Debug entitlement 只声明 Develop
 
 2026-12-05 首轮跨渠道业务实测 **未执行，停在首次启用前**。Studio 的 Store `4479` 与 m4 的 Direct `202612050730` 原包静态复验通过，两台的 Provisioning UDID 均获对应嵌入描述文件许可。m4 通过现有 Orca 无界面连接比对，只有匹配结果回传，未留存设备标识。尚无两台专用 macOS 会话和隔离空库、同一专用 iCloud／GitHub 组合，以及 Studio StoreKit 有效测试交易与 m4 Direct 测试许可的确认。未复制或启动 App，未读取凭据，未启用同步或访问 CloudKit，双向标签／笔记回读及清理均无执行回执。CLI 可读取已配对测试 App 的状态、重试已同意的同步并读写合成标签／笔记；首次同意与登录、权益确认由操作者在各自专用测试会话完成。所需确认按[实测指南](04-实机测试指南.md#32-开始前的最短准备)逐端记录「已核实／待核实」，无需账号或密码。
 
+2026-12-09 修正日常 Debug 显示“当前安装版本不支持”：`project.yml` 为两渠道 Debug 注入 `iCloud.com.starcat.app.debug`／`Development`，Store Debug 显式选择具备 CloudKit 权限的描述文件。`make build-appstore` 与 `make build-direct` 均通过，最终 Store `4525`、Direct `202612091316` 的业务 Info.plist 与签入的容器、环境及 CloudKit 权限一致，双渠道签名预检通过。未启动新 App 或发起 CloudKit 业务请求；当前运行的旧实例需重启后才能检查设置状态。业务双机、Production 配置和 GUI 验收仍待完成。
+
 | 待执行组合 | 两个方向都要操作 | 必留证据 |
 |---|---|---|
 | App Store ↔ App Store | A 新建自建标签并关联，B 改正文；交换发送端，执行入库／移出与取消订阅 | 两机系统与包版本、各自 StoreKit 权益、同步前后值、上次成功时间、待传归零或剩余原因。 |

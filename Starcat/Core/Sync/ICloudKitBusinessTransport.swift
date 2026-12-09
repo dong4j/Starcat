@@ -5,7 +5,7 @@ import Foundation
 import Security
 
 /// 配置必须显式来自经批准的业务构建，并与运行进程真实签入的权限一致。
-/// 已验签的探针容器不是业务 schema 已部署的证据；当前仓库不为任何渠道填入该配置。
+/// Debug 指向 Development 容器；Release 暂未配置，探针签名不代表业务 schema 已部署。
 enum ICloudBusinessConfiguration {
     @MainActor static func liveClient(bundle: Bundle = .main) -> ICloudSyncRuntime.Client? {
         guard !TestEnvironment.isRunning, let task = SecTaskCreateFromSelf(nil),

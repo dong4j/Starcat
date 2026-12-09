@@ -142,6 +142,13 @@ targets:
           # Debug 专用 iCloud 测试容器仅用于 Development 签名；Release 继续使用
           # base 中的 Starcat.entitlements，避免测试环境进入 App Store 分发包。
           CODE_SIGN_ENTITLEMENTS: Starcat/StarcatDebug.entitlements
+          # 业务客户端仅接入已签名的 Development 容器；Release 不注入测试配置。
+          STARCAT_ICLOUD_BUSINESS_CONTAINER: iCloud.com.starcat.app.debug
+          STARCAT_ICLOUD_BUSINESS_ENVIRONMENT: Development
+          # 自动签名可能选中缺少 CloudKit 权限的旧描述文件。
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Development
+          PROVISIONING_PROFILE_SPECIFIER: Starcat App Store Debug m4
           # Debug/test 必须允许多实例：xcodebuild test 会另外启动一个 test host，
           # 如果本机已有 Starcat 正在运行，固定单实例会被 LaunchServices 拒绝。
           INFOPLIST_KEY_LSMultipleInstancesProhibited: NO
@@ -151,6 +158,9 @@ targets:
     info:
       path: Starcat/Generated/Info.generated.plist
       properties:
+        # 由 Debug 配置提供值，Release 留空并由运行时拒绝未配置的同步。
+        STARCAT_ICLOUD_BUSINESS_CONTAINER: $(STARCAT_ICLOUD_BUSINESS_CONTAINER)
+        STARCAT_ICLOUD_BUSINESS_ENVIRONMENT: $(STARCAT_ICLOUD_BUSINESS_ENVIRONMENT)
         # 2026-06-29：GitHub OAuth App Client Secret（Web Flow token 交换必需）。
         # OAuth App 的 /login/oauth/access_token 要求同时带 client_secret + code_verifier
         # （PKCE 保护 code 安全但不替代 client authentication）。本字段通过 xcconfig 注入，
@@ -327,6 +337,9 @@ targets:
           # Debug 专用 iCloud 测试容器仅用于 Development 签名；Release 继续使用
           # base 中的 StarcatDirect.entitlements，避免测试环境进入 Direct 分发包。
           CODE_SIGN_ENTITLEMENTS: Starcat/StarcatDirectDebug.entitlements
+          # 业务客户端仅接入已签名的 Development 容器；Release 不注入测试配置。
+          STARCAT_ICLOUD_BUSINESS_CONTAINER: iCloud.com.starcat.app.debug
+          STARCAT_ICLOUD_BUSINESS_ENVIRONMENT: Development
           # 自动签名可能选中缺少 CloudKit 权限的旧描述文件。
           CODE_SIGN_STYLE: Manual
           CODE_SIGN_IDENTITY: Apple Development
@@ -337,6 +350,9 @@ targets:
     info:
       path: Starcat/Generated/Info.direct.generated.plist
       properties:
+        # 由 Debug 配置提供值，Release 留空并由运行时拒绝未配置的同步。
+        STARCAT_ICLOUD_BUSINESS_CONTAINER: $(STARCAT_ICLOUD_BUSINESS_CONTAINER)
+        STARCAT_ICLOUD_BUSINESS_ENVIRONMENT: $(STARCAT_ICLOUD_BUSINESS_ENVIRONMENT)
         # Direct Debug 不承载 StarcatTests test host；Debug/Release 都保持单实例，
         # 避免多个进程争用同一份 AppKit window restoration 状态。
         LSMultipleInstancesProhibited: true

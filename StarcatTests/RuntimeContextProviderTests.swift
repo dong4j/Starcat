@@ -123,58 +123,21 @@ struct RuntimeContextProviderTests {
 
     // MARK: - 时区字符串
 
-    @Test("整小时偏移：Asia/Shanghai → UTC+8")
-    func timezoneIntegerOffsetShanghai() {
+    @Test("时区行保留偏移符号、分钟和夏令时，UTC 使用 Foundation 的 GMT",
+          arguments: [
+              ("Asia/Shanghai", "Asia/Shanghai (UTC+8)"),
+              ("America/Los_Angeles", "America/Los_Angeles (UTC-7)"),
+              ("Asia/Kolkata", "Asia/Kolkata (UTC+5:30)"),
+              ("Asia/Kathmandu", "Asia/Kathmandu (UTC+5:45)"),
+              ("UTC", "GMT (UTC+0)")
+          ])
+    func timezoneOffsets(identifier: String, expected: String) throws {
         let result = RuntimeContextProvider._snapshotForTesting(
             now: Self.fixedDate,
-            timeZone: TimeZone(identifier: "Asia/Shanghai")!,
+            timeZone: try #require(TimeZone(identifier: identifier)),
             infoDictionary: Self.mockInfo
         )
-        #expect(result.contains("- User timezone: Asia/Shanghai (UTC+8)"))
-    }
-
-    @Test("负偏移：America/Los_Angeles 夏令时 → UTC-7")
-    func timezoneNegativeOffset() {
-        // 2026-06-15 在洛杉矶是 PDT 夏令时，UTC-7
-        let result = RuntimeContextProvider._snapshotForTesting(
-            now: Self.fixedDate,
-            timeZone: TimeZone(identifier: "America/Los_Angeles")!,
-            infoDictionary: Self.mockInfo
-        )
-        #expect(result.contains("- User timezone: America/Los_Angeles (UTC-7)"))
-    }
-
-    @Test("非整小时偏移：印度 +5:30")
-    func timezoneIndiaHalfHourOffset() {
-        let result = RuntimeContextProvider._snapshotForTesting(
-            now: Self.fixedDate,
-            timeZone: TimeZone(identifier: "Asia/Kolkata")!,
-            infoDictionary: Self.mockInfo
-        )
-        #expect(result.contains("- User timezone: Asia/Kolkata (UTC+5:30)"))
-    }
-
-    @Test("非整小时偏移：尼泊尔 +5:45")
-    func timezoneNepalQuarterHourOffset() {
-        let result = RuntimeContextProvider._snapshotForTesting(
-            now: Self.fixedDate,
-            timeZone: TimeZone(identifier: "Asia/Kathmandu")!,
-            infoDictionary: Self.mockInfo
-        )
-        #expect(result.contains("- User timezone: Asia/Kathmandu (UTC+5:45)"))
-    }
-
-    @Test("UTC 自身 → UTC+0")
-    func timezoneUTCSelf() {
-        let result = RuntimeContextProvider._snapshotForTesting(
-            now: Self.fixedDate,
-            timeZone: TimeZone(identifier: "UTC")!,
-            infoDictionary: Self.mockInfo
-        )
-        // ⚠️ Foundation 在 macOS 上把 `TimeZone(identifier: "UTC").identifier` 归一化成 "GMT"，
-        // 不是 "UTC"。语义上 GMT == UTC+0，AI 看到 `GMT (UTC+0)` 不会困惑，所以这里直接断言
-        // 实际输出，不再为了"好看"在 provider 里特判一次（特判会增加复杂度且没收益）。
-        #expect(result.contains("- User timezone: GMT (UTC+0)"))
+        #expect(result.contains("- User timezone: \(expected)"))
     }
 
     // MARK: - 版本号兜底

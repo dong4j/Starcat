@@ -11,18 +11,13 @@ import Testing
 
 @Suite("AnthropicEndpoint")
 struct AnthropicEndpointTests {
-    @Test("官方根路径拼 /v1/messages 与 /v1/models")
-    func officialRoot() throws {
-        let endpoint = try AnthropicEndpoint.normalize(baseURL: "https://api.anthropic.com")
-        #expect(endpoint.messagesURL.absoluteString == "https://api.anthropic.com/v1/messages")
-        #expect(endpoint.modelsURL.absoluteString == "https://api.anthropic.com/v1/models")
-    }
-
-    @Test("已以 /v1 结尾时不再重复 v1")
-    func alreadyV1() throws {
-        let endpoint = try AnthropicEndpoint.normalize(baseURL: "https://api.anthropic.com/v1")
-        #expect(endpoint.messagesURL.absoluteString == "https://api.anthropic.com/v1/messages")
-        #expect(endpoint.modelsURL.absoluteString == "https://api.anthropic.com/v1/models")
+    @Test("官方和中转端点保留路径且只包含一段 /v1",
+          arguments: ["https://api.anthropic.com", "https://api.deepseek.com/anthropic"],
+          ["", "/v1"])
+    func appendsV1Endpoints(base: String, suffix: String) throws {
+        let endpoint = try AnthropicEndpoint.normalize(baseURL: base + suffix)
+        #expect(endpoint.messagesURL.absoluteString == "\(base)/v1/messages")
+        #expect(endpoint.modelsURL.absoluteString == "\(base)/v1/models")
     }
 
     @Test("DeepSeek 根路径不会被插入 /anthropic")
@@ -53,20 +48,6 @@ struct AnthropicEndpointTests {
         let alt = try #require(try endpoint.anthropicPathCandidate())
         #expect(alt.normalizedBaseURL == "https://relay.example.com/anthropic/v1")
         #expect(alt.messagesURL.absoluteString == "https://relay.example.com/anthropic/v1/messages")
-    }
-
-    @Test("DeepSeek /anthropic 中转保留 anthropic path")
-    func deepSeekAnthropic() throws {
-        let endpoint = try AnthropicEndpoint.normalize(baseURL: "https://api.deepseek.com/anthropic")
-        #expect(endpoint.messagesURL.absoluteString == "https://api.deepseek.com/anthropic/v1/messages")
-        #expect(endpoint.modelsURL.absoluteString == "https://api.deepseek.com/anthropic/v1/models")
-    }
-
-    @Test("DeepSeek /anthropic/v1 只再拼 messages")
-    func deepSeekAnthropicV1() throws {
-        let endpoint = try AnthropicEndpoint.normalize(baseURL: "https://api.deepseek.com/anthropic/v1")
-        #expect(endpoint.messagesURL.absoluteString == "https://api.deepseek.com/anthropic/v1/messages")
-        #expect(endpoint.modelsURL.absoluteString == "https://api.deepseek.com/anthropic/v1/models")
     }
 
     @Test("末尾多个斜杠剥到稳定")

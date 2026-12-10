@@ -180,59 +180,33 @@ struct AnySearchClientTests {
         #expect(rateLimit.remaining == 3)
     }
 
-    @Test("缺少 limit header 时整体降级为 nil")
-    func missingLimitHeaderYieldsNil() async throws {
-        try await assertRateLimitNil(headers: [
-            "x-ratelimit-remaining": "18",
-            "x-ratelimit-reset": "1781365701"
-        ])
-    }
-
-    @Test("缺少 remaining header 时整体降级为 nil")
-    func missingRemainingHeaderYieldsNil() async throws {
-        try await assertRateLimitNil(headers: [
-            "x-ratelimit-limit": "20",
-            "x-ratelimit-reset": "1781365701"
-        ])
-    }
-
-    @Test("缺少 reset header 时整体降级为 nil")
-    func missingResetHeaderYieldsNil() async throws {
-        try await assertRateLimitNil(headers: [
-            "x-ratelimit-limit": "20",
-            "x-ratelimit-remaining": "18"
-        ])
-    }
-
-    @Test("limit 非数字时整体降级为 nil")
-    func nonNumericLimitYieldsNil() async throws {
-        try await assertRateLimitNil(headers: [
-            "x-ratelimit-limit": "abc",
-            "x-ratelimit-remaining": "18",
-            "x-ratelimit-reset": "1781365701"
-        ])
-    }
-
-    @Test("reset 非数字时整体降级为 nil")
-    func nonNumericResetYieldsNil() async throws {
-        try await assertRateLimitNil(headers: [
+    @Test("限流响应头缺失或不可解析时整体降级为 nil", arguments: [
+        ("x-ratelimit-limit", nil as String?),
+        ("x-ratelimit-remaining", nil),
+        ("x-ratelimit-reset", nil),
+        ("x-ratelimit-limit", "abc"),
+        ("x-ratelimit-reset", "not-a-timestamp")
+    ])
+    func incompleteRateLimitHeadersYieldNil(field: String, value: String?) throws {
+        var headers = [
             "x-ratelimit-limit": "20",
             "x-ratelimit-remaining": "18",
-            "x-ratelimit-reset": "not-a-timestamp"
-        ])
+            "x-ratelimit-reset": "1781365701"
+        ]
+        headers[field] = value
+        let response = try #require(HTTPURLResponse(
+            url: URL(string: "https://anysearch.example")!,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: headers
+        ))
+        #expect(AnySearchClient.parseRateLimit(from: response) == nil)
     }
 
     @Test("完全不返回 header 时 rateLimit 为 nil（向后兼容旧 API）")
     func noHeadersYieldsNilRateLimit() async throws {
-        try await assertRateLimitNil(headers: [:])
-    }
-
-    /// 复用断言：给定 header 集合调一次 search，验证 `response.rateLimit == nil`。
-    private func assertRateLimitNil(headers: [String: String]) async throws {
         URLProtocolStub.reset()
-        URLProtocolStub.requestHandler = { request in
-            Self.successResponse(for: request, extraHeaders: headers)
-        }
+        URLProtocolStub.requestHandler = { Self.successResponse(for: $0) }
         let client = AnySearchClient(
             apiKey: nil,
             anonymous: true,

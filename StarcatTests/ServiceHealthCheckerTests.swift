@@ -116,19 +116,9 @@ struct ServiceHealthCheckerTests {
         #expect(outcome == .unauthorized(statusCode: 401))
     }
 
-    @Test("4xx 非 401（404 / 405 / 400）→ serverError(code)")
-    func pingNon401ClientErrorReturnsServerError() async {
-        for code in [400, 403, 404, 405, 429] {
-            let checker = makeChecker()
-            stubAll(statusCode: code)
-            let outcome = await checker.check(service: .trending, baseURL: fakeBaseURL, apiKey: "sk-any")
-            #expect(outcome == .serverError(statusCode: code), "code=\(code) should map to serverError, got \(outcome)")
-        }
-    }
-
-    @Test("5xx → serverError(code)")
-    func ping5xxReturnsServerError() async {
-        for code in [500, 502, 503, 504] {
+    @Test("4xx 和 5xx（401 除外）保留原始状态码")
+    func pingNon401ReturnsServerError() async {
+        for code in [400, 403, 404, 405, 429, 500, 502, 503, 504] {
             let checker = makeChecker()
             stubAll(statusCode: code)
             let outcome = await checker.check(service: .trending, baseURL: fakeBaseURL, apiKey: "sk-any")

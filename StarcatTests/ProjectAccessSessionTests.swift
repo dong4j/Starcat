@@ -637,11 +637,18 @@ struct ProjectAccessSessionTests {
     @Test("401 撤销只清理项目凭据")
     @MainActor
     func revokedDoesNotDeleteOAuthToken() throws {
-        let keychain = InMemoryKeychain()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("credentials.json")
+        let keychain = KeychainManager(credentialsFile: file)
+        let projectCredential = credential(token: "project", accessOffset: 100)
+        let encoded = String(decoding: try JSONEncoder().encode(projectCredential), as: UTF8.self)
         try keychain.storeGithubToken("oauth-main")
-        try storedCredential(keychain, credential(token: "project", accessOffset: 100))
+        try keychain.storeProjectAccessCredential(encoded, userID: 7)
+        try #require(try keychain.loadProjectAccessCredential(userID: 7) == encoded)
         let session = ProjectAccessSession(
-            oauthService: MockOAuth(credential: credential(token: "project", accessOffset: 100)),
+            oauthService: MockOAuth(credential: projectCredential),
             keychain: keychain,
             isConfigured: true,
             initialUserID: 7,
@@ -651,8 +658,9 @@ struct ProjectAccessSessionTests {
         session.markRevoked(userID: 7, rejectedToken: "project")
 
         #expect(session.state == .revoked)
-        #expect(try keychain.loadProjectAccessCredential() == nil)
-        #expect(try keychain.loadGithubToken() == "oauth-main")
+        #expect(try keychain.loadProjectAccessCredential(userID: 7) == nil)
+        let reopened = KeychainManager(credentialsFile: file)
+        #expect(try reopened.loadGithubToken() == "oauth-main")
     }
 
     @Test("旧项目授权只在 GitHub 数值身份相符时迁移，A 的 401 不能刷新或撤销 B 的授权")

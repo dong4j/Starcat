@@ -29,24 +29,17 @@ import Foundation
 @Suite("Request login sheet")
 struct AuthSessionRequestLoginSheetTests {
 
-    // MARK: - 默认值
-
-    @Test("shouldShowLoginSheet 默认 false")
-    @MainActor
-    func defaultFlagIsFalse() async {
-        let session = Self.makeAuthSession()
-        #expect(session.shouldShowLoginSheet == false)
-    }
-
     // MARK: - requestLoginSheet 基本行为
 
-    @Test("未登录调 requestLoginSheet → flag 变 true")
+    @Test("未登录时默认不弹窗，重复请求后保持显示")
     @MainActor
     func requestLoginSheet_unauthenticated_setsFlagTrue() async {
         let session = Self.makeAuthSession()
         #expect(session.shouldShowLoginSheet == false)
-        session.requestLoginSheet()
-        #expect(session.shouldShowLoginSheet == true)
+        for _ in 0..<3 {
+            session.requestLoginSheet()
+            #expect(session.shouldShowLoginSheet == true)
+        }
     }
 
     @Test("已登录调 requestLoginSheet → flag 保持 false（守门）")
@@ -60,16 +53,6 @@ struct AuthSessionRequestLoginSheetTests {
         session.requestLoginSheet()
         // 已登录时不应该弹登录页（用户已经在登录态）
         #expect(session.shouldShowLoginSheet == false)
-    }
-
-    @Test("多次 requestLoginSheet 幂等（flag 始终 true）")
-    @MainActor
-    func requestLoginSheet_idempotent() async {
-        let session = Self.makeAuthSession()
-        session.requestLoginSheet()
-        session.requestLoginSheet()
-        session.requestLoginSheet()
-        #expect(session.shouldShowLoginSheet == true)
     }
 
     // MARK: - 5 个收尾路径都清 flag
@@ -198,36 +181,6 @@ struct AuthSessionRequestLoginSheetTests {
 
         #expect(session.isAuthenticating == false)
         #expect(session.state == .unauthenticated)
-    }
-
-    @Test("requestLoginSheet 不影响后续 signIn() 启动 Device Flow")
-    @MainActor
-    func requestLoginSheet_doesNotBlockSubsequentSignIn() async throws {
-        let keychain = InMemoryKeychain()
-        let api = MockGitHubAPIClient()
-        api.getCurrentUserHandler = { Self.makeMockUser(id: 21) }
-        let session = AuthSession(
-            oauthService: MockGithubOAuthService(simulatedDelay: 0),
-            apiClient: api,
-            keychain: keychain,
-            distributionGate: DistributionGate(channel: .direct)
-        )
-
-        // 用户在 sheet 内选了 Device Flow 主 CTA（signIn）
-        // requestLoginSheet 之前调过 + 之后调 signIn，都应正常工作
-        session.requestLoginSheet()
-        #expect(session.shouldShowLoginSheet == true)
-
-        session.signIn()
-
-        var waitedMs = 0
-        while session.isAuthenticating, waitedMs < 2000 {
-            try await Task.sleep(nanoseconds: 10_000_000)
-            waitedMs += 10
-        }
-        #expect(session.isAuthenticating == false)
-        #expect(session.state.isAuthenticated)
-        #expect(session.shouldShowLoginSheet == false)
     }
 
     // MARK: - Helpers

@@ -106,18 +106,7 @@ struct RepoTagRepositoryTests {
 
     // MARK: - batchAddTag
 
-    @Test("batchAddTag: 批量给多个 repo 加同一标签")
-    func batchAdd() async throws {
-        let (rt, tag, db) = try makeRepos()
-        try await seed(repoTag: rt, tag: tag, db: db)
-
-        try await rt.batchAddTag(repoIds: [1, 2, 3], tagId: "t-swift")
-
-        let count = try await rt.repoCount(forTag: "t-swift")
-        #expect(count == 3)
-    }
-
-    @Test("batchAddTag: 已存在关系跳过（INSERT OR IGNORE）")
+    @Test("batchAddTag: 写入多个新关系并跳过已存在关系")
     func batchAddIdempotent() async throws {
         let (rt, tag, db) = try makeRepos()
         try await seed(repoTag: rt, tag: tag, db: db)

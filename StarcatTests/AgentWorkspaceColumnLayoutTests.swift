@@ -15,20 +15,30 @@ import Testing
 @Suite("Agent 工作台分栏坐标", .serialized)
 @MainActor
 struct AgentWorkspaceColumnLayoutTests {
-    @Test("反复显隐不能扩大真实窗口，用户调整尺寸后仍保持边界",
-          arguments: [false, true], [false, true])
-    func panelTogglesPreserveWindowFrame(hasResult: Bool, initiallyCollapsed: Bool) async throws {
+    @Test("反复显隐时窗口、对侧和中栏内容保持边界",
+          arguments: [false, true], [(false, false), (true, false), (false, true)])
+    func panelTogglesPreserveWindowFrame(
+        hasResult: Bool, layout: (initiallyCollapsed: Bool, maximumWidths: Bool)
+    ) async throws {
         let suite = "AgentWindowFrame.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
+        if layout.maximumWidths {
+            defaults.set(Double(AgentWorkspaceLayoutMetrics.leftMaximumWidth),
+                         forKey: AgentWorkspaceLayoutMetrics.leftWidthDefaultsKey)
+            defaults.set(Double(AgentWorkspaceLayoutMetrics.rightMaximumWidth),
+                         forKey: AgentWorkspaceLayoutMetrics.rightWidthDefaultsKey)
+        }
         let columnWidths = WorkspaceColumnWidthPersistence(layout: AgentWorkspaceLayoutMetrics.columnLayout, defaults: defaults)
         let chromeState = WorkspaceChromeState()
-        chromeState.isLeftColumnCollapsed = initiallyCollapsed
-        chromeState.isRightColumnCollapsed = initiallyCollapsed
+        chromeState.isLeftColumnCollapsed = layout.initiallyCollapsed
+        chromeState.isRightColumnCollapsed = layout.initiallyCollapsed
         let reference = WorkspaceSceneWindowReference()
+        var animatedUpdates: [Bool] = []
         let controller = NSHostingController(rootView: AgentColumnLayoutFixture(
             viewModel: makeViewModel(hasResult: hasResult),
             chromeState: chromeState,
-            columnWidths: columnWidths
+            columnWidths: columnWidths,
+            onTransaction: { animatedUpdates.append($0.animation != nil) }
         ).modifier(WorkspaceWindowSizing(
             reference: reference, minimumContentSize: AgentWorkspaceWindowMetrics.minimumContentSize
         )))
@@ -42,6 +52,8 @@ struct AgentWorkspaceColumnLayoutTests {
             columnWidths.cancelPendingPersistence()
             defaults.removePersistentDomain(forName: suite)
         }
+        // 每个过渡从状态变化采样到淡入淡出结束后的一帧。
+        let sampleCount = Int(ceil(WorkspaceColumnVisibility.duration / 0.016)) + 2
         for width in [1440.0, 1880.0, 1440.0] {
             window.setContentSize(NSSize(width: width, height: 820))
             controller.view.layoutSubtreeIfNeeded()
@@ -54,20 +66,28 @@ struct AgentWorkspaceColumnLayoutTests {
             let initialFrame = window.frame
             #expect(abs(initialFrame.width - width) < 1)
             let states = [
-                (true, false), (false, false), (false, true), (false, false),
-                (true, true), (false, true), (false, false),
-                (false, true), (true, true), (true, false), (false, false)
+                (true, false), (true, true), (false, true), (false, false),
+                (false, true), (true, true), (true, false), (false, false),
+                (true, true), (false, false)
             ]
-            for (leftCollapsed, rightCollapsed) in states {
+            for (step, target) in states.enumerated() {
+                let (leftCollapsed, rightCollapsed) = target
                 let before = measuredFrames(in: controller.view)
                 let leftChanged = chromeState.isLeftColumnCollapsed != leftCollapsed
                 let rightChanged = chromeState.isRightColumnCollapsed != rightCollapsed
                 let otherPanel = leftChanged ? "inspector" : "rail"
                 let otherFrame = leftChanged != rightChanged ? before[otherPanel] : nil
-                WorkspaceColumnVisibility.leftBinding(for: chromeState).wrappedValue =
-                    leftCollapsed ? .detailOnly : .all
-                WorkspaceColumnVisibility.rightBinding(for: chromeState).wrappedValue = !rightCollapsed
-                for sample in 0..<26 {
+                animatedUpdates.removeAll()
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    WorkspaceColumnVisibility.leftBinding(for: chromeState).wrappedValue =
+                        leftCollapsed ? .detailOnly : .all
+                    if rightChanged && step.isMultiple(of: 2) {
+                        WorkspaceColumnVisibility.toggleRight(in: chromeState)
+                    } else {
+                        WorkspaceColumnVisibility.rightBinding(for: chromeState).wrappedValue = !rightCollapsed
+                    }
+                }
+                for sample in 0..<sampleCount {
                     if sample > 0 { try await Task.sleep(for: .milliseconds(16)) }
                     controller.view.layoutSubtreeIfNeeded()
                     #expect(window.frame == initialFrame,
@@ -75,21 +95,32 @@ struct AgentWorkspaceColumnLayoutTests {
                     let frames = measuredFrames(in: controller.view)
                     if let otherFrame {
                         let actual = try #require(frames[otherPanel])
-                        #expect(abs(actual.minX - otherFrame.minX) < 1)
-                        #expect(abs(actual.width - otherFrame.width) < 1)
+                        #expect(abs(actual.minX - otherFrame.minX) < 1,
+                                "第 \(step) 步第 \(sample) 帧，对侧 \(otherPanel) 偏移")
+                        #expect(abs(actual.width - otherFrame.width) < 1,
+                                "第 \(step) 步第 \(sample) 帧，对侧 \(otherPanel) 宽度变化")
                     }
-                    for name in ["column", "header", "timeline", "composer", "rail", "inspector"] {
+                    let column = try #require(frames["column"])
+                    for name in ["header", "timeline", "composer"] {
+                        let frame = try #require(frames[name])
+                        #expect(abs(frame.minX - column.minX) < 1)
+                        #expect(abs(frame.width - column.width) < 1)
+                        #expect(frame.minY >= column.minY - 1 && frame.maxY <= column.maxY + 1)
+                    }
+                    for name in ["column", "rail", "inspector"] {
                         if let frame = frames[name] {
                             #expect(frame.minX >= -1 && frame.maxX <= width + 1,
                                     "\(name) 越出窗口：\(frame)")
                         }
                     }
-                    if sample == 25 {
+                    if sample == sampleCount - 1 {
                         #expect((frames["rail"] == nil) == leftCollapsed)
                         #expect((frames["inspector"] == nil) == rightCollapsed)
                         #expect(window.contentMinSize == AgentWorkspaceWindowMetrics.minimumContentSize)
                     }
                 }
+                #expect(!animatedUpdates.isEmpty)
+                #expect(!animatedUpdates.contains(true), "切换第 \(step) 步不应注入布局动画")
             }
         }
     }
@@ -128,112 +159,6 @@ struct AgentWorkspaceColumnLayoutTests {
                         "\(name) 宽于分配区域：\(frame)，分配区域：\(column)")
                 #expect(frame.minY >= column.minY - 1)
                 #expect(frame.maxY <= column.maxY + 1)
-            }
-        }
-    }
-
-    @Test("同一工作台反复切换两侧面板，持续采样对侧位置与中栏边界",
-          arguments: [1440.0, 1880.0], [false, true])
-    func repeatedVisibilityChangesPreserveOtherColumn(width: Double, hasResult: Bool) async throws {
-        // 同时覆盖默认宽度和用户拖到最大宽度的恢复值，不接触用户真实的偏好设置。
-        for expandedWidths in [(312.0, 320.0), (380.0, 520.0)] {
-            let suite = "AgentColumnTransitions.\(UUID().uuidString)"
-            let defaults = try #require(UserDefaults(suiteName: suite))
-            defaults.set(expandedWidths.0, forKey: AgentWorkspaceLayoutMetrics.leftWidthDefaultsKey)
-            defaults.set(expandedWidths.1, forKey: AgentWorkspaceLayoutMetrics.rightWidthDefaultsKey)
-            let columnWidths = WorkspaceColumnWidthPersistence(layout: AgentWorkspaceLayoutMetrics.columnLayout, defaults: defaults)
-            defer {
-                columnWidths.cancelPendingPersistence()
-                defaults.removePersistentDomain(forName: suite)
-            }
-            let chromeState = WorkspaceChromeState()
-            var animatedUpdates: [Bool] = []
-            var animationDescriptions: [String] = []
-            let host = NSHostingView(rootView: AgentColumnLayoutFixture(
-                viewModel: makeViewModel(hasResult: hasResult),
-                chromeState: chromeState,
-                columnWidths: columnWidths,
-                onTransaction: {
-                    animatedUpdates.append($0.animation != nil)
-                    if $0.animation != nil {
-                        animationDescriptions.append(
-                            "left=\(chromeState.isLeftColumnCollapsed), right=\(chromeState.isRightColumnCollapsed), disabled=\($0.disablesAnimations)"
-                        )
-                    }
-                }
-            ))
-            host.sizingOptions = []
-            host.frame = CGRect(x: 0, y: 0, width: width, height: 820)
-            host.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(32))
-            host.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(32))
-
-            // 覆盖单侧往返、另一侧隐藏时展开，以及连续交错切换；始终使用同一个 host。
-            let states = [
-                (true, false), (false, false), (false, true), (false, false),
-                (true, false), (true, true), (false, true), (false, false),
-                (false, true), (true, true), (true, false), (false, false)
-            ]
-            for (step, state) in states.enumerated() {
-                let (leftCollapsed, rightCollapsed) = state
-                host.layoutSubtreeIfNeeded()
-                let before = measuredFrames(in: host)
-                let leftChanged = chromeState.isLeftColumnCollapsed != leftCollapsed
-                let otherPanel = leftChanged ? "inspector" : "rail"
-                let otherWasVisible = leftChanged
-                    ? !chromeState.isRightColumnCollapsed : !chromeState.isLeftColumnCollapsed
-                animatedUpdates.removeAll()
-                animationDescriptions.removeAll()
-                // 模拟系统按钮或调用方带入动画事务；生产外壳应只在显隐更新中屏蔽它。
-                withAnimation(.easeInOut(duration: 0.16)) {
-                    if leftChanged {
-                        WorkspaceColumnVisibility.leftBinding(for: chromeState).wrappedValue =
-                            leftCollapsed ? .detailOnly : .all
-                    } else if step.isMultiple(of: 2) {
-                        WorkspaceColumnVisibility.toggleRight(in: chromeState)
-                    } else {
-                        WorkspaceColumnVisibility.rightBinding(for: chromeState).wrappedValue = !rightCollapsed
-                    }
-                }
-                for sample in 0..<26 {
-                    if sample > 0 {
-                        try await Task.sleep(for: .milliseconds(16))
-                    }
-                    host.layoutSubtreeIfNeeded()
-                    let frames = measuredFrames(in: host)
-                    let column = try #require(frames["column"])
-                    #expect(column.minX >= -1 && column.maxX <= width + 1)
-                    for name in ["header", "timeline", "composer"] {
-                        let frame = try #require(frames[name])
-                        #expect(abs(frame.minX - column.minX) < 1,
-                                "第 \(sample) 帧 \(name) 偏离中栏")
-                        #expect(abs(frame.width - column.width) < 1,
-                                "第 \(sample) 帧 \(name) 撑宽中栏")
-                        #expect(frame.minY >= column.minY - 1 && frame.maxY <= column.maxY + 1)
-                    }
-                    for name in ["rail", "inspector"] {
-                        if let frame = frames[name] {
-                            #expect(frame.minX >= -1 && frame.maxX <= width + 1,
-                                    "第 \(sample) 帧 \(name) 越出窗口：\(frame)")
-                        }
-                    }
-                    if otherWasVisible {
-                        let expected = try #require(before[otherPanel])
-                        let actual = try #require(frames[otherPanel])
-                        #expect(abs(actual.minX - expected.minX) < 1,
-                                "第 \(sample) 帧对侧 \(otherPanel) 被带动：\(expected) → \(actual)")
-                        #expect(abs(actual.width - expected.width) < 1)
-                    }
-                    if sample == 25 {
-                        // 必须真的完成了显隐，不能让“状态变了但原生分栏没更新”假通过。
-                        #expect((frames["rail"] == nil) == leftCollapsed)
-                        #expect((frames["inspector"] == nil) == rightCollapsed)
-                    }
-                }
-                #expect(!animatedUpdates.isEmpty, "必须实际观测到显隐更新事务")
-                #expect(!animatedUpdates.contains(true),
-                        "切换 \(step) 到 \(state) 时不能注入布局动画：\(animationDescriptions)")
             }
         }
     }

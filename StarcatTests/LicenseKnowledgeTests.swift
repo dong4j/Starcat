@@ -111,27 +111,6 @@ struct LicenseKnowledgeTests {
         }
     }
 
-    @Test("本地值域普查样本全部有归类（含按设计落入待确认的值）")
-    func valueDomainCoverage() {
-        // 2026-11-01 对本地 5 张表的普查结果：每个值都必须落到三类之一，
-        // 不允许解析失败或崩溃。
-        let samples = [
-            "MIT", "Apache-2.0", "NOASSERTION", "GPL-3.0", "AGPL-3.0", "GPL-2.0",
-            "BSD-3-Clause", "CC0-1.0", "LGPL-3.0", "BSD-2-Clause", "CC-BY-SA-4.0",
-            "MPL-2.0", "WTFPL", "Unlicense", "LGPL-2.1", "CC-BY-4.0", "ISC",
-            "MulanPSL-2.0", "EPL-2.0", "EPL-1.0", "Artistic-2.0", "OFL-1.1",
-            "0BSD", "EUPL-1.2", "Zlib", "PostgreSQL", "MIT-0", "CERN-OHL-P-2.0",
-            "BlueOak-1.0.0", "BSL-1.0",
-        ]
-        for sample in samples {
-            let resolution = LicenseKnowledge.resolve(sample)
-            switch resolution {
-            case .known, .multiLicense, .unknown:
-                continue // 归到哪一类由上面的专项测试保证；这里保证"有归类"。
-            }
-        }
-    }
-
     @Test("choosealicense 参考链接：除 LGPL-2.0 外全部可用")
     func referenceURLs() {
         let knownIds = [

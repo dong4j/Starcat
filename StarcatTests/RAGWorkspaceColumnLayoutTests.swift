@@ -32,6 +32,8 @@ struct RAGWorkspaceColumnLayoutTests {
             widths.cancelPendingPersistence()
             defaults.removePersistentDomain(forName: suite)
         }
+        // 以实际过渡时长确定观察窗口，保留第零帧与过渡结束后的检查。
+        let sampleCount = Int(ceil(WorkspaceColumnVisibility.duration / 0.016)) + 2
         for initiallyCollapsed in [false, true] {
             let state = WorkspaceChromeState()
             state.isLeftColumnCollapsed = initiallyCollapsed
@@ -83,7 +85,7 @@ struct RAGWorkspaceColumnLayoutTests {
                             WorkspaceColumnVisibility.rightBinding(for: state).wrappedValue = !target.1
                         }
                     }
-                    for sample in 0..<26 {
+                    for sample in 0..<sampleCount {
                         if sample > 0 { try await Task.sleep(for: .milliseconds(16)) }
                         controller.view.layoutSubtreeIfNeeded()
                         try #require(window.frame == initialFrame,
@@ -104,7 +106,7 @@ struct RAGWorkspaceColumnLayoutTests {
                             #expect(abs(frame.minX - oppositeBefore.minX) < 1, "step=\(step), sample=\(sample), opposite=\(opposite): \(oppositeBefore) → \(frame)")
                             #expect(abs(frame.width - oppositeBefore.width) < 1)
                         }
-                        if sample == 25 {
+                        if sample == sampleCount - 1 {
                             #expect((current["rail"] == nil) == target.0)
                             #expect((current["inspector"] == nil) == target.1)
                             #expect(window.contentMinSize == KnowledgeRAGWorkspaceWindowMetrics.minimumContentSize)

@@ -46,35 +46,13 @@ struct MarkdownHeadingDemoterTests {
         #expect(MarkdownHeadingDemoter.demoteToH3(input) == input)
     }
 
-    // MARK: - H1 起步 → 整体 +2
-
-    @Test("H1 起步：H1→H3, H2→H4, H3→H5")
-    func startsAtH1() {
-        let input = "# Title\n\n## Section\n\n### Sub"
-        let expected = "### Title\n\n#### Section\n\n##### Sub"
-        #expect(MarkdownHeadingDemoter.demoteToH3(input) == expected)
-    }
-
-    @Test("H1 起步：H5/H6 平移后封顶 H6")
-    func startsAtH1ClampsToH6() {
-        let input = "# T\n##### Deep\n###### Deepest"
-        let expected = "### T\n###### Deep\n###### Deepest"
-        #expect(MarkdownHeadingDemoter.demoteToH3(input) == expected)
-    }
-
-    // MARK: - H2 起步 → 整体 +1
-
-    @Test("H2 起步：H2→H3, H3→H4, H4→H5")
-    func startsAtH2() {
-        let input = "## A\n\n### B\n\n#### C"
-        let expected = "### A\n\n#### B\n\n##### C"
-        #expect(MarkdownHeadingDemoter.demoteToH3(input) == expected)
-    }
-
-    @Test("H2 起步：H6 封顶 H6 不变")
-    func startsAtH2ClampsToH6() {
-        let input = "## A\n###### Z"
-        let expected = "### A\n###### Z"
+    @Test("H1 和 H2 起步均平移至 H3，深层标题封顶 H6", arguments: [
+        ("# Title\n\n## Section\n\n### Sub", "### Title\n\n#### Section\n\n##### Sub"),
+        ("# T\n##### Deep\n###### Deepest", "### T\n###### Deep\n###### Deepest"),
+        ("## A\n\n### B\n\n#### C", "### A\n\n#### B\n\n##### C"),
+        ("## A\n###### Z", "### A\n###### Z")
+    ])
+    func demotesHeadingsAndClampsDepth(input: String, expected: String) {
         #expect(MarkdownHeadingDemoter.demoteToH3(input) == expected)
     }
 

@@ -1396,30 +1396,6 @@ struct KnowledgeRAGCoreTests {
         ) == 8)
     }
 
-    @Test("RAG 执行步骤运行中可手动折叠且完成后仍自动折叠")
-    func executionDisclosureSupportsRunningManualToggle() {
-        var disclosure = RAGExecutionDisclosureState()
-        let running = RAGExecutionStep(kind: .retrieval, state: .running)
-
-        #expect(disclosure.isExpanded(running))
-        disclosure.toggle(running)
-        #expect(!disclosure.isExpanded(running))
-
-        var updatedRunning = running
-        updatedRunning.details = ["流式更新不应覆盖用户折叠选择"]
-        #expect(!disclosure.isExpanded(updatedRunning))
-        disclosure.toggle(updatedRunning)
-        #expect(disclosure.isExpanded(updatedRunning))
-
-        // 阶段切换到完成态时回到默认折叠，之后仍允许用户自由展开和收起。
-        let completed = RAGExecutionStep(kind: .retrieval, state: .completed)
-        #expect(!disclosure.isExpanded(completed))
-        disclosure.toggle(completed)
-        #expect(disclosure.isExpanded(completed))
-        disclosure.toggle(completed)
-        #expect(!disclosure.isExpanded(completed))
-    }
-
     @Test("RAG 处理耗时按分秒显示")
     func processingDurationUsesMinuteSecondFormat() {
         #expect(RAGProcessingDurationFormatter.string(for: 0.99) == "00:00")

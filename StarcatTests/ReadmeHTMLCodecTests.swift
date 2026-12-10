@@ -20,18 +20,11 @@ struct ReadmeHTMLCodecTests {
 
     // MARK: - 往返保真
 
-    @Test("encode / decode 往返:ASCII")
-    func roundTripAscii() {
-        let original = "<h1>Hello, README!</h1><p>Some content here.</p>"
-        let encoded = ReadmeHTMLCodec.encode(original)
-        #expect(encoded != nil)
-        let decoded = ReadmeHTMLCodec.decode(encoded)
-        #expect(decoded == original)
-    }
-
-    @Test("encode / decode 往返:中文 + Emoji")
-    func roundTripUnicode() {
-        let original = "<h1>你好 README 🚀</h1><p>测试中文 unicode 与 emoji 编解码。</p>"
+    @Test("HTML 往返保留 ASCII、中文和 Emoji", arguments: [
+        "<h1>Hello, README!</h1><p>Some content here.</p>",
+        "<h1>你好 README 🚀</h1><p>测试中文 unicode 与 emoji 编解码。</p>"
+    ])
+    func roundTripHTML(original: String) {
         let encoded = ReadmeHTMLCodec.encode(original)
         #expect(encoded != nil)
         let decoded = ReadmeHTMLCodec.decode(encoded)

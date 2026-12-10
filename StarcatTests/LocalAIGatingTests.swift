@@ -16,14 +16,16 @@ import Testing
 @Suite("LocalAIGating")
 struct LocalAIGatingTests {
 
-    /// 快照并替换 aiProviderProfiles，测试后恢复，避免污染其它测试。
+    /// 每次显式配置服务商，避免依赖宿主的默认服务商或改写共享设置。
     private func withProfiles(
-        _ profiles: [AIProviderProfile], _ body: () throws -> Void
-    ) rethrows {
-        let original = AppSettings.shared.aiProviderProfiles
-        AppSettings.shared.aiProviderProfiles = profiles
-        defer { AppSettings.shared.aiProviderProfiles = original }
-        try body()
+        _ profiles: [AIProviderProfile], _ body: (AppSettings) throws -> Void
+    ) throws {
+        let suite = "LocalAIGatingTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults, keychain: InMemoryKeychain())
+        settings.aiProviderProfiles = profiles
+        try body(settings)
     }
 
     private func localProfile(models: [AIModelDescriptor], verified: Bool) -> AIProviderProfile {
@@ -88,31 +90,24 @@ struct LocalAIGatingTests {
 
     // MARK: - isTaskResolvedToLocalAI
 
-    @Test("对话任务指向内置本地 profile 时判定为本地")
-    func chatTaskResolvedToLocal() throws {
+    @Test("对话和向量化均使用本地服务商时才放行 RAG",
+          arguments: [false, true], [false, true])
+    func resolvedLocalTasks(chatIsLocal: Bool, embeddingIsLocal: Bool) throws {
         let local = localProfile(
             models: [descriptor(name: LocalAIModelCatalog.llm.displayName, capability: .chat)],
             verified: true)
-        var settings = AppSettings.shared
-        try withProfiles([local]) {
-            var task = settings.aiChatTask
-            task.providerID = LocalAIModelCatalog.builtInProfileID
-            settings.aiChatTask = task
-            defer {
-                task.providerID = originalChatProviderID
-                settings.aiChatTask = task
-            }
-            #expect(settings.isTaskResolvedToLocalAI(settings.aiChatTask))
-            #expect(settings.isChatTaskResolvedToLocalAI)
-            #expect(!settings.isSummaryTaskResolvedToLocalAI)
-        }
-    }
+        let remote = AIProviderProfile(id: "remote", provider: .openAICompatible)
+        try withProfiles([local, remote]) { settings in
+            settings.aiChatTask.providerID = chatIsLocal ? local.id : remote.id
+            settings.aiEmbeddingTask.providerID = embeddingIsLocal ? local.id : remote.id
+            settings.aiSummaryTask.providerID = remote.id
 
-    @Test("RAG 管线免费口径要求对话与向量化都指向本地")
-    func ragPipelineRequiresBothLocal() {
-        let chat = descriptor(name: LocalAIModelCatalog.llm.displayName, capability: .chat)
-        let embedding = descriptor(name: LocalAIModelCatalog.embedding.displayName, capability: .embedding)
-        #expect(!chat.name.isEmpty && !embedding.name.isEmpty)
+            #expect(settings.isTaskResolvedToLocalAI(settings.aiChatTask) == chatIsLocal)
+            #expect(settings.isChatTaskResolvedToLocalAI == chatIsLocal)
+            #expect(settings.isEmbeddingTaskResolvedToLocalAI == embeddingIsLocal)
+            #expect(!settings.isSummaryTaskResolvedToLocalAI)
+            #expect(settings.isRAGPipelineResolvedToLocalAI == (chatIsLocal && embeddingIsLocal))
+        }
     }
 
     // MARK: - selection 与内置 profile 的兼容
@@ -123,38 +118,32 @@ struct LocalAIGatingTests {
         let local = localProfile(
             models: [descriptor(name: chatModel.displayName, capability: .chat)],
             verified: true)
-        try withProfiles([local]) {
+        try withProfiles([local]) { settings in
             #expect(local.isVerifiedConfiguration)
-            let selection = try AppSettings.shared.resolveChatSelection(
-                for: taskConfig(providerID: local.id, model: chatModel.displayName))
+            let selection = try settings.resolveChatSelection(
+                for: chatTask(settings: settings, providerID: local.id, model: chatModel.displayName))
             #expect(selection.modelName == chatModel.displayName)
             #expect(selection.profile.provider == .localAI)
         }
     }
 
     @Test("本地 profile 未验证（无模型）时 selection 拒绝")
-    func unverifiedLocalProfileRejected() {
+    func unverifiedLocalProfileRejected() throws {
         let chatModel = LocalAIModelCatalog.llm
         let local = localProfile(models: [], verified: false)
-        // 解析器读取共享设置，必须注入未验证配置，避免命中测试宿主已有的本地 profile。
-        withProfiles([local]) {
+        try withProfiles([local]) { settings in
             #expect(!local.isVerifiedConfiguration)
             #expect(throws: AIChatSelectionError.self) {
-                _ = try AppSettings.shared.resolveChatSelection(
-                    for: taskConfig(providerID: local.id, model: chatModel.displayName))
+                _ = try settings.resolveChatSelection(
+                    for: chatTask(settings: settings, providerID: local.id, model: chatModel.displayName))
             }
         }
     }
 
     // MARK: - helpers
 
-    private var originalChatProviderID: String {
-        AppSettings.shared.aiChatTask.providerID
-    }
-
-    private func taskConfig(providerID: String, model: String) -> AIModelTaskConfiguration {
-        // AIModelTaskConfiguration 没有无参 init；以当前对话任务为底版改字段。
-        var config = AppSettings.shared.aiChatTask
+    private func chatTask(settings: AppSettings, providerID: String, model: String) -> AIModelTaskConfiguration {
+        var config = settings.aiChatTask
         config.providerID = providerID
         config.modelID = model
         config.useCustomModel = false

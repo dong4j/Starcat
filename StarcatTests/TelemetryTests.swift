@@ -23,15 +23,10 @@ struct TelemetryTests {
         return AppSettings(defaults: defaults, keychain: InMemoryKeychain())
     }
 
-    @Test("默认关闭匿名遥测")
-    func telemetryDefaultsToDisabled() {
-        let settings = makeSettings()
-        #expect(settings.telemetryEnabled == false)
-    }
-
-    @Test("用户未开启时不会转发事件")
+    @Test("匿名遥测默认关闭且不会转发事件")
     func disabledTelemetryDoesNotForwardEvents() {
         let settings = makeSettings()
+        #expect(settings.telemetryEnabled == false)
         let spy = SpyTelemetryClient()
         let manager = TelemetryManager(
             settings: settings,

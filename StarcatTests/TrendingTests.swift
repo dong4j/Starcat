@@ -509,24 +509,6 @@ struct TrendingTests {
     // MARK: - R-06.1 TTL 边界单测
 
     @MainActor
-    @Test("TrendingViewModel.reload(.respectTTL): cache hit + TTL 过期 → 走网络")
-    func reloadCacheHitBeyondTTLFetchesNetwork() async throws {
-        let cachedRepos = [makeTrendingRepo(fullName: "owner/a")]
-        // daily 缓存超过 1h TTL，.respectTTL 应回退到网络
-        let stub = StubTrendingRepository(
-            repos: cachedRepos,
-            cached: cachedRepos,
-            lastRefreshedAt: Date(timeIntervalSinceNow: -(TrendingViewModel.ttl(for: .daily) + 60))
-        )
-        let vm = TrendingViewModel(repository: stub, githubAPIClient: MockGitHubAPIClient())
-
-        await vm.reload(cachePolicy: .respectTTL)
-
-        let count = await stub.fetchCallCount
-        #expect(count == 1, "TTL 过期 → .respectTTL 也要走网络（自动后台刷新）")
-    }
-
-    @MainActor
     @Test("TrendingViewModel.reload(.respectTTL): cache hit + 边界刚过 TTL → 走网络")
     func reloadCacheHitJustBeyondTTLFetches() async throws {
         let cachedRepos = [makeTrendingRepo(fullName: "owner/a")]

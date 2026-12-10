@@ -119,6 +119,7 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
     private static let selfCheckCanary = "hello-secure-store"
     private static let credentialsFileName = "credentials.json"
 
+    private let credentialsFileOverride: URL?
     private let lock = NSLock()
 
     // MARK: - GitHub token 进程内缓存（全仓性能专项 P2-3）
@@ -142,9 +143,17 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
     private(set) var debugGithubTokenFileReadCount = 0
     #endif
 
-    private init() {}
+    private init() {
+        credentialsFileOverride = nil
+    }
 
-    private static func credentialsFileURL() throws -> URL {
+    /// 让测试在独立文件上执行真实加密读写及恢复出厂，避免碰到正在使用的凭据。
+    init(credentialsFile: URL) {
+        credentialsFileOverride = credentialsFile
+    }
+
+    private func credentialsFileURL() throws -> URL {
+        if let credentialsFileOverride { return credentialsFileOverride }
         let fm = FileManager.default
         guard let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             throw KeychainError.writeFailed(underlying: CocoaError(.fileNoSuchFile))
@@ -157,7 +166,7 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
     }
 
     private func readAllLocked() throws -> [String: String] {
-        let url = try Self.credentialsFileURL()
+        let url = try credentialsFileURL()
         let data: Data
         do {
             data = try Data(contentsOf: url)
@@ -199,7 +208,7 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
 
     private func saveAllLocked(_ dict: [String: String]) throws {
         do {
-            let url = try Self.credentialsFileURL()
+            let url = try credentialsFileURL()
             let plainData = try JSONEncoder().encodeSorted(dict)
 
             // 1. 加密数据
@@ -434,7 +443,7 @@ final class KeychainManager: KeychainManaging, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         do {
-            let url = try Self.credentialsFileURL()
+            let url = try credentialsFileURL()
             if FileManager.default.fileExists(atPath: url.path) {
                 try FileManager.default.removeItem(at: url)
             }

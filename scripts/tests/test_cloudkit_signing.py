@@ -43,7 +43,11 @@ class CloudKitSigningTests(unittest.TestCase):
         app = self.root / f"{channel}.app"
         contents = app / "Contents"
         contents.mkdir(parents=True)
-        (contents / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": bundle_id}))
+        (contents / "Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleIdentifier": bundle_id,
+            signing.BUSINESS_CONTAINER: CONTAINER,
+            signing.BUSINESS_ENVIRONMENT: environment,
+        }))
         (contents / "embedded.provisionprofile").touch()
         authority = "Apple Development" if debug else {
             "store": "Apple Distribution",
@@ -64,6 +68,8 @@ class CloudKitSigningTests(unittest.TestCase):
         }
         if not debug and channel == "direct":
             profile["ProvisionsAllDevices"] = True
+            profile["TeamIdentifier"] = [team]
+            profile["DeveloperCertificates"] = [b"fixture-signing-certificate"]
         self.fixtures[channel] = {
             "team": team, "authority": authority, "entitlements": entitlements, "profile": profile,
         }
@@ -80,25 +86,29 @@ class CloudKitSigningTests(unittest.TestCase):
         if operation == "-dvv":
             details = f"Authority={fixture['authority']}: private-certificate-name\nTeamIdentifier={fixture['team']}\n"
             return subprocess.CompletedProcess(command, 0, b"", details.encode())
+        if operation == "-d" and arguments[0].startswith("--extract-certificates="):
+            prefix = arguments[0].split("=", 1)[1]
+            Path(f"{prefix}0").write_bytes(b"fixture-signing-certificate")
+            return subprocess.CompletedProcess(command, 0, b"", b"")
         if operation == "-d":
             return subprocess.CompletedProcess(command, 0, plistlib.dumps(fixture["entitlements"]), b"")
         if operation == "--verify":
             return subprocess.CompletedProcess(command, int(fixture.get("invalid_signature", False)), b"", b"")
         self.fail(f"unexpected command {command}")
 
-    def check(self, environment="Production"):
+    def invoke(self, arguments, environment="Production"):
         """走真实入口，断言报告只包含必要的检查信息。"""
         output = io.StringIO()
         with redirect_stdout(output):
-            status = signing.main([
-                "--store-app", str(self.root / "store.app"),
-                "--direct-app", str(self.root / "direct.app"),
-                "--container", CONTAINER,
-                "--environment", environment,
-            ])
+            status = signing.main([*arguments, "--container", CONTAINER, "--environment", environment])
         report = output.getvalue()
         for private in ("private-profile-name", "private-certificate-name", CONTAINER, str(self.root)):
             self.assertNotIn(private, report)
+        return status, report
+
+    def check(self, environment="Production", channels=("store", "direct")):
+        arguments = [arg for channel in channels for arg in (f"--{channel}-app", str(self.root / f"{channel}.app"))]
+        status, report = self.invoke(arguments, environment)
         self.assertIn("私有容器运行时双向读写：本工具未执行", report)
         return status, report
 
@@ -108,6 +118,57 @@ class CloudKitSigningTests(unittest.TestCase):
         status, report = self.check()
         self.assertEqual(status, 0)
         self.assertEqual(report.count("签名预检通过"), 2)
+
+    def test_direct_can_be_checked_without_store(self):
+        self.make_app("direct")
+        status, report = self.check(channels=("direct",))
+        self.assertEqual(status, 0)
+        self.assertIn("direct Production：签名预检通过", report)
+        self.assertNotIn("store Production", report)
+
+    def test_direct_production_requires_matching_info_plist(self):
+        self.make_app("direct")
+        path = self.root / "direct.app" / "Contents" / "Info.plist"
+        info = plistlib.loads(path.read_bytes())
+        del info[signing.BUSINESS_CONTAINER]
+        info[signing.BUSINESS_ENVIRONMENT] = "Development"
+        path.write_bytes(plistlib.dumps(info))
+        status, report = self.check(channels=("direct",))
+        self.assertEqual(status, 1)
+        self.assertIn("Info.plist 的业务容器缺失或不匹配", report)
+        self.assertIn("Info.plist 的业务环境缺失或不匹配", report)
+
+    def test_direct_production_rejects_profile_for_another_certificate(self):
+        direct = self.make_app("direct")
+        direct["profile"]["DeveloperCertificates"] = [b"another-fixture-certificate"]
+        status, report = self.check(channels=("direct",))
+        self.assertEqual(status, 1)
+        self.assertIn("Developer ID 签名证书与 profile 不匹配", report)
+
+    def test_prepare_direct_preserves_groups_and_uses_explicit_cloudkit_values(self):
+        direct = self.make_app("direct")
+        direct["profile"]["Entitlements"][signing.CLOUD_SERVICES] = "*"
+        profile = self.root / "direct.app" / "Contents" / "embedded.provisionprofile"
+        template = self.root / "template.plist"
+        output = self.root / "signed-entitlements.plist"
+        template_data = {"com.apple.security.application-groups": ["widget-group", "model-group"]}
+        template.write_bytes(plistlib.dumps(template_data))
+        arguments = ["--prepare-direct-entitlements", str(profile), str(template), str(output)]
+        self.assertEqual(self.invoke(arguments)[0], 0)
+        self.assertEqual(plistlib.loads(output.read_bytes()), {
+            **template_data,
+            signing.APP_IDENTIFIER: direct["entitlements"][signing.APP_IDENTIFIER],
+            signing.CLOUD_SERVICES: ["CloudKit"],
+            signing.CLOUD_ENVIRONMENT: "Production",
+            signing.PRODUCTION_CONTAINERS: [CONTAINER],
+        })
+
+        output.unlink()
+        direct["profile"]["Entitlements"][signing.APP_IDENTIFIER] += ".debug"
+        status, report = self.invoke(arguments)
+        self.assertEqual(status, 1)
+        self.assertIn("profile 的 App ID 与 Direct Release 不匹配", report)
+        self.assertFalse(output.exists())
 
     def test_development_samples_do_not_pass_as_production(self):
         self.make_app("store", "Development")

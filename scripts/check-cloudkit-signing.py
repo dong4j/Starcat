@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""只读核对两渠道主 App 的 CloudKit 签名和嵌入描述文件。
+"""核对主 App 的 CloudKit 签名，或准备 Direct Production 的签名权限。
 
-输入为待测的已签名 .app。工具只输出渠道、环境与检查结果，不输出描述文件、
-证书、设备列表或账号标识。签名检查通过后仍需以测试账号双向实测读写。
+检查模式从已签名的 .app 取证，准备模式从本机 profile 和发布模板生成 entitlement。
+报告不含描述文件内容、证书、设备列表或账号标识。
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import argparse
 import plistlib
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,6 +23,9 @@ CLOUD_SERVICES = "com.apple.developer.icloud-services"
 CLOUD_ENVIRONMENT = "com.apple.developer.icloud-container-environment"
 PRODUCTION_CONTAINERS = "com.apple.developer.icloud-container-identifiers"
 DEVELOPMENT_CONTAINERS = "com.apple.developer.icloud-container-development-container-identifiers"
+BUSINESS_CONTAINER = "STARCAT_ICLOUD_BUSINESS_CONTAINER"
+BUSINESS_ENVIRONMENT = "STARCAT_ICLOUD_BUSINESS_ENVIRONMENT"
+DIRECT_BUNDLE_ID = "com.starcat.app.direct"
 
 
 @dataclass(frozen=True)
@@ -34,6 +38,7 @@ class SignedApp:
     signature_valid: bool
     entitlements: dict
     profile: dict | None
+    signer_certificate: bytes | None = None
 
 
 def run_tool(*command: str) -> subprocess.CompletedProcess:
@@ -49,7 +54,15 @@ def read_plist(data: bytes) -> dict:
     return value
 
 
-def inspect_app(app: Path) -> SignedApp:
+def read_profile(path: Path) -> dict:
+    """通过系统 CMS 解码读取本机或 App 内嵌的描述文件。"""
+    result = run_tool("/usr/bin/security", "cms", "-D", "-i", str(path))
+    if result.returncode:
+        raise ValueError("无法解码 provisioning profile")
+    return read_plist(result.stdout)
+
+
+def inspect_app(app: Path, *, verify_profile_certificate: bool) -> SignedApp:
     """从最终 .app 的签名、封装与嵌入 profile 取证，不构建或运行样本。"""
     contents = app / "Contents"
     info = read_plist((contents / "Info.plist").read_bytes())
@@ -71,14 +84,18 @@ def inspect_app(app: Path) -> SignedApp:
     if signed_entitlements.returncode:
         raise ValueError("无法读取签入的 entitlement")
     entitlements = read_plist(signed_entitlements.stdout) if signed_entitlements.stdout else {}
-    profile = None
     profile_path = contents / "embedded.provisionprofile"
-    if profile_path.is_file():
-        signed_profile = run_tool("/usr/bin/security", "cms", "-D", "-i", str(profile_path))
-        if signed_profile.returncode:
-            raise ValueError("无法解码嵌入的 provisioning profile")
-        profile = read_plist(signed_profile.stdout)
-    return SignedApp(info, authority, team, signature.returncode == 0, entitlements, profile)
+    profile = read_profile(profile_path) if profile_path.is_file() else None
+    signer_certificate = None
+    if verify_profile_certificate and profile is not None:
+        # 同一 Team 可有多张 Developer ID 证书，签名完整性通过也不能代替 profile 授权。
+        with tempfile.TemporaryDirectory() as temp:
+            prefix = Path(temp) / "certificate"
+            result = run_tool("/usr/bin/codesign", "-d", f"--extract-certificates={prefix}", str(app))
+            leaf = Path(f"{prefix}0")
+            if not result.returncode and leaf.is_file():
+                signer_certificate = leaf.read_bytes()
+    return SignedApp(info, authority, team, signature.returncode == 0, entitlements, profile, signer_certificate)
 
 
 def strings(value: object) -> list[str]:
@@ -112,6 +129,53 @@ def cloudkit_issues(entitlements: dict, container: str, environment: str, *, pro
     return issues
 
 
+def profile_issues(profile: dict, app_identifier: str, channel: str, container: str, environment: str) -> list[str]:
+    """复用描述文件校验，分别覆盖签名前准备与最终签名检查。"""
+    entitlements = profile.get("Entitlements")
+    if not isinstance(entitlements, dict):
+        return ["profile 缺少 entitlement 字典"]
+    issues = []
+    if not app_identifier or entitlements.get(APP_IDENTIFIER) != app_identifier:
+        issues.append("profile 与签入的 App ID 不匹配")
+    expiration = profile.get("ExpirationDate")
+    if isinstance(expiration, datetime) and expiration.tzinfo is None:
+        expiration = expiration.replace(tzinfo=timezone.utc)
+    if not isinstance(expiration, datetime) or expiration <= datetime.now(timezone.utc):
+        issues.append("profile 已过期或缺少有效期限")
+    if environment == "Production":
+        if channel == "direct" and profile.get("ProvisionsAllDevices") is not True:
+            issues.append("Direct Production 需要 Developer ID provisioning profile")
+        if channel == "store" and ("ProvisionsAllDevices" in profile or "ProvisionedDevices" in profile):
+            issues.append("App Store Production 需要未绑定设备的分发 profile")
+    return issues + cloudkit_issues(entitlements, container, environment, profile=True)
+
+
+def prepare_direct_entitlements(profile_path: Path, template: Path, output: Path, container: str) -> list[str]:
+    """保留模板中的 App Groups，仅加入最终发布需要的 CloudKit 权限。"""
+    profile = read_profile(profile_path)
+    profile_entitlements = profile.get("Entitlements")
+    app_identifier = profile_entitlements.get(APP_IDENTIFIER) if isinstance(profile_entitlements, dict) else None
+    if not isinstance(app_identifier, str):
+        return ["profile 缺少 Direct App ID"]
+    team, _, bundle = app_identifier.partition(".")
+    if not team or team not in strings(profile.get("TeamIdentifier")) or bundle != DIRECT_BUNDLE_ID:
+        return ["profile 的 App ID 与 Direct Release 不匹配"]
+    issues = profile_issues(profile, app_identifier, "direct", container, "Production")
+    if issues:
+        return issues
+
+    entitlements = read_plist(template.read_bytes())
+    # profile 可使用通配服务或列举多个容器，签名只声明本次 App 使用的值。
+    entitlements.update({
+        APP_IDENTIFIER: app_identifier,
+        CLOUD_SERVICES: ["CloudKit"],
+        CLOUD_ENVIRONMENT: "Production",
+        PRODUCTION_CONTAINERS: [container],
+    })
+    output.write_bytes(plistlib.dumps(entitlements))
+    return []
+
+
 def signing_issues(app: SignedApp, channel: str, container: str, environment: str) -> list[str]:
     """Development 使用渠道 Debug 身份；Production 使用各自最终分发签名。"""
     debug = environment == "Development"
@@ -123,6 +187,12 @@ def signing_issues(app: SignedApp, channel: str, container: str, environment: st
     issues = []
     if app.info.get("CFBundleIdentifier") != expected_bundle:
         issues.append(f"需要 Bundle ID {expected_bundle}")
+    # 业务客户端从这两个键选择容器；历史 Development 探针按原有签名契约验证。
+    if channel == "direct" and not debug:
+        if app.info.get(BUSINESS_CONTAINER) != container:
+            issues.append("Info.plist 的业务容器缺失或不匹配")
+        if app.info.get(BUSINESS_ENVIRONMENT) != environment:
+            issues.append("Info.plist 的业务环境缺失或不匹配")
     if app.authority != expected_authority:
         issues.append(f"需要 {expected_authority} 签名")
     if not app.signature_valid:
@@ -135,40 +205,51 @@ def signing_issues(app: SignedApp, channel: str, container: str, environment: st
     issues.extend(cloudkit_issues(app.entitlements, container, environment, profile=False))
     if app.profile is None:
         return issues + ["缺少嵌入的 provisioning profile"]
-    entitlements = app.profile.get("Entitlements")
-    if not isinstance(entitlements, dict):
-        return issues + ["profile 缺少 entitlement 字典"]
-    if not app_identifier or entitlements.get(APP_IDENTIFIER) != app_identifier:
-        issues.append("profile 与签入的 App ID 不匹配")
-    expiration = app.profile.get("ExpirationDate")
-    if isinstance(expiration, datetime) and expiration.tzinfo is None:
-        expiration = expiration.replace(tzinfo=timezone.utc)
-    if not isinstance(expiration, datetime) or expiration <= datetime.now(timezone.utc):
-        issues.append("profile 已过期或缺少有效期限")
-    if not debug:
-        if channel == "direct" and app.profile.get("ProvisionsAllDevices") is not True:
-            issues.append("Direct Production 需要 Developer ID provisioning profile")
-        if channel == "store" and ("ProvisionsAllDevices" in app.profile or "ProvisionedDevices" in app.profile):
-            issues.append("App Store Production 需要未绑定设备的分发 profile")
-    return issues + cloudkit_issues(entitlements, container, environment, profile=True)
+    issues.extend(profile_issues(app.profile, app_identifier, channel, container, environment))
+    if channel == "direct" and not debug:
+        certificates = app.profile.get("DeveloperCertificates")
+        if not app.signer_certificate or not isinstance(certificates, list) or app.signer_certificate not in certificates:
+            issues.append("Developer ID 签名证书与 profile 不匹配")
+    return issues
 
 
 def main(argv: list[str] | None = None) -> int:
-    """输出签名预检的结果，退出 0 仅表示两份静态证据满足本关的签名前置条件。"""
+    """输出签名权限准备或最终签名静态检查的结果。"""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--store-app", type=Path, required=True, help="已签名的 Store 主 App")
-    parser.add_argument("--direct-app", type=Path, required=True, help="已签名的 Direct 主 App")
+    parser.add_argument("--store-app", type=Path, help="已签名的 Store 主 App")
+    parser.add_argument("--direct-app", type=Path, help="已签名的 Direct 主 App")
+    parser.add_argument(
+        "--prepare-direct-entitlements", type=Path, nargs=3, metavar=("PROFILE", "TEMPLATE", "OUTPUT"),
+        help="校验 Direct Production profile 并生成主 App 签名权限",
+    )
     parser.add_argument("--container", required=True, help="获准检查的完整 iCloud 容器 ID")
     parser.add_argument("--environment", choices=["Development", "Production"], required=True)
     args = parser.parse_args(argv)
     if not re.fullmatch(r"iCloud\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*", args.container):
         parser.error("--container 必须为显式 iCloud 容器 ID")
 
+    if args.prepare_direct_entitlements:
+        if args.direct_app or args.store_app or args.environment != "Production":
+            parser.error("准备签名权限只适用于 Direct Production，须独立于 App 检查执行")
+        try:
+            issues = prepare_direct_entitlements(*args.prepare_direct_entitlements, args.container)
+        except (OSError, ValueError, plistlib.InvalidFileException, subprocess.TimeoutExpired):
+            issues = ["无法读取描述文件或生成 Direct 签名权限"]
+        for issue in issues:
+            print(f"  - {issue}")
+        return int(bool(issues))
+    if not args.direct_app and not args.store_app:
+        parser.error("请至少提供 --direct-app 或 --store-app")
+
     failed = False
     teams = set()
     for channel, path in (("store", args.store_app), ("direct", args.direct_app)):
+        if path is None:
+            continue
         try:
-            app = inspect_app(path.resolve())
+            app = inspect_app(
+                path.resolve(), verify_profile_certificate=channel == "direct" and args.environment == "Production",
+            )
             issues = signing_issues(app, channel, args.container, args.environment)
             teams.add(app.team)
         except (OSError, ValueError, plistlib.InvalidFileException, subprocess.TimeoutExpired):

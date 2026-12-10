@@ -347,10 +347,13 @@ targets:
           STARCAT_LICENSE_API_ENVIRONMENT: test
         Release:
           STARCAT_LICENSE_API_ENVIRONMENT: live
+          # 业务配置须与 package-direct.sh 最终 Developer ID 签名一致。
+          STARCAT_ICLOUD_BUSINESS_CONTAINER: iCloud.com.starcat.app
+          STARCAT_ICLOUD_BUSINESS_ENVIRONMENT: Production
     info:
       path: Starcat/Generated/Info.direct.generated.plist
       properties:
-        # 由 Debug 配置提供值，Release 留空并由运行时拒绝未配置的同步。
+        # 容器和环境随配置切换，避免 Debug 访问正式数据。
         STARCAT_ICLOUD_BUSINESS_CONTAINER: $(STARCAT_ICLOUD_BUSINESS_CONTAINER)
         STARCAT_ICLOUD_BUSINESS_ENVIRONMENT: $(STARCAT_ICLOUD_BUSINESS_ENVIRONMENT)
         # Direct Debug 不承载 StarcatTests test host；Debug/Release 都保持单实例，

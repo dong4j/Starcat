@@ -6,6 +6,9 @@
 #   构建 `StarcatDirect` Release 包，生成 DMG 和 SHA256，并可选执行 notarization、
 #   staple、Sparkle appcast 生成。
 #
+# 必需环境变量：
+#   STARCAT_DIRECT_CLOUDKIT_PROFILE   本机 Direct Production 的 Developer ID provisioning profile 路径。
+#
 # 可选环境变量：
 #   STARCAT_SPARKLE_PUBLIC_ED_KEY      注入 Direct 包 Info.plist 的 Sparkle EdDSA 公钥。
 #   STARCAT_DIRECT_SIGN_IDENTITY       Direct 公开发布用签名身份，优先级高于 CODE_SIGN_IDENTITY。
@@ -63,6 +66,7 @@ PLUGINS_DIR="${APP_PATH}/Contents/PlugIns"
 # 不能 --preserve-metadata=entitlements，否则会把开发签名注入的 get-task-allow 带进公证包。
 DIRECT_WIDGET_ENTITLEMENTS="${PROJECT_ROOT}/Starcat/Resources/Widget/StarcatDirectWidgets.entitlements"
 DIRECT_DISTRIBUTION_ENTITLEMENTS="${PROJECT_ROOT}/Starcat/StarcatDirectDistribution.entitlements"
+DIRECT_CLOUDKIT_CONTAINER="iCloud.com.starcat.app"
 LOCAL_AI_APP_GROUP="8WCUMGCWMB.com.starcat.app.localai"
 # 1.8.0 起嵌入 Direct 包的系统屏保 bundle。Xcode 构建期只带 Apple Development 签名，
 # 公证要求显式换 Developer ID + 安全时间戳。注意不能传 --entitlements：macOS 27
@@ -113,6 +117,23 @@ case "$DMG_TOOL" in
     fail "STARCAT_DMG_TOOL 只能是 create-dmg 或 hdiutil，当前: $DMG_TOOL"
     ;;
 esac
+
+DIRECT_CLOUDKIT_PROFILE="${STARCAT_DIRECT_CLOUDKIT_PROFILE:-}"
+[ -n "$DIRECT_CLOUDKIT_PROFILE" ] && [ -f "$DIRECT_CLOUDKIT_PROFILE" ] && [ -r "$DIRECT_CLOUDKIT_PROFILE" ] \
+  || fail "需要通过 STARCAT_DIRECT_CLOUDKIT_PROFILE 指定可读取的 Developer ID provisioning profile"
+case "$DIRECT_CLOUDKIT_PROFILE" in
+  /*) ;;
+  *) DIRECT_CLOUDKIT_PROFILE="$PWD/$DIRECT_CLOUDKIT_PROFILE" ;;
+esac
+
+# 先校验 profile 再清理旧产物或构建。临时签名权限由发布模板和已验证的 App ID 组成。
+SIGNING_DIR="$(mktemp -d)"
+trap 'rm -rf "$SIGNING_DIR"' EXIT
+MAIN_APP_ENTITLEMENTS="$SIGNING_DIR/direct-entitlements.plist"
+python3 "$SCRIPT_DIR/check-cloudkit-signing.py" \
+  --prepare-direct-entitlements "$DIRECT_CLOUDKIT_PROFILE" "$DIRECT_DISTRIBUTION_ENTITLEMENTS" "$MAIN_APP_ENTITLEMENTS" \
+  --container "$DIRECT_CLOUDKIT_CONTAINER" --environment Production \
+  || fail "Direct CloudKit 描述文件预检失败"
 
 cd "$PROJECT_ROOT"
 verify_release_changelogs
@@ -202,10 +223,10 @@ log "重新签名 Direct app"
 # Direct 正式分发固定使用 Starcat 当前 Developer ID 证书作为默认值；
 # 仍保留环境变量覆盖，方便未来换 Apple Team 或 CI 使用不同 keychain。
 SIGN_IDENTITY="${STARCAT_DIRECT_SIGN_IDENTITY:-${CODE_SIGN_IDENTITY:-$DEFAULT_DIRECT_SIGN_IDENTITY}}"
+if [ "$SIGN_IDENTITY" = "-" ]; then
+  fail "Direct Release 的 CloudKit Production 需要 Developer ID Application 签名"
+fi
 if [ "${STARCAT_NOTARIZE:-0}" = "1" ]; then
-  if [ "$SIGN_IDENTITY" = "-" ]; then
-    fail "STARCAT_NOTARIZE=1 时 CODE_SIGN_IDENTITY 不能是 ad-hoc，请使用 Developer ID Application"
-  fi
   if [[ "$SIGN_IDENTITY" != Developer\ ID\ Application:* ]]; then
     fail "STARCAT_NOTARIZE=1 需要 Developer ID Application 签名，当前: $SIGN_IDENTITY"
   fi
@@ -239,18 +260,11 @@ sign_distribution_code() {
 }
 
 sign_main_app() {
-  [ -f "$DIRECT_DISTRIBUTION_ENTITLEMENTS" ] \
-    || fail "缺少 Direct distribution entitlements: $DIRECT_DISTRIBUTION_ENTITLEMENTS"
-
-  # 主 App 需要 Widget 与共享模型 App Group；仍使用发布专用最小 entitlement，不能从
-  # Apple Development 签名继承 get-task-allow 或其它开发期能力。
-  if [ "$SIGN_IDENTITY" = "-" ]; then
-    codesign --force --sign "$SIGN_IDENTITY" --timestamp=none \
-      --entitlements "$DIRECT_DISTRIBUTION_ENTITLEMENTS" "$APP_PATH" >/dev/null
-  else
-    codesign --force --options runtime --sign "$SIGN_IDENTITY" --timestamp \
-      --entitlements "$DIRECT_DISTRIBUTION_ENTITLEMENTS" "$APP_PATH" >/dev/null
-  fi
+  # 描述文件必须先嵌入，才能由主 App 的最终资源封条覆盖。签名权限从发布模板
+  # 生成，保留两个 App Groups，避免继承构建期 get-task-allow 或 App Sandbox。
+  cp "$DIRECT_CLOUDKIT_PROFILE" "$APP_PATH/Contents/embedded.provisionprofile"
+  codesign --force --options runtime --sign "$SIGN_IDENTITY" --timestamp \
+    --entitlements "$MAIN_APP_ENTITLEMENTS" "$APP_PATH" >/dev/null
 }
 
 sign_appex_code() {
@@ -337,8 +351,6 @@ sign_distribution_code "$SAVER_PATH"
 
 sign_main_app
 
-codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-
 if [ "$SIGN_IDENTITY" != "-" ]; then
   verify_developer_id_code "Starcat.app" "$APP_PATH"
   verify_developer_id_code "Sparkle.framework" "$SPARKLE_FRAMEWORK_PATH"
@@ -371,6 +383,11 @@ fi
 if ! grep -Fq "$LOCAL_AI_APP_GROUP" <<<"$FINAL_ENTITLEMENTS"; then
   fail "Direct 包最终签名缺少本地 AI 共享 App Group"
 fi
+
+# 按最终 App 的三份证据验收，避免把虽已签名但无法开启同步的包写成 DMG。
+python3 "$SCRIPT_DIR/check-cloudkit-signing.py" --direct-app "$APP_PATH" \
+  --container "$DIRECT_CLOUDKIT_CONTAINER" --environment Production \
+  || fail "Direct CloudKit 最终签名预检失败"
 
 log "生成 DMG"
 mkdir -p "$STAGING_DIR"

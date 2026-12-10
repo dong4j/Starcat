@@ -23,9 +23,7 @@ enum ICloudLocalBusinessScope {
     static func activateAndEnable(_ scope: ICloudSyncScope, startingData: StartingData,
                                   currentGitHubID: Int64?, in db: Database) throws {
         try activate(scope, startingData: startingData, currentGitHubID: currentGitHubID, in: db)
-        var consent = try ICloudSyncLocalLedger.consent(for: scope, in: db)
-        consent.isEnabled = true
-        try ICloudSyncLocalLedger.saveConsent(consent, for: scope, in: db)
+        try ICloudSyncLocalLedger.setEnabled(true, for: scope, in: db)
     }
 
     static func activate(_ scope: ICloudSyncScope, startingData: StartingData,

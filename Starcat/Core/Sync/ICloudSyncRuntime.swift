@@ -7,7 +7,7 @@ import Network
 import Observation
 
 /// 可向 CLI/MCP 公开的本机状态：没有账号标识、记录键、关键词、笔记正文或原始错误。
-struct ICloudSyncStatus: Codable, Equatable, Sendable {
+struct ICloudSyncStatus: Encodable, Equatable, Sendable {
     enum Phase: String, Codable, CaseIterable, Sendable {
         case unavailable, signedOut, disabled, requiresPro, checking, accountUnavailable, accountChanged
         case idle, syncing, offline, quota, failed
@@ -22,10 +22,20 @@ struct ICloudSyncStatus: Codable, Equatable, Sendable {
     }
     var phase: Phase
     var enabled = false
-    var historyEnabled = false
     var pendingCount = 0
     var conflictCount = 0
     var lastSuccess: String?
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(phase, forKey: .phase)
+        try container.encode(enabled, forKey: .enabled)
+        // 保留公共状态字段，旧客户端读取到的历史状态跟随同一个开关。
+        try container.encode(enabled, forKey: .historyEnabled)
+        try container.encode(pendingCount, forKey: .pendingCount)
+        try container.encode(conflictCount, forKey: .conflictCount)
+        try container.encodeIfPresent(lastSuccess, forKey: .lastSuccess)
+    }
 }
 
 /// 只在已同意、双身份匹配且权益有效时创建业务任务。网络回调冻结实际 writer；取消先失效再等退出。
@@ -36,10 +46,6 @@ final class ICloudSyncRuntime {
         let identity: @MainActor (Int64) async throws -> ICloudSyncScope
         let transport: any ICloudSyncTransport
         let isDevelopment: Bool
-    }
-    enum EnableAction {
-        case sync(ICloudLocalBusinessScope.StartingData)
-        case searchHistory
     }
     enum Failure: Error, Equatable { case setupUnavailable, signedOut, requiresPro, disabled, accountChanged, deferred }
 
@@ -216,7 +222,7 @@ final class ICloudSyncRuntime {
                 SELECT d.change_id FROM icloud_sync_dirty d
                 JOIN icloud_local_business_scope a USING (github_user_id, icloud_user_key)
                 JOIN icloud_sync_scopes s USING (github_user_id, icloud_user_key)
-                WHERE d.github_user_id = ? AND s.is_enabled = 1 AND (d.kind != 'search-history' OR s.sync_search_history = 1)
+                WHERE d.github_user_id = ? AND s.is_enabled = 1
                 """, arguments: [id]))
         }.removeDuplicates().start(in: database.writer, scheduling: .async(onQueue: .main), onError: { _ in }, onChange: { [weak self] now in
             MainActor.assumeIsolated {
@@ -291,25 +297,15 @@ final class ICloudSyncRuntime {
     func disable() async throws { try await changeConsent { try await self.performDisable() } }
 
     /// 商店权益读取不持有切库屏障。实际写入前再核对原确认所属账号。
-    func enable(_ action: EnableAction, confirmedAt revision: Int) async throws {
+    func enable(startingData: ICloudLocalBusinessScope.StartingData, confirmedAt revision: Int) async throws {
         try Task.checkCancellation()
         guard revision == accountRevision, !accountBarrier else { throw CancellationError() }
         if canConfigure { await refreshCloudProBeforeEnable() }
         try Task.checkCancellation()
         try await changeConsent {
             guard self.accountRevision == revision else { throw CancellationError() }
-            switch action {
-            case .sync(let startingData):
-                try await self.performEnable(startingData: startingData)
-            case .searchHistory:
-                try await self.performSetHistoryEnabled(true)
-            }
+            try await self.performEnable(startingData: startingData)
         }
-        wake()
-    }
-
-    func disableHistory() async throws {
-        try await changeConsent { try await self.performSetHistoryEnabled(false) }
         wake()
     }
 
@@ -321,9 +317,7 @@ final class ICloudSyncRuntime {
         try requireCurrent(id, request)
         try await writer.write { db in
             guard let scope = try ICloudSyncLocalLedger.activeScope(githubUserID: id, in: db) else { return }
-            var consent = try ICloudSyncLocalLedger.consent(for: scope, in: db)
-            consent.isEnabled = false
-            try ICloudSyncLocalLedger.saveConsent(consent, for: scope, in: db)
+            try ICloudSyncLocalLedger.setEnabled(false, for: scope, in: db)
         }
         try requireCurrent(id, request)
         status = try await readStatus(phase: .disabled)
@@ -337,7 +331,7 @@ final class ICloudSyncRuntime {
         do {
             try requireCurrent(id, request)
             let scope = try await requireIdentity(id: id, request: request)
-            // 装配方在同一个写事务内调整本机作用域和主开关。
+            // 装配方在同一个写事务内调整本机作用域和同步开关。
             try await activate(scope, startingData)
             try requireCurrent(id, request)
             status = try await readStatus(phase: .idle)
@@ -345,36 +339,6 @@ final class ICloudSyncRuntime {
             if request == generation { try? await publish(error) }
             throw error
         }
-    }
-
-    /// 主开关不含关键词同意。切历史开关不清理云数据；重新开启重新拾取本机现有历史。
-    private func performSetHistoryEnabled(_ enabled: Bool) async throws {
-        let (id, writer) = try captureDatabase()
-        await cancelAndWait()
-        let request = generation
-        try requireCurrent(id, request)
-        let scope: ICloudSyncScope?
-        if enabled { scope = try await requireIdentity(id: id, request: request) }
-        else { scope = try await writer.read { db in try ICloudSyncLocalLedger.activeScope(githubUserID: id, in: db) } }
-        guard let scope else { throw Failure.disabled }
-        try requireCurrent(id, request)
-        try await writer.write { db in
-            guard try ICloudSyncLocalLedger.activeScope(githubUserID: id, in: db) == scope else { throw Failure.accountChanged }
-            var consent = try ICloudSyncLocalLedger.consent(for: scope, in: db)
-            guard consent.isEnabled || !enabled else { throw Failure.disabled }
-            if consent.syncSearchHistory != enabled {
-                consent.syncSearchHistory = enabled
-                try ICloudSyncLocalLedger.saveConsent(consent, for: scope, in: db)
-                if enabled {
-                    try db.execute(sql: """
-                        UPDATE icloud_sync_zones SET first_merge_completed = 0
-                        WHERE github_user_id = ? AND icloud_user_key = ? AND zone = 'search-history'
-                        """, arguments: [id, scope.iCloudUserKey])
-                }
-            }
-        }
-        try requireCurrent(id, request)
-        status = try await readStatus(phase: .idle)
     }
 
     /// 设置初次使用只提供保留现有资料，其后才允许恢复旧组合或以空白开始。
@@ -459,12 +423,13 @@ final class ICloudSyncRuntime {
         do {
             guard client != nil else { throw Failure.setupUnavailable }
             let (id, writer) = try captureDatabase()
-            let local = try await writer.read { db -> (ICloudSyncScope, ICloudSyncConsent)? in
-                guard let scope = try ICloudSyncLocalLedger.activeScope(githubUserID: id, in: db) else { return nil }
-                return (scope, try ICloudSyncLocalLedger.consent(for: scope, in: db))
+            let activeScope = try await writer.read { db -> ICloudSyncScope? in
+                guard let scope = try ICloudSyncLocalLedger.activeScope(githubUserID: id, in: db),
+                      try ICloudSyncLocalLedger.isEnabled(for: scope, in: db) else { return nil }
+                return scope
             }
             try requireCurrent(id, request)
-            guard let (scope, consent) = local, consent.isEnabled else { throw Failure.disabled }
+            guard let scope = activeScope else { throw Failure.disabled }
             status = try await readStatus(phase: .checking)
             let verified = try await requireIdentity(id: id, request: request)
             guard scope == verified else { throw Failure.accountChanged }
@@ -475,7 +440,7 @@ final class ICloudSyncRuntime {
                 async let _: Void = refreshPendingCount(id: id, request: request)
                 try await engine.run(scope: scope, zone: .userData, writer: writer)
                 try requireCurrent(id, request)
-                if consent.syncSearchHistory { try await engine.run(scope: scope, zone: .searchHistory, writer: writer) }
+                try await engine.run(scope: scope, zone: .searchHistory, writer: writer)
             }
             try requireCurrent(id, request)
             status = try await readStatus(phase: .idle)

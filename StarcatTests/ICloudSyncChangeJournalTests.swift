@@ -54,12 +54,12 @@ struct ICloudSyncChangeJournalTests {
         #expect(try await rows(db) == subscribed)
     }
 
-    @Test("独立同意后历史关键词入队，容量淘汰不产生墓碑；主动单删创建脱敏墓碑")
+    @Test("开启同步后历史关键词入队，容量淘汰不产生墓碑；主动单删创建脱敏墓碑")
     func searchDeletionOnlyWhenExplicit() async throws {
         let (db, scope) = try makeStore()
         let history = GRDBSearchHistoryRepository(database: db)
         try await db.writer.write { connection in
-            try ICloudSyncLocalLedger.saveConsent(.init(isEnabled: true, syncSearchHistory: true), for: scope, in: connection)
+            try ICloudSyncLocalLedger.setEnabled(true, for: scope, in: connection)
         }
         for index in 0..<51 { try await history.record("Synthetic Search \(index)") }
         let visible = try await history.fetchAll()

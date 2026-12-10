@@ -620041,6 +620041,862 @@
         }
       }
     },
+    "settings.icloud.scope.accountChange" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beim Wechsel des iCloud-Accounts stellt Starcat die auf diesem Mac gespeicherten Daten der Account-Kombination wieder her. Für eine neue Kombination kannst du die Ausgangsdaten wählen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you switch iCloud accounts, Starcat restores any data saved on this Mac for that account combination. If it’s a new combination, choose which data to start with."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Al cambiar de cuenta de iCloud, Starcat restaura los datos guardados en este Mac para esa combinación de cuentas. Si la combinación es nueva, elige con qué datos empezar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Si vous changez de compte iCloud, Starcat restaure les données enregistrées sur ce Mac pour cette combinaison de comptes. Pour une nouvelle combinaison, choisissez les données de départ."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Saat Anda mengganti akun iCloud, Starcat memulihkan data yang tersimpan di Mac ini untuk kombinasi akun tersebut. Jika kombinasinya baru, pilih data awal yang ingin digunakan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Quando cambi account iCloud, Starcat ripristina i dati salvati su questo Mac per quella combinazione di account. Per una combinazione nuova, scegli i dati di partenza."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iCloud アカウントを切り替えると、そのアカウントの組み合わせでこの Mac に保存したデータが復元されます。新しい組み合わせで使い始める場合は、開始時のデータを選択してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iCloud 계정을 바꾸면 Starcat이 해당 계정 조합으로 이 Mac에 저장한 데이터를 복원합니다. 새 조합이라면 시작할 데이터를 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Als je van iCloud-account wisselt, herstelt Starcat de gegevens die voor die accountcombinatie op deze Mac zijn bewaard. Kies bij een nieuwe combinatie met welke gegevens je begint."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Po zmianie konta iCloud Starcat przywraca dane zapisane na tym Macu dla danej pary kont. Dla nowej pary wybierz dane początkowe."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ao trocar de conta do iCloud, o Starcat restaura os dados salvos neste Mac para essa combinação de contas. Se a combinação for nova, escolha os dados iniciais."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "При смене учётной записи iCloud Starcat восстановит данные, сохранённые на этом Mac для этой пары учётных записей. Для новой пары выберите исходные данные."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iCloud hesabını değiştirdiğinizde Starcat, bu hesap birleşimi için bu Mac’te kaydedilen verileri geri yükler. Yeni bir birleşimse hangi verilerle başlayacağınızı seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Після зміни облікового запису iCloud Starcat відновить дані, збережені на цьому Mac для цієї пари облікових записів. Для нової пари виберіть початкові дані."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Khi bạn đổi tài khoản iCloud, Starcat khôi phục dữ liệu đã lưu trên máy Mac này cho cặp tài khoản tương ứng. Nếu đây là cặp tài khoản mới, hãy chọn dữ liệu ban đầu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "切换 iCloud 账号时，Starcat 会恢复这台 Mac 上为该账号组合保存的资料。如果是新组合，可选择起始资料。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "切換 iCloud 帳號時，Starcat 會還原這台 Mac 上為該帳號組合儲存的資料。如果是新的組合，可選擇起始資料。"
+          }
+        }
+      }
+    },
+    "settings.icloud.scope.accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Daten werden zwischen Macs synchronisiert, die dieselben iCloud- und GitHub-Accounts verwenden. Repository-Daten sind auf öffentliche Repositories beschränkt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This data syncs across Macs using the same iCloud and GitHub accounts. Repository data is limited to public repositories."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Estos datos se sincronizan entre los Mac que usan las mismas cuentas de iCloud y GitHub. Los datos de los repositorios se limitan a los repositorios públicos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ces données se synchronisent entre les Mac qui utilisent les mêmes comptes iCloud et GitHub. Seuls les dépôts publics sont concernés par la synchronisation des données de dépôt."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Data ini diselaraskan antar-Mac yang menggunakan akun iCloud dan GitHub yang sama. Data repositori terbatas pada repositori publik."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Questi dati si sincronizzano tra i Mac che usano gli stessi account iCloud e GitHub. I dati dei repository sono limitati ai repository pubblici."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "同じ iCloud アカウントと GitHub アカウントを使う Mac 間で、以下のデータを同期します。リポジトリに関するデータは公開リポジトリのみが対象です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "같은 iCloud 및 GitHub 계정을 사용하는 Mac 사이에서 다음 데이터를 동기화합니다. 저장소 데이터는 공개 저장소만 동기화합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deze gegevens worden gesynchroniseerd tussen Macs die dezelfde iCloud- en GitHub-accounts gebruiken. Repositorygegevens worden alleen voor openbare repository’s gesynchroniseerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Te dane są synchronizowane między Macami, które korzystają z tych samych kont iCloud i GitHub. Dane repozytoriów są synchronizowane tylko dla repozytoriów publicznych."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esses dados são sincronizados entre Macs que usam as mesmas contas do iCloud e do GitHub. Os dados de repositórios se limitam aos repositórios públicos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Эти данные синхронизируются между компьютерами Mac с одними и теми же учётными записями iCloud и GitHub. Данные репозиториев синхронизируются только для публичных репозиториев."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bu veriler, aynı iCloud ve GitHub hesaplarını kullanan Mac’ler arasında eşzamanlanır. Depo verileri yalnızca herkese açık depolar için eşzamanlanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ці дані синхронізуються між комп’ютерами Mac, які використовують однакові облікові записи iCloud і GitHub. Дані репозиторіїв синхронізуються лише для публічних репозиторіїв."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dữ liệu này được đồng bộ giữa các máy Mac dùng cùng tài khoản iCloud và GitHub. Chỉ đồng bộ dữ liệu kho mã của các kho mã công khai."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "以下数据会在使用同一 iCloud 和 GitHub 账号的 Mac 之间同步。仓库资料仅限公开仓库。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "以下資料會在使用相同 iCloud 和 GitHub 帳號的 Mac 之間同步。儲存庫資料僅限公開儲存庫。"
+          }
+        }
+      }
+    },
+    "settings.icloud.scope.knowledge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wissensdatenbank und Abonnements"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Knowledge Base and Subscriptions"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Base de conocimiento y suscripciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Base de connaissances et abonnements"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Basis Pengetahuan dan Langganan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Base di conoscenza e abbonamenti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ナレッジベースと購読"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "지식 베이스 및 구독"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kennisbank en abonnementen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Baza wiedzy i subskrypcje"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Base de conhecimento e assinaturas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "База знаний и подписки"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bilgi Bankası ve Abonelikler"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "База знань і підписки"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cơ sở tri thức và đăng ký theo dõi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "知识库与订阅"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "知識庫與訂閱"
+          }
+        }
+      }
+    },
+    "settings.icloud.scope.knowledgeDetail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Repos in der Wissensdatenbank, Release-Abonnements und deren Benachrichtigungseinstellungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repositories in the knowledge base, release subscriptions, and their notification settings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Repositorios de la base de conocimiento, suscripciones a versiones y sus ajustes de notificación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dépôts de la base de connaissances, abonnements aux versions et leurs réglages de notification"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Repositori dalam basis pengetahuan, langganan rilis, dan pengaturan pemberitahuannya"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Repository nella base di conoscenza, abbonamenti alle release e relative impostazioni di notifica"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ナレッジベースに登録したリポジトリ、リリースの購読と通知設定"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "지식 베이스에 포함된 저장소, 릴리스 구독 및 알림 설정"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Repository’s in de kennisbank, release-abonnementen en de bijbehorende meldingsinstellingen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Repozytoria w bazie wiedzy, subskrypcje wydań i ich ustawienia powiadomień"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Repositórios na base de conhecimento, assinaturas de lançamentos e suas configurações de notificação"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Репозитории в базе знаний, подписки на выпуски и настройки уведомлений о них"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bilgi bankasındaki depolar, sürüm abonelikleri ve bunların bildirim ayarları"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Репозиторії в базі знань, підписки на випуски та їхні налаштування сповіщень"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kho mã trong cơ sở tri thức, đăng ký theo dõi bản phát hành và cài đặt thông báo tương ứng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仓库入库状态、Release 订阅及通知设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "儲存庫的入庫狀態、Release 訂閱及通知設定"
+          }
+        }
+      }
+    },
+    "settings.icloud.scope.repositories" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Repository-Organisation"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repository Organization"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Organización de repositorios"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Organisation des dépôts"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pengelolaan Repositori"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Organizzazione dei repository"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リポジトリの整理"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "저장소 정리"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Repository’s ordenen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Organizacja repozytoriów"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Organização de repositórios"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Организация репозиториев"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Depoları Düzenleme"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Упорядкування репозиторіїв"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sắp xếp kho mã"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仓库整理"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "儲存庫整理"
+          }
+        }
+      }
+    },
+    "settings.icloud.scope.repositoriesDetail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eigene Tags und ihre Repository-Zuordnungen, Notizen und Lesestatus"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom tags and their repository assignments, notes, and reading status"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Etiquetas personalizadas y su asignación a repositorios, notas y estado de lectura"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Étiquettes personnalisées et leurs liens avec les dépôts, notes et état de lecture"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tag khusus dan kaitannya dengan repositori, catatan, serta status baca"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tag personalizzati e relative assegnazioni ai repository, note e stato di lettura"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "カスタムタグとリポジトリの関連付け、メモ、既読状態"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "사용자 지정 태그와 저장소 연결, 메모, 읽기 상태"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eigen tags en hun koppelingen met repository’s, notities en leesstatus"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Własne tagi i ich przypisania do repozytoriów, notatki i stan przeczytania"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Etiquetas personalizadas e seus vínculos com repositórios, notas e status de leitura"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Пользовательские метки и их привязки к репозиториям, заметки и статус прочтения"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Özel etiketler ve bunların depo bağlantıları, notlar ve okuma durumu"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Власні мітки та їхні прив’язки до репозиторіїв, нотатки й стан прочитання"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Thẻ tùy chỉnh và liên kết với kho mã, ghi chú và trạng thái đọc"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自建标签及仓库关联、仓库笔记、阅读状态"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自訂標籤及儲存庫關聯、儲存庫筆記、閱讀狀態"
+          }
+        }
+      }
+    },
+    "settings.icloud.scope.search" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Suche"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Búsqueda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recherche"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pencarian"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ricerca"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検索"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "검색"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zoeken"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wyszukiwanie"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Busca"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Поиск"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arama"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Пошук"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tìm kiếm"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜索"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜尋"
+          }
+        }
+      }
+    },
+    "settings.icloud.scope.searchDetail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Suchverlauf einschließlich vorhandener Einträge"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search history, including existing entries"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Historial de búsqueda, incluidas las entradas existentes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Historique des recherches, y compris les entrées existantes"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Riwayat pencarian, termasuk entri yang sudah ada"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cronologia delle ricerche, comprese le voci esistenti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検索履歴（既存の履歴を含む）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기존 항목을 포함한 검색 기록"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zoekgeschiedenis, inclusief bestaande vermeldingen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Historia wyszukiwania, w tym istniejące wpisy"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Histórico de busca, incluindo registros existentes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "История поиска, включая существующие записи"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mevcut kayıtlar dâhil arama geçmişi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Історія пошуку, включно з наявними записами"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lịch sử tìm kiếm, bao gồm các mục hiện có"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜索历史，包括已有记录"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜尋記錄，包含現有記錄"
+          }
+        }
+      }
+    },
     "settings.icloud.section.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -621749,6 +622605,113 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "開啟 iCloud 同步？"
+          }
+        }
+      }
+    },
+    "settings.icloud.sync.enable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Synchronisierung aktivieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable Sync"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Activar sincronización"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Activer la synchronisation"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aktifkan Sinkronisasi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Attiva sincronizzazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "同期を有効にする"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "동기화 켜기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Synchronisatie inschakelen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Włącz synchronizację"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ativar sincronização"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Включить синхронизацию"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eşzamanlamayı Aç"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Увімкнути синхронізацію"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bật đồng bộ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "开启同步"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "啟用同步"
           }
         }
       }

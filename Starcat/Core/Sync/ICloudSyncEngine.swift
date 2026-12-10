@@ -46,7 +46,7 @@ final class ICloudSyncEngine {
         defer { running = false }
         try await authorize(scope, zone)
         var cursor = try await writer.write { db -> Data? in
-            try SyncRun.requireActive(scope, zone, db)
+            try SyncRun.requireActive(scope, db)
             try SyncRun.prepare(scope, zone, db)
             return try SyncRun.cursor(scope, zone, db)
         }
@@ -90,7 +90,7 @@ final class ICloudSyncEngine {
             try await authorize(scope, zone)
             if let repoID = try SyncRun.repositoryID(item.mutation), try await repository(repoID)?.repoID != repoID { continue }
             try await authorize(scope, zone)
-            try await writer.read { db in try SyncRun.requireActive(scope, zone, db) }
+            try await writer.read { db in try SyncRun.requireActive(scope, db) }
             do { try await transport.save(item.mutation, expected: item.mutation.base, scope: scope, zone: zone) }
             catch SyncError.recordChanged { needsRefresh = true; continue }
             try await authorize(scope, zone)
@@ -157,9 +157,9 @@ private enum SyncRun {
         let key: String
     }
 
-    static func requireActive(_ scope: ICloudSyncScope, _ zone: ICloudSyncZone, _ db: Database) throws {
+    static func requireActive(_ scope: ICloudSyncScope, _ db: Database) throws {
         try requireActiveScope(scope, db)
-        guard try ICloudSyncLocalLedger.consent(for: scope, in: db).allows(zone) else { throw ICloudSyncEngine.SyncError.paused }
+        guard try ICloudSyncLocalLedger.isEnabled(for: scope, in: db) else { throw ICloudSyncEngine.SyncError.paused }
     }
 
     private static func requireActiveScope(_ scope: ICloudSyncScope, _ db: Database) throws {
@@ -196,7 +196,7 @@ private enum SyncRun {
 
     static func retryDeferred(_ records: [ICloudSyncMutation], scope: ICloudSyncScope, zone: ICloudSyncZone, deviceID: String,
                               verified: [Int64: ICloudSyncProjection.PublicRepository], db: Database) throws -> [ICloudSyncLocalChange] {
-        try requireActive(scope, zone, db)
+        try requireActive(scope, db)
         var changes: [ICloudSyncLocalChange] = []
         try db.execute(sql: "UPDATE icloud_local_business_scope SET capture_changes = 0 WHERE github_user_id = ?", arguments: [scope.githubUserID])
         for remote in records {
@@ -251,7 +251,7 @@ private enum SyncRun {
     }
 
     static func outgoing(_ scope: ICloudSyncScope, _ zone: ICloudSyncZone, deviceID: String, _ db: Database) throws -> [Outgoing] {
-        try requireActive(scope, zone, db)
+        try requireActive(scope, db)
         return try Row.fetchAll(db, sql: """
             SELECT kind, business_key FROM icloud_sync_dirty WHERE github_user_id = ? AND icloud_user_key = ?
             AND (kind = 'search-history') = ? ORDER BY kind, business_key
@@ -266,13 +266,13 @@ private enum SyncRun {
     }
 
     static func confirm(_ item: Outgoing, scope: ICloudSyncScope, zone: ICloudSyncZone, db: Database) throws {
-        try requireActive(scope, zone, db)
+        try requireActive(scope, db)
         try store(item.mutation, pending: false, conflict: nil, scope: scope, zone: zone, db: db)
         try ICloudSyncChangeJournal.acknowledge(scope: scope, kind: item.kind, key: item.key, changeID: item.mutation.revision.mutationID, in: db)
     }
 
     static func finish(_ scope: ICloudSyncScope, _ zone: ICloudSyncZone, _ db: Database) throws {
-        try requireActive(scope, zone, db)
+        try requireActive(scope, db)
         try db.execute(sql: """
             UPDATE icloud_sync_zones SET last_success_at = ? WHERE github_user_id = ? AND icloud_user_key = ? AND zone = ?
             AND NOT EXISTS (

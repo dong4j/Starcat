@@ -56,6 +56,7 @@ struct ICloudSyncLocalTests {
         try migrator.migrate(dbQueue)
         try dbQueue.read { db in
             #expect(try migrator.appliedIdentifiers(db).contains("v30-icloud-user-data"))
+            #expect(try migrator.appliedIdentifiers(db).contains("v31-icloud-unified-consent"))
             #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM icloud_sync_scopes") == 0)
             #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM icloud_sync_zones") == 0)
             try db.checkForeignKeys()
@@ -80,6 +81,47 @@ struct ICloudSyncLocalTests {
         }
     }
 
+    @Test("双开关旧库沿用主开关，只为此前暂停的历史重做存量扫描")
+    func unifiedConsentMigration() throws {
+        var migrator = DatabaseMigrator()
+        DatabaseMigrations.registerAll(into: &migrator)
+        let writer = try DatabaseQueue()
+        try migrator.migrate(writer, upTo: "v30-icloud-user-data")
+        try writer.write { db in
+            try db.execute(sql: """
+                INSERT INTO icloud_sync_scopes (github_user_id, icloud_user_key, is_enabled, sync_search_history)
+                VALUES (1, 'main-only', 1, 0), (2, 'both-zones', 1, 1), (3, 'disabled', 0, 1);
+                INSERT INTO icloud_local_business_scope (github_user_id, icloud_user_key)
+                SELECT github_user_id, icloud_user_key FROM icloud_sync_scopes;
+                INSERT INTO icloud_sync_zones (github_user_id, icloud_user_key, zone, change_token, first_merge_completed)
+                SELECT github_user_id, icloud_user_key, 'user-data', X'01', 1 FROM icloud_sync_scopes
+                UNION ALL
+                SELECT github_user_id, icloud_user_key, 'search-history', X'02', 1 FROM icloud_sync_scopes;
+                INSERT INTO icloud_sync_dirty (github_user_id, icloud_user_key, kind, business_key, change_id, is_deleted, is_automatic)
+                VALUES (1, 'main-only', 'search-history', 'queued-key', 'queued-change', 1, 0);
+                INSERT INTO search_history (id, query, query_lower, last_used_at, first_seen_at, modified_at)
+                VALUES ('legacy-history', 'Legacy Query', 'legacy query', ?, ?, ?);
+                """, arguments: [instant, instant, instant])
+        }
+
+        try migrator.migrate(writer)
+        try migrator.migrate(writer)
+        try writer.read { db in
+            #expect(try Bool.fetchAll(db, sql: "SELECT is_enabled FROM icloud_sync_scopes ORDER BY github_user_id") == [true, true, false])
+            #expect(try Bool.fetchAll(db, sql: """
+                SELECT first_merge_completed FROM icloud_sync_zones WHERE zone = 'search-history' ORDER BY github_user_id
+                """) == [false, true, false])
+            #expect(try Bool.fetchAll(db, sql: """
+                SELECT first_merge_completed FROM icloud_sync_zones WHERE zone = 'user-data' ORDER BY github_user_id
+                """) == [true, true, true])
+            #expect(try Data.fetchAll(db, sql: "SELECT DISTINCT change_token FROM icloud_sync_zones ORDER BY change_token") == [Data([1]), Data([2])])
+            #expect(try String.fetchAll(db, sql: "SELECT change_id FROM icloud_sync_dirty") == ["queued-change"])
+            #expect(try SearchHistory.fetchOne(db, key: "legacy-history")?.query == "Legacy Query")
+            #expect(try !db.columns(in: "icloud_sync_scopes").contains { $0.name == "sync_search_history" })
+            try db.checkForeignKeys()
+        }
+    }
+
     @Test("两类账号和两个容器各自同意，匿名拒绝且 A→B→A 保留原授权")
     func accountPairIsolation() throws {
         let writer = try InMemoryDatabaseManager().writer
@@ -91,18 +133,16 @@ struct ICloudSyncLocalTests {
         #expect(!a.iCloudUserKey.contains("test-a"))
 
         try writer.write { db in
-            #expect(try ICloudSyncLocalLedger.consent(for: a, in: db) == .init())
-            let optedIn = ICloudSyncConsent(isEnabled: true, syncSearchHistory: true)
-            try ICloudSyncLocalLedger.saveConsent(optedIn, for: a, in: db)
+            #expect(try !ICloudSyncLocalLedger.isEnabled(for: a, in: db))
+            try ICloudSyncLocalLedger.setEnabled(true, for: a, in: db)
             for unbound in [switchApple, switchGitHub, switchContainer] {
-                let consent = try ICloudSyncLocalLedger.consent(for: unbound, in: db)
-                #expect(!consent.allows(.userData) && !consent.allows(.searchHistory))
+                #expect(try !ICloudSyncLocalLedger.isEnabled(for: unbound, in: db))
             }
-            try ICloudSyncLocalLedger.saveConsent(.init(isEnabled: true), for: switchApple, in: db)
-            #expect(try ICloudSyncLocalLedger.consent(for: a, in: db) == optedIn)
-            try ICloudSyncLocalLedger.saveConsent(.init(isEnabled: true), for: a, in: db)
-            let historyOff = try ICloudSyncLocalLedger.consent(for: a, in: db)
-            #expect(historyOff.allows(.userData) && !historyOff.allows(.searchHistory))
+            try ICloudSyncLocalLedger.setEnabled(true, for: switchApple, in: db)
+            #expect(try ICloudSyncLocalLedger.isEnabled(for: a, in: db))
+            try ICloudSyncLocalLedger.setEnabled(false, for: a, in: db)
+            #expect(try !ICloudSyncLocalLedger.isEnabled(for: a, in: db))
+            #expect(try ICloudSyncLocalLedger.isEnabled(for: switchApple, in: db))
         }
     }
 
@@ -167,7 +207,7 @@ struct ICloudSyncLocalTests {
         #expect(throws: cloudError) { try gate.requireCloudSyncPro(for: .appStore, isSignedDevelopment: true) }
     }
 
-    @Test("实际 JSON 只含领域白名单，历史独立同意，私有、内部、身份不符或可见性未知均拒绝")
+    @Test("实际 JSON 只含领域白名单，私有、内部、身份不符或可见性未知均拒绝")
     func payloadProjection() throws {
         let tag = Tag(id: "allowed-tag", name: "Synthetic tag", color: "#123456", icon: "flag",
                       sortOrder: 2, isPreset: false, parentId: "local-preset", createdAt: instant, updatedAt: instant)
@@ -182,7 +222,6 @@ struct ICloudSyncLocalTests {
                                     useCount: 3, lastUsedAt: instant, firstSeenAt: instant, modifiedAt: instant)
         let notePayload = try #require(ICloudSyncProjection.note(note))
         let historyPayload = ICloudSyncProjection.search(history)
-        let enabled = ICloudSyncConsent(isEnabled: true, syncSearchHistory: true)
         let publicRepo = try #require(ICloudSyncProjection.PublicRepository(verifiedResponse: Self.repoDTO(id: 21)))
         let otherRepo = try #require(ICloudSyncProjection.PublicRepository(verifiedResponse: Self.repoDTO(id: 22)))
         for visibility in [nil, "private", "internal", "unrecognized"] {
@@ -201,21 +240,21 @@ struct ICloudSyncLocalTests {
             (historyPayload, "searchHistory", ["query", "useCount", "firstSeenAt", "lastUsedAt"]),
         ]
         for (payload, name, fields) in fixtures {
-            let data = try #require(try ICloudSyncProjection.encode(payload, consent: enabled, publicRepository: publicRepo))
+            let data = try #require(try ICloudSyncProjection.encode(payload, syncEnabled: true, publicRepository: publicRepo))
             let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
             #expect(Set(json.keys) == [name])
             let value = try #require(json[name])
             #expect(Set(value.keys) == fields)
             #expect(try JSONDecoder().decode(ICloudSyncPayload.self, from: data) == payload)
-            #expect(try ICloudSyncProjection.encode(payload, consent: .init(), publicRepository: publicRepo) == nil)
+            #expect(try ICloudSyncProjection.encode(payload, syncEnabled: false, publicRepository: publicRepo) == nil)
             if payload.repoID != nil {
-                #expect(try ICloudSyncProjection.encode(payload, consent: enabled) == nil)
-                #expect(try ICloudSyncProjection.encode(payload, consent: enabled, publicRepository: otherRepo) == nil)
+                #expect(try ICloudSyncProjection.encode(payload, syncEnabled: true) == nil)
+                #expect(try ICloudSyncProjection.encode(payload, syncEnabled: true, publicRepository: otherRepo) == nil)
             }
         }
         #expect(ICloudSyncProjection.tag(preset, parent: nil) == nil)
         #expect(ICloudSyncProjection.repoTag(repoID: 21, tag: preset) == nil)
-        #expect(try ICloudSyncProjection.encode(historyPayload, consent: .init(isEnabled: true)) == nil)
+        #expect(try ICloudSyncProjection.encode(historyPayload, syncEnabled: true) != nil)
         #expect(historyPayload.recordName == ICloudSyncPayload.searchHistory(query: "synthetic query", useCount: 9,
                                                                                firstSeenAt: instant, lastUsedAt: instant).recordName)
         #expect(!historyPayload.recordName.contains("synthetic"))

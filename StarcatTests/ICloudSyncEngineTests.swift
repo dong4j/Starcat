@@ -146,7 +146,7 @@ struct ICloudSyncEngineTests {
                     """)
             }
             try ICloudLocalBusinessScope.activate(scope, startingData: .current, currentGitHubID: 1, in: db)
-            try ICloudSyncLocalLedger.saveConsent(.init(isEnabled: true), for: scope, in: db)
+            try ICloudSyncLocalLedger.setEnabled(true, for: scope, in: db)
         }
         return database
     }

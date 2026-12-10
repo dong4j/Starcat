@@ -98,9 +98,9 @@ enum ICloudSyncProjection {
     }
 
     /// 编码前再次判定同意及仓库可见性，防止落盘待传记录绕过最新授权或隐私范围。
-    static func encode(_ payload: ICloudSyncPayload, consent: ICloudSyncConsent,
+    static func encode(_ payload: ICloudSyncPayload, syncEnabled: Bool,
                        publicRepository: PublicRepository? = nil) throws -> Data? {
-        guard consent.allows(payload.zone) else { return nil }
+        guard syncEnabled else { return nil }
         if let repoID = payload.repoID {
             guard publicRepository?.repoID == repoID else { return nil }
         }

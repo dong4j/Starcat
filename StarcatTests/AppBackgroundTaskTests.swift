@@ -198,7 +198,7 @@ struct AppBackgroundTaskTests {
 
     @Test("iCloud 检查与推拉共用单个任务身份，待同步数直接跟随账本")
     func iCloudSyncKeepsOneTask() throws {
-        var status = ICloudSyncStatus(phase: .checking, enabled: true, historyEnabled: true, pendingCount: 4_691)
+        var status = ICloudSyncStatus(phase: .checking, enabled: true, pendingCount: 4_691)
         let checking = try #require(AppBackgroundTask.iCloudSync(status: status))
         #expect(checking.phase == .preparing)
         #expect(checking.phaseTitleKey == "settings.icloud.status.checking")

@@ -11,16 +11,20 @@ struct ICloudSyncSettingsSection: View {
     private struct ActionFailure {
         let message: LocalizedStringKey
         let accountRevision: Int
-        var enableAction: ICloudSyncRuntime.EnableAction?
+        var startingData: ICloudLocalBusinessScope.StartingData?
+    }
+
+    private struct EnableConfirmation: Identifiable {
+        var id: Int { accountRevision }
+        let accountRevision: Int
+        let offersStartingDataChoice: Bool
     }
 
     @Environment(AppDependencies.self) private var dependencies
     @Environment(\.locale) private var locale
     @Environment(\.starcatReduceMotion) private var reduceMotion
-    @State private var showEnable = false
-    @State private var allowEmpty = false
-    @State private var showHistory = false
-    @State private var confirmationRevision: Int?
+    @State private var enableConfirmation: EnableConfirmation?
+    @State private var confirmedEnable: (startingData: ICloudLocalBusinessScope.StartingData, accountRevision: Int)?
     @State private var actionFailure: ActionFailure?
     @State private var busy = false
     @State private var review: ICloudNoteReview?
@@ -38,10 +42,6 @@ struct ICloudSyncSettingsSection: View {
         Section("settings.icloud.section.title") {
             Toggle("settings.icloud.sync.toggle", isOn: .init(get: { status.enabled }, set: setSync))
                 .disabled(changing || (!status.enabled && !runtime.canConfigure))
-            Toggle("settings.icloud.history.toggle", isOn: .init(
-                get: { status.enabled && status.historyEnabled }, set: setHistory
-            ))
-            .disabled(changing || !status.enabled || (!status.historyEnabled && (!runtime.canConfigure || status.phase == .accountChanged)))
             LabeledContent("settings.icloud.status.label") {
                 HStack(spacing: 8) {
                     if (syncing || validatingLicense) && !reduceMotion {
@@ -80,28 +80,19 @@ struct ICloudSyncSettingsSection: View {
                 .disabled(changing)
             }
         }
-        .confirmationDialog("settings.icloud.sync.confirmTitle", isPresented: $showEnable) {
-            Button("settings.icloud.sync.useExisting") { confirmEnable(.sync(.current)) }
-            if allowEmpty {
-                Button("settings.icloud.sync.useSaved") { confirmEnable(.sync(.savedOrEmpty)) }
+        .sheet(item: $enableConfirmation, onDismiss: enableAfterDismissal) { confirmation in
+            ICloudSyncEnableSheet(offersStartingDataChoice: confirmation.offersStartingDataChoice) { startingData in
+                confirmEnable(startingData, confirmedAt: confirmation.accountRevision)
             }
-            Button("common.cancel", role: .cancel) {}
-        } message: {
-            Text(allowEmpty ? "settings.icloud.account.confirmMessage" : "settings.icloud.sync.confirmMessage")
-        }
-        .confirmationDialog("settings.icloud.history.confirmTitle", isPresented: $showHistory) {
-            Button("settings.icloud.history.toggle") { confirmEnable(.searchHistory) }
-            Button("common.cancel", role: .cancel) {}
-        } message: {
-            Text("settings.icloud.history.confirmMessage")
+            .appLocaleEnvironment()
         }
         .alert("settings.icloud.action.failed", isPresented: Binding(
             get: { actionFailure != nil },
             set: { if !$0 { actionFailure = nil } }
         ), presenting: actionFailure) { failure in
-            if let action = failure.enableAction {
+            if let startingData = failure.startingData {
                 Button("settings.icloud.action.validateAndContinue") {
-                    validateAndContinue(action, confirmedAt: failure.accountRevision)
+                    validateAndContinue(startingData, confirmedAt: failure.accountRevision)
                 }
             }
             Button("common.close", role: .cancel) {}
@@ -114,9 +105,8 @@ struct ICloudSyncSettingsSection: View {
         }
         .onChange(of: runtime.accountRevision) {
             // 关闭含旧身份的确认或正文。同步过程中短暂切换状态无需清空审阅草稿。
-            showEnable = false
-            showHistory = false
-            confirmationRevision = nil
+            enableConfirmation = nil
+            confirmedEnable = nil
             actionFailure = nil
             review = nil
         }
@@ -127,30 +117,32 @@ struct ICloudSyncSettingsSection: View {
         else { run { try await runtime.disable() } }
     }
 
-    private func setHistory(_ enabled: Bool) {
-        if enabled {
-            confirmationRevision = runtime.accountRevision
-            showHistory = true
-        } else {
-            run { try await runtime.disableHistory() }
-        }
-    }
-
     private func prepareEnable() {
         let revision = runtime.accountRevision
         run {
-            allowEmpty = try await runtime.hasLocalScope()
-            confirmationRevision = revision
-            showEnable = true
+            let offersStartingDataChoice = try await runtime.hasLocalScope()
+            guard revision == runtime.accountRevision else { return }
+            enableConfirmation = .init(accountRevision: revision, offersStartingDataChoice: offersStartingDataChoice)
         }
     }
 
-    private func confirmEnable(_ action: ICloudSyncRuntime.EnableAction) {
-        guard let revision = confirmationRevision, revision == runtime.accountRevision else { return }
-        run(recovering: action) { try await runtime.enable(action, confirmedAt: revision) }
+    private func confirmEnable(_ startingData: ICloudLocalBusinessScope.StartingData, confirmedAt revision: Int) {
+        guard enableConfirmation?.accountRevision == revision, revision == runtime.accountRevision else { return }
+        confirmedEnable = (startingData, revision)
+        enableConfirmation = nil
     }
 
-    private func validateAndContinue(_ action: ICloudSyncRuntime.EnableAction, confirmedAt revision: Int) {
+    private func enableAfterDismissal() {
+        guard let confirmedEnable else { return }
+        self.confirmedEnable = nil
+        guard confirmedEnable.accountRevision == runtime.accountRevision else { return }
+        // 等 Sheet 退场后再执行，立即失败的权益校验也能在设置窗口展示恢复操作。
+        run(recovering: confirmedEnable.startingData) {
+            try await runtime.enable(startingData: confirmedEnable.startingData, confirmedAt: confirmedEnable.accountRevision)
+        }
+    }
+
+    private func validateAndContinue(_ startingData: ICloudLocalBusinessScope.StartingData, confirmedAt revision: Int) {
         guard revision == runtime.accountRevision else { return }
         run {
             guard canValidateLicense else { throw ICloudSyncRuntime.Failure.requiresPro }
@@ -167,7 +159,7 @@ struct ICloudSyncSettingsSection: View {
                 return
             }
             guard isActive else { throw ICloudSyncRuntime.Failure.requiresPro }
-            try await runtime.enable(action, confirmedAt: revision)
+            try await runtime.enable(startingData: startingData, confirmedAt: revision)
         }
     }
 
@@ -179,7 +171,7 @@ struct ICloudSyncSettingsSection: View {
         review = ICloudNoteReview(conflict: conflict, repoLabel: repo?.fullName ?? "#\(conflict.repoID)")
     }
 
-    private func run(recovering action: ICloudSyncRuntime.EnableAction? = nil,
+    private func run(recovering startingData: ICloudLocalBusinessScope.StartingData? = nil,
                      _ operation: @escaping @MainActor () async throws -> Void) {
         guard !changing else { return }
         let revision = runtime.accountRevision
@@ -193,9 +185,9 @@ struct ICloudSyncSettingsSection: View {
             catch {
                 guard revision == runtime.accountRevision else { return }
                 let phase = ICloudSyncRuntime.failurePhase(for: error)
-                if phase == .requiresPro, let action, canValidateLicense {
+                if phase == .requiresPro, let startingData, canValidateLicense {
                     actionFailure = .init(message: "settings.icloud.action.validationRequired",
-                                          accountRevision: revision, enableAction: action)
+                                          accountRevision: revision, startingData: startingData)
                 } else {
                     let message: LocalizedStringKey = if error is DatabaseError {
                         "settings.icloud.action.localDataUnavailable"
@@ -206,6 +198,86 @@ struct ICloudSyncSettingsSection: View {
                     }
                     actionFailure = .init(message: message, accountRevision: revision)
                 }
+            }
+        }
+    }
+}
+
+/// 同一张确认单展示两区的业务范围，并把切换 iCloud 时的起始资料选择交给用户。
+private struct ICloudSyncEnableSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var startingData: ICloudLocalBusinessScope.StartingData = .savedOrEmpty
+
+    let offersStartingDataChoice: Bool
+    let confirm: (ICloudLocalBusinessScope.StartingData) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                Text("settings.icloud.sync.confirmTitle")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                SheetCloseButton { dismiss() }
+            }
+            Text("settings.icloud.scope.accounts")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 12) {
+                scopeGroup("settings.icloud.scope.repositories", symbol: "tag",
+                           details: "settings.icloud.scope.repositoriesDetail")
+                scopeGroup("settings.icloud.scope.knowledge", symbol: "books.vertical",
+                           details: "settings.icloud.scope.knowledgeDetail")
+                scopeGroup("settings.icloud.scope.search", symbol: "magnifyingglass",
+                           details: "settings.icloud.scope.searchDetail")
+            }
+            if offersStartingDataChoice {
+                Divider()
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("settings.icloud.scope.accountChange")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Picker("settings.icloud.account.review", selection: $startingData) {
+                        Text("settings.icloud.sync.useSaved").tag(ICloudLocalBusinessScope.StartingData.savedOrEmpty)
+                        Text("settings.icloud.sync.useExisting").tag(ICloudLocalBusinessScope.StartingData.current)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.radioGroup)
+                }
+            }
+            Divider()
+            HStack {
+                Spacer()
+                Button("common.cancel", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("settings.icloud.sync.enable") {
+                    confirm(offersStartingDataChoice ? startingData : .current)
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.regular)
+        }
+        .padding(20)
+        .frame(width: 520)
+    }
+
+    private func scopeGroup(_ title: LocalizedStringKey, symbol: String, details: LocalizedStringKey) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(width: 18)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(details)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

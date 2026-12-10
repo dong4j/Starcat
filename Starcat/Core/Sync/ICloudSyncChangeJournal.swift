@@ -64,14 +64,14 @@ enum ICloudSyncChangeJournal {
 
     /// 历史只有指定入口能触发出站；自动 50 条淘汰与本机清空不能落删除标记。
     static func recordSearch(_ query: String, deleted: Bool, in db: Database) throws {
-        guard try Bool.fetchOne(db, sql: "SELECT is_enabled AND sync_search_history FROM icloud_change_capture_scope") == true else { return }
-        // 先保留 opt-in 正文：即使紧接着被本机容量淘汰，也不能丢待传项。
+        guard try Bool.fetchOne(db, sql: "SELECT is_enabled FROM icloud_change_capture_scope") == true else { return }
+        // 即使紧接着被本机容量淘汰，也不能丢待传项。
         let payload = try deleted ? nil : SearchHistory.fetchOne(db, sql: "SELECT * FROM search_history WHERE query_lower = ?", arguments: [query])
             .map { try JSONEncoder().encode(ICloudSyncProjection.search($0)) }
         try db.execute(sql: """
             INSERT INTO icloud_sync_dirty (github_user_id, icloud_user_key, kind, business_key, change_id, is_deleted, is_automatic, payload)
             SELECT github_user_id, icloud_user_key, 'search-history', ?, lower(hex(randomblob(16))), ?, 0, ?
-            FROM icloud_change_capture_scope WHERE is_enabled = 1 AND sync_search_history = 1
+            FROM icloud_change_capture_scope WHERE is_enabled = 1
             ON CONFLICT(github_user_id, icloud_user_key, kind, business_key) DO UPDATE SET
                 change_id = excluded.change_id, is_deleted = excluded.is_deleted, payload = excluded.payload;
             """, arguments: [ICloudSyncPayload.searchKey(query), deleted, payload])

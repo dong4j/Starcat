@@ -143,6 +143,26 @@ enum DatabaseMigrations {
         registerV28(into: &migrator)
         registerV29(into: &migrator)
         registerV30(into: &migrator)
+        registerV31(into: &migrator)
+    }
+
+    /// 原先未采集历史的组合需要补扫本机存量，保留两区既有的游标、回执和待传记录。
+    private static func registerV31(into migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("v31-icloud-unified-consent") { db in
+            try db.execute(sql: """
+                UPDATE icloud_sync_zones SET first_merge_completed = 0
+                WHERE zone = 'search-history' AND (github_user_id, icloud_user_key) IN (
+                    SELECT github_user_id, icloud_user_key FROM icloud_sync_scopes
+                    WHERE sync_search_history = 0 OR is_enabled = 0
+                );
+                DROP VIEW icloud_change_capture_scope;
+                CREATE VIEW icloud_change_capture_scope AS
+                    SELECT a.*, s.is_enabled
+                    FROM icloud_local_business_scope a JOIN icloud_sync_scopes s USING (github_user_id, icloud_user_key)
+                    WHERE a.capture_changes = 1;
+                ALTER TABLE icloud_sync_scopes DROP COLUMN sync_search_history;
+                """)
+        }
     }
 
     /// 仅建立本机同步账本；升级不绑定 iCloud、不启用开关、不扫描或修改存量业务数据。

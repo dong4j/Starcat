@@ -14,7 +14,7 @@ struct ICloudSyncRuntimeTests {
         let fixture = try Fixture()
         await #expect(throws: ICloudSyncRuntime.Failure.disabled) { try await fixture.runtime.retry() }
         let before = try await fixture.runtime.readStatus()
-        #expect(!before.enabled && !before.historyEnabled)
+        #expect(!before.enabled)
         #expect(fixture.githubChecks == 0 && fixture.appleChecks == 0)
         try await fixture.bind()
         fixture.pro = false
@@ -36,7 +36,7 @@ struct ICloudSyncRuntimeTests {
         let originalRevision = runtime.accountRevision
         fixture.pro = false
         await #expect(throws: ICloudSyncRuntime.Failure.requiresPro) {
-            try await runtime.enable(.sync(.current), confirmedAt: originalRevision)
+            try await runtime.enable(startingData: .current, confirmedAt: originalRevision)
         }
         #expect(runtime.status.phase == .requiresPro && !runtime.status.enabled)
         #expect(fixture.githubChecks == 0 && fixture.appleChecks == 0)
@@ -45,13 +45,12 @@ struct ICloudSyncRuntimeTests {
         runtime.finishAccountChange()
         fixture.pro = true
         await #expect(throws: CancellationError.self) {
-            try await runtime.enable(.sync(.current), confirmedAt: originalRevision)
+            try await runtime.enable(startingData: .current, confirmedAt: originalRevision)
         }
         #expect(!runtime.status.enabled)
         #expect(fixture.githubChecks == 0 && fixture.appleChecks == 0)
-        try await runtime.enable(.sync(.current), confirmedAt: runtime.accountRevision)
+        try await runtime.enable(startingData: .current, confirmedAt: runtime.accountRevision)
         #expect(runtime.status.enabled)
-        #expect(!runtime.status.historyEnabled)
     }
 
     #if DEBUG
@@ -104,7 +103,7 @@ struct ICloudSyncRuntimeTests {
 
         let startup = Task { await manager.refreshEntitlements() }
         try await waitUntil { reads == 1 }
-        let confirmedEnable = Task { try await runtime.enable(.sync(.current), confirmedAt: runtime.accountRevision) }
+        let confirmedEnable = Task { try await runtime.enable(startingData: .current, confirmedAt: runtime.accountRevision) }
         try await waitUntil { preparing }
         #expect(!runtime.status.enabled && fixture.githubChecks == 0 && fixture.appleChecks == 0)
 
@@ -112,7 +111,7 @@ struct ICloudSyncRuntimeTests {
         await startup.value
         try await confirmedEnable.value
         #expect(manager.products.isEmpty && manager.entitlement == verified)
-        #expect(runtime.status.enabled && !runtime.status.historyEnabled)
+        #expect(runtime.status.enabled)
         #expect(reads == (firstReadIsActive ? 1 : 2))
     }
 
@@ -127,7 +126,7 @@ struct ICloudSyncRuntimeTests {
             try? await waitUntil { releaseRead }
         })
         let originalRevision = runtime.accountRevision
-        let confirmedEnable = Task { try await runtime.enable(.sync(.current), confirmedAt: originalRevision) }
+        let confirmedEnable = Task { try await runtime.enable(startingData: .current, confirmedAt: originalRevision) }
         try await waitUntil { preparing }
 
         await runtime.beginAccountChange()
@@ -164,41 +163,55 @@ struct ICloudSyncRuntimeTests {
         #expect(await fixture.transport.userPulls == 1)
     }
 
-    @Test("会话、前台、网络恢复互通；只有独立同意才访问历史区")
-    func lifecycleAndHistoryOptIn() async throws {
+    @Test("一次确认推拉搜索历史，关闭停止两区，恢复后同步新增的本机历史")
+    func lifecycleAndUnifiedConsent() async throws {
         let fixture = try Fixture()
-        try await fixture.bind()
-        fixture.runtime.authenticatedSessionChanged()
-        try await waitUntil { fixture.runtime.status.lastSuccess != nil }
+        let runtime = fixture.runtime
+        let history = GRDBSearchHistoryRepository(database: fixture.database)
+        let localQuery = "synthetic history before enabling"
+        let remoteQuery = "synthetic history from another Mac"
+        try await history.record(localQuery)
+        await fixture.transport.stageRemoteHistory(remoteQuery)
+
+        #expect(try await !runtime.hasLocalScope())
+        #expect(try await !runtime.readStatus().enabled)
+        #expect(await fixture.transport.calls.isEmpty)
+        #expect(fixture.appleChecks == 0)
+        try await runtime.enable(startingData: .current, confirmedAt: runtime.accountRevision)
+        try await waitUntil { runtime.status.lastSuccess != nil && runtime.status.phase == .idle }
+        #expect(Set(try await history.fetchAll().map(\.query)) == [localQuery, remoteQuery])
+        #expect(await fixture.transport.historyUploads == ["search-history:\(ICloudSyncPayload.searchKey(localQuery))"])
+
         let first = await fixture.transport.userPulls
-        fixture.runtime.wake() // AppKit 前台回调使用同一入口。
+        runtime.authenticatedSessionChanged()
         try await waitUntil { await fixture.transport.userPulls > first }
-        #expect(await fixture.transport.historyCalls == 0)
+        let historyBeforeForeground = await fixture.transport.historyCalls
+        runtime.wake()
+        try await waitUntil { await fixture.transport.historyCalls > historyBeforeForeground }
 
         await fixture.transport.setFailure(.quotaExceeded)
-        await #expect(throws: CKError.self) { try await fixture.runtime.retry() }
-        #expect(fixture.runtime.status.phase == .quota)
-        #expect(fixture.runtime.status.lastSuccess != nil)
-        fixture.runtime.networkChanged(reachable: false)
+        await #expect(throws: CKError.self) { try await runtime.retry() }
+        #expect(runtime.status.phase == .quota)
+        #expect(runtime.status.lastSuccess != nil)
+        runtime.networkChanged(reachable: false)
         await fixture.transport.setFailure(nil)
-        fixture.runtime.networkChanged(reachable: true)
-        try await waitUntil { fixture.runtime.status.phase == .idle }
-        #expect(await fixture.transport.historyCalls == 0)
+        runtime.networkChanged(reachable: true)
+        try await waitUntil { runtime.status.phase == .idle }
 
-        let history = GRDBSearchHistoryRepository(database: fixture.database)
-        try await history.record("synthetic private phrase")
-        try await fixture.runtime.enable(.searchHistory, confirmedAt: fixture.runtime.accountRevision)
-        try await waitUntil { await fixture.transport.historyCalls >= 2 && fixture.runtime.status.phase == .idle }
-        try await fixture.runtime.disableHistory()
-        let previous = await fixture.transport.historyCalls
-        try await history.record("synthetic local only")
-        try await fixture.runtime.retry()
-        #expect(await fixture.transport.historyCalls == previous)
-        try await fixture.runtime.disable()
+        try await runtime.disable()
+        #expect(runtime.status.phase == .disabled && !runtime.status.enabled)
+        let callsBeforePause = await fixture.transport.calls
         let identityReads = fixture.appleChecks
-        await #expect(throws: ICloudSyncRuntime.Failure.disabled) { try await fixture.runtime.retry() }
-        try await history.record("synthetic edit after disable")
+        let queryWhilePaused = "synthetic history while paused"
+        try await history.record(queryWhilePaused)
+        await #expect(throws: ICloudSyncRuntime.Failure.disabled) { try await runtime.retry() }
         #expect(fixture.appleChecks == identityReads)
+        #expect(await fixture.transport.calls == callsBeforePause)
+
+        try await runtime.enable(startingData: .savedOrEmpty, confirmedAt: runtime.accountRevision)
+        let pausedRecord = "search-history:\(ICloudSyncPayload.searchKey(queryWhilePaused))"
+        try await waitUntil { await fixture.transport.historyUploads.contains(pausedRecord) }
+        try await waitUntil { runtime.status.phase == .idle && runtime.status.pendingCount == 0 }
     }
 
     @Test("切库前等待忽略取消的回执，旧页及游标均不提交")
@@ -269,6 +282,7 @@ struct ICloudSyncRuntimeTests {
         let status = try await api.iCloudSyncOperation("get_icloud_sync_status", dryRun: true, runtime: fixture.runtime)
         #expect(status.objectValue?["pending_count"]?.intValue == 1)
         #expect(status.objectValue?["phase"]?.stringValue == "accountChanged")
+        #expect(status.objectValue?["history_enabled"] == status.objectValue?["enabled"])
         let json = String(decoding: try JSONEncoder().encode(status), as: UTF8.self)
         #expect(!json.contains("icloud-test") && !json.contains("local-fixture") && !json.contains("Not public status"))
         _ = try await api.iCloudSyncOperation(name, dryRun: true, runtime: fixture.runtime)
@@ -371,11 +385,13 @@ private final class Fixture {
 private actor RuntimeTransport: ICloudSyncTransport {
     private(set) var calls: [ICloudSyncZone] = []
     private(set) var userPulls = 0
+    private(set) var historyUploads: [String] = []
     var historyCalls: Int { calls.filter { $0 == .searchHistory }.count }
     var hasHeldPage: Bool { heldPage != nil }
     var hasHeldSave: Bool { heldSave != nil }
     private var failure: CKError.Code?
     private var retryAfter: Double?
+    private var remoteHistory: ICloudSyncMutation?
     private var hold = false
     private var heldPage: CheckedContinuation<Void, Never>?
     private var shouldHoldSecondSave = false
@@ -388,6 +404,14 @@ private actor RuntimeTransport: ICloudSyncTransport {
     }
     func holdNextPage() { hold = true }
     func releaseHeldPage() { heldPage?.resume(); heldPage = nil }
+
+    func stageRemoteHistory(_ query: String) {
+        let stamp = "2026-12-10T00:00:00Z"
+        let payload = ICloudSyncPayload.searchHistory(query: query, useCount: 1, firstSeenAt: stamp, lastUsedAt: stamp)
+        remoteHistory = .init(recordName: payload.recordName,
+                              revision: .init(counter: 1, deviceID: "origin", mutationID: "history-1"),
+                              base: nil, isAutomatic: false, payload: payload)
+    }
 
     func holdSaveAfterFirst() { shouldHoldSecondSave = true }
 
@@ -411,11 +435,16 @@ private actor RuntimeTransport: ICloudSyncTransport {
             return .init(records: [.init(recordName: tag.recordName, revision: .init(counter: 1, deviceID: "origin", mutationID: "late-1"),
                                           base: nil, isAutomatic: false, payload: tag)], cursor: Data([7]), moreComing: false)
         }
+        if zone == .searchHistory, let remoteHistory {
+            self.remoteHistory = nil
+            return .init(records: [remoteHistory], cursor: Data([1]), moreComing: false)
+        }
         return .init(records: [], cursor: Data([1]), moreComing: false)
     }
 
     func save(_ mutation: ICloudSyncMutation, expected: ICloudSyncRevision?, scope: ICloudSyncScope, zone: ICloudSyncZone) async throws {
         calls.append(zone)
+        if zone == .searchHistory { historyUploads.append(mutation.recordName) }
         saveCount += 1
         if shouldHoldSecondSave, saveCount == 2 {
             await withCheckedContinuation { heldSave = $0 }

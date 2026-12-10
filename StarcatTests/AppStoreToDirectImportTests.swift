@@ -282,7 +282,6 @@ struct AppStoreToDirectImportTests {
             let input = layout.storeStarcatAppSupport.appendingPathComponent(relativePath)
             let output = layout.directStarcatAppSupport.appendingPathComponent(relativePath)
             let scope = try #require(ICloudSyncScope(githubUserID: 42, container: "fixture", iCloudRecordName: "source"))
-            let enabled = ICloudSyncConsent(isEnabled: true, syncSearchHistory: true)
             try fileManager.createDirectory(at: input.deletingLastPathComponent(), withIntermediateDirectories: true)
             do {
                 let writer = try DatabaseQueue(path: input.path)
@@ -290,7 +289,7 @@ struct AppStoreToDirectImportTests {
                 try writer.write { db in
                     try db.execute(sql: "INSERT INTO tags (id, name, created_at, updated_at) VALUES ('tag', 'fixture', ?, ?)", arguments: [stamp, stamp])
                     try ICloudLocalBusinessScope.activate(scope, startingData: .current, currentGitHubID: 42, in: db)
-                    try ICloudSyncLocalLedger.saveConsent(enabled, for: scope, in: db)
+                    try ICloudSyncLocalLedger.setEnabled(true, for: scope, in: db)
                     try db.execute(sql: """
                         INSERT INTO icloud_sync_zones (github_user_id, icloud_user_key, zone, change_token)
                         VALUES (42, ?, 'user-data', ?)
@@ -302,18 +301,18 @@ struct AppStoreToDirectImportTests {
             try service.copyConfirmedData()
             let source = try DatabaseQueue(path: input.path)
             try source.read { db in
-                let consent = try ICloudSyncLocalLedger.consent(for: scope, in: db)
+                let enabled = try ICloudSyncLocalLedger.isEnabled(for: scope, in: db)
                 let zoneCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM icloud_sync_zones")
-                #expect(consent == enabled)
+                #expect(enabled)
                 #expect(zoneCount == 1)
             }
             let destination = try DatabaseQueue(path: output.path)
             try destination.read { db in
-                let consent = try ICloudSyncLocalLedger.consent(for: scope, in: db)
+                let enabled = try ICloudSyncLocalLedger.isEnabled(for: scope, in: db)
                 let zoneCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM icloud_sync_zones")
                 let activeKey = try String.fetchOne(db, sql: "SELECT icloud_user_key FROM icloud_local_business_scope")
                 let tagName = try String.fetchOne(db, sql: "SELECT name FROM tags WHERE id = 'tag'")
-                #expect(consent == .init())
+                #expect(!enabled)
                 #expect(zoneCount == 0)
                 #expect(activeKey == scope.iCloudUserKey)
                 #expect(tagName == "fixture")

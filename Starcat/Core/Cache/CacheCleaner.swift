@@ -82,18 +82,11 @@ final class CacheCleaner {
         let (readmeCount, readmeBytes) = await loadReadmeStats()
         let imageDisk = await calculateImageDiskBytes() + attachmentImages.diskSize()
         // 目录枚举和文件属性读取都是同步磁盘 I/O，派到 utility 队列执行，设置页只等待统计快照。
-        // 关键约束：utility 闭包在任意后台线程运行，闭包内禁止触碰任何 MainActor 隔离状态 ——
-        // bb2a61b0 曾直接在其中调用 MainActor 隔离的 loadArchiveStats()，Swift 6 动态隔离检查
-        // （dispatch_assert_queue）在该线程陷阱崩溃。因此先在主线程快照依赖，再调 nonisolated
-        // 静态函数：函数体只依赖传入参数，不捕获 self。
-        let fileManager = self.fileManager
+        // Swift 6 会阻止后台队列读取 MainActor 状态；只传注入的目录值，FileManager 在后台创建。
         let fixedArchiveDirectory = self.fixedArchiveDirectory
         let archives = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
-                continuation.resume(returning: Self.loadArchiveStats(
-                    fileManager: fileManager,
-                    fixedArchiveDirectory: fixedArchiveDirectory
-                ))
+                continuation.resume(returning: Self.loadArchiveStats(fixedArchiveDirectory: fixedArchiveDirectory))
             }
         }
         return CacheStatistics(
@@ -198,14 +191,10 @@ final class CacheCleaner {
         }
     }
 
-    /// 归档 ZIP 统计。nonisolated static：只依赖显式传入的参数、不触碰 self，
-    /// 因此既能在 utility 队列供 loadStatistics 使用，也能被 MainActor 的清理路径复用。
-    /// 注意：类上的 @MainActor 同样隔离 static 成员，必须显式 nonisolated 才能在后台队列调用。
-    /// FileManager 本身线程安全；依赖通过参数传递而非属性访问，规避跨隔离读取（FileManager 非 Sendable）。
-    private nonisolated static func loadArchiveStats(
-        fileManager: FileManager,
-        fixedArchiveDirectory: URL?
-    ) -> (count: Int, bytes: Int64) {
+    /// 在 utility 队列统计 ZIP。`nonisolated` 避免继承类的 MainActor 隔离；
+    /// 此处使用独立的 FileManager，既不跨队列传引用，也不改变清理路径的依赖。
+    private nonisolated static func loadArchiveStats(fixedArchiveDirectory: URL?) -> (count: Int, bytes: Int64) {
+        let fileManager = FileManager()
         do {
             let directory = try archiveDirectoryURL(
                 fileManager: fileManager,

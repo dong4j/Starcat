@@ -145,7 +145,11 @@ private struct DockIconPreviewChoice: View {
     private var usesPrism: Bool { style == .glass || style == .enamel }
 
     var body: some View {
-        PreviewChoice(title: style.title, isSelected: isSelected, action: chooseIcon) {
+        // 逐次渲染在 MainActor 读取选中态与旧图；动效闭包只用这次的值，不读取 Binding 或 State。
+        let selected = isSelected
+        let outgoingFace = previousFace
+        let duration = Self.duration
+        PreviewChoice(title: style.title, isSelected: selected, action: chooseIcon) {
             let thumbnail = DockIconThumbnail(style: style, isDark: isDark)
             if usesPrism && !reduceMotion {
                 thumbnail
@@ -153,13 +157,13 @@ private struct DockIconPreviewChoice: View {
                         previewWidth = width
                         previousFace = nil
                     }
-                    .keyframeAnimator(initialValue: Self.duration, trigger: trigger) { view, elapsed in
-                        if isSelected, let previousFace, elapsed < Self.duration {
+                    .keyframeAnimator(initialValue: duration, trigger: trigger) { view, elapsed in
+                        if selected, let outgoingFace, elapsed < duration {
                             view
                                 .drawingGroup(opaque: true)
                                 .layerEffect(
                                     ShaderLibrary.default.starcatDockIconPrismSweep(
-                                        .boundingRect, .float(elapsed), .image(previousFace)
+                                        .boundingRect, .float(elapsed), .image(outgoingFace)
                                     ),
                                     maxSampleOffset: CGSize(width: 18, height: 18)
                                 )
@@ -168,10 +172,10 @@ private struct DockIconPreviewChoice: View {
                         }
                     } keyframes: { _ in
                         MoveKeyframe(0)
-                        LinearKeyframe(Self.duration, duration: Self.duration)
+                        LinearKeyframe(duration, duration: duration)
                     }
                     .onChange(of: isDark) { previousFace = nil }
-                    .onChange(of: isSelected) { _, selected in
+                    .onChange(of: selected) { _, selected in
                         if !selected { previousFace = nil }
                     }
             } else {

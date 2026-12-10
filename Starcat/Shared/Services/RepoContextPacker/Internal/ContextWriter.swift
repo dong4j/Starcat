@@ -212,7 +212,8 @@ public struct DefaultContextWriter: ContextWriting {
             tokenBudget: metadata.tokenBudget,
             stats: updatedStats,
             skippedFiles: metadata.skippedFiles,
-            warnings: metadata.warnings
+            warnings: metadata.warnings,
+            tier1MaxLines: metadata.tier1MaxLines
         )
 
         do {
